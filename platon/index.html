@@ -15,7 +15,7 @@
 <title>Platón · Anasep</title>
 <style>
   :root{
-    --navy:#02356a; --navy-d:#01264d; --teal:#016a79; --gold:#d3a83a;
+    --navy:#02356a; --teal:#016a79; --gold:#d3a83a;
     --ink:#1d2633; --muted:#6b7482; --line:rgba(2,53,106,.12);
     --bg:#f5f7fa; --card:#ffffff; --soft:rgba(2,53,106,.07);
   }
@@ -23,39 +23,10 @@
   html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     -webkit-font-smoothing:antialiased}
-  body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+  body{height:100dvh;overflow:hidden;position:relative}
 
-  /* ---------- Cabecera ---------- */
-  header{display:flex;align-items:center;gap:12px;
-    padding:calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));
-    background:var(--card);border-bottom:1px solid var(--line);position:relative}
-  header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;
-    background:linear-gradient(90deg,var(--navy),var(--teal) 55%,var(--gold))}
-  .marca{display:flex;align-items:center;gap:10px;min-width:0}
-  .marca img{width:38px;height:38px;object-fit:contain;flex:none}
-  .marca h1{margin:0;font-size:18px;line-height:1.1;color:var(--navy);letter-spacing:.2px}
-  .marca small{display:block;font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
-  .crece{flex:1}
-  .icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 12px;
-    border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--navy);
-    font-weight:600;font-size:13px;line-height:1;font-family:inherit;cursor:pointer;text-decoration:none}
-  .icon-btn:hover{background:var(--soft)}
-  .icon-btn svg{width:16px;height:16px}
-
-  /* ---------- Pestañas de módulos ---------- */
-  nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;
-    padding:8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
-    background:var(--card);border-bottom:1px solid var(--line)}
-  nav::-webkit-scrollbar{display:none}
-  nav button{flex:none;display:inline-flex;align-items:center;gap:7px;border:none;background:transparent;
-    color:var(--muted);padding:8px 14px;border-radius:9px;font-weight:600;font-size:14px;line-height:1;font-family:inherit;cursor:pointer}
-  nav button:hover{background:var(--soft);color:var(--navy)}
-  nav button.activo{background:var(--navy);color:#fff}
-  nav button .punto{width:7px;height:7px;border-radius:50%;background:var(--gold)}
-  nav.una-sola{display:none} /* con un solo módulo la pestaña sobra; aparece sola al agregar el segundo */
-
-  /* ---------- Contenido ---------- */
-  main{flex:1;position:relative;min-height:0}
+  /* ---------- Contenido (el módulo ocupa toda la pantalla) ---------- */
+  main{position:absolute;inset:0}
   main iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;opacity:0;transition:opacity .25s}
   main iframe.listo{opacity:1}
   .cargando{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
@@ -66,54 +37,92 @@
     animation:barra 1.1s ease-in-out infinite}
   @keyframes barra{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
   .cargando.oculto{opacity:0}
-  .aviso{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);
-    max-width:calc(100% - 32px);background:var(--navy);color:#fff;padding:10px 14px;border-radius:10px;
-    font-size:13px;box-shadow:0 6px 20px rgba(2,38,77,.25)}
-  .aviso[hidden]{display:none}
 
-  @media (max-width:520px){
-    .marca small{display:none}
-    .icon-btn .txt{display:none}
-    .icon-btn{width:36px;padding:0}
+  /* ---------- Botón flotante con el logo: abre el menú ---------- */
+  #boton{position:fixed;z-index:30;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));
+    width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.92);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    box-shadow:0 6px 18px rgba(2,38,77,.22);display:flex;align-items:center;justify-content:center;
+    cursor:pointer;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .15s}
+  #boton:active{transform:scale(.94)}
+  #boton img{width:32px;height:32px;object-fit:contain;pointer-events:none}
+
+  /* ---------- Menú (sube desde abajo en el celular; panel en el computador) ---------- */
+  #fondo{position:fixed;inset:0;z-index:40;background:rgba(10,20,35,.35);opacity:0;pointer-events:none;transition:opacity .2s}
+  #menu{position:fixed;z-index:41;left:0;right:0;bottom:0;max-height:80dvh;overflow:auto;
+    background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(2,38,77,.18);
+    padding:10px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s ease}
+  body.abierto #fondo{opacity:1;pointer-events:auto}
+  body.abierto #menu{transform:none}
+  .asa{width:38px;height:4px;border-radius:4px;background:var(--line);margin:0 auto 12px}
+  .menu-cab{display:flex;align-items:center;gap:10px;padding:2px 4px 12px;border-bottom:1px solid var(--line);margin-bottom:8px}
+  .menu-cab img{width:34px;height:34px;object-fit:contain}
+  .menu-cab b{display:block;font-size:17px;color:var(--navy)}
+  .menu-cab small{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+  .titulo{font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin:12px 6px 6px}
+  .item{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;text-align:left;
+    padding:12px 10px;border-radius:12px;color:var(--ink);font-family:inherit;font-size:15px;font-weight:600;
+    cursor:pointer;text-decoration:none}
+  .item:hover{background:var(--soft)}
+  .item .ic{width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    background:var(--soft);color:var(--navy)}
+  .item .ic svg{width:18px;height:18px}
+  .item.activo{background:var(--navy);color:#fff}
+  .item.activo .ic{background:rgba(255,255,255,.16);color:#fff}
+  .item .marca{margin-left:auto;font-size:12px;font-weight:600;opacity:.75}
+  .acciones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .acciones .item{justify-content:center;background:var(--soft);font-size:14px;color:var(--navy)}
+  .acciones .item svg{width:16px;height:16px}
+
+  @media (min-width:700px){
+    #menu{left:auto;right:calc(14px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));
+      width:340px;border-radius:16px;transform:translateY(12px);opacity:0;pointer-events:none;
+      transition:transform .2s ease,opacity .2s}
+    body.abierto #menu{opacity:1;pointer-events:auto}
+    #fondo{background:transparent}
+    .asa{display:none}
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="marca">
-    <img src="logo-simbolo.png" alt="">
-    <div>
-      <small>Anasep · Marina Arauco</small>
-      <h1>Platón</h1>
-    </div>
-  </div>
-  <div class="crece"></div>
-  <button class="icon-btn" id="recargar" type="button" title="Recargar módulo">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-    <span class="txt">Recargar</span>
-  </button>
-  <a class="icon-btn" id="abrir" target="_blank" rel="noopener" title="Abrir en una pestaña aparte">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
-    <span class="txt">Abrir aparte</span>
-  </a>
-</header>
-
-<nav id="modulos" aria-label="Módulos"></nav>
-
 <main id="contenido">
   <div class="cargando" id="cargando">
     <img src="logo-anasep.png" alt="Anasep">
     <div class="barra"><i></i></div>
     <span id="cargandoTxt">Cargando…</span>
   </div>
-  <p class="aviso" id="aviso" hidden></p>
 </main>
+
+<button id="boton" type="button" aria-label="Menú de Platón" aria-expanded="false" aria-controls="menu">
+  <img src="logo-simbolo.png" alt="">
+</button>
+
+<div id="fondo"></div>
+<nav id="menu" aria-label="Menú de Platón">
+  <div class="asa"></div>
+  <div class="menu-cab">
+    <img src="logo-simbolo.png" alt="">
+    <div><small>Anasep · Marina Arauco</small><b>Platón</b></div>
+  </div>
+  <div class="titulo">Módulos</div>
+  <div id="lista"></div>
+  <div class="acciones">
+    <button class="item" id="recargar" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      Recargar
+    </button>
+    <a class="item" id="abrir" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+      Abrir aparte
+    </a>
+  </div>
+</nav>
 
 <script>
 /* ===================================================================
-   MÓDULOS DE LA APP
+   MÓDULOS DE LA APP (aparecen en el menú del botón con el logo)
    Para agregar una página nueva basta con sumar una línea aquí:
-     { id: "algo", nombre: "Nombre en la pestaña", url: "https://…" }
+     { id: "algo", nombre: "Nombre en el menú", url: "https://…" }
    - Páginas de ChatGPT (…chatgpt.site) o de otro sitio: se muestran tal cual.
    - Páginas propias de este repositorio: url relativa, ej. "../" (DTE).
    =================================================================== */
@@ -121,21 +130,22 @@ const MODULOS = [
   { id: "pulso", nombre: "Pulso de venta", url: "https://pulso-ventas-platon.nicolas-anavalon.chatgpt.site/" },
 ];
 
-const nav = document.getElementById("modulos");
+const ICONO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>';
 const main = document.getElementById("contenido");
 const cargando = document.getElementById("cargando");
 const cargandoTxt = document.getElementById("cargandoTxt");
-const aviso = document.getElementById("aviso");
+const lista = document.getElementById("lista");
+const boton = document.getElementById("boton");
 const abrir = document.getElementById("abrir");
-const marcos = {};        // un iframe por módulo: al volver a una pestaña no se recarga
-let actual = null, avisoTimer = null;
+const marcos = {};        // un iframe por módulo: al volver a uno no se recarga
+let actual = null;
 
 function guardar(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 function leer(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 
-function mostrarAviso(txt){
-  aviso.textContent = txt; aviso.hidden = false;
-  clearTimeout(avisoTimer); avisoTimer = setTimeout(() => aviso.hidden = true, 6000);
+function menu(abre){
+  document.body.classList.toggle("abierto", abre);
+  boton.setAttribute("aria-expanded", abre ? "true" : "false");
 }
 
 function crearMarco(m){
@@ -143,17 +153,10 @@ function crearMarco(m){
   f.title = m.nombre;
   f.src = m.url;
   f.allow = "clipboard-write; fullscreen";
-  f.referrerPolicy = "no-referrer-when-downgrade";
   f.addEventListener("load", () => {
     f.classList.add("listo");
     if (actual === m.id) cargando.classList.add("oculto");
-    clearTimeout(f._lento);
   });
-  // Si tarda mucho (sin internet, o la página no deja mostrarse dentro de la app), ofrecer abrirla aparte.
-  f._lento = setTimeout(() => {
-    if (!f.classList.contains("listo") && actual === m.id)
-      mostrarAviso("La página está tardando. Si no aparece, usa “Abrir aparte”.");
-  }, 15000);
   main.insertBefore(f, cargando);
   return f;
 }
@@ -162,7 +165,11 @@ function ir(id){
   const m = MODULOS.find(x => x.id === id) || MODULOS[0];
   actual = m.id;
   guardar("platon.modulo", m.id);
-  for (const b of nav.children) b.classList.toggle("activo", b.dataset.id === m.id);
+  for (const b of lista.children){
+    const es = b.dataset.id === m.id;
+    b.classList.toggle("activo", es);
+    b.querySelector(".marca").textContent = es ? "Abierto" : "";
+  }
   for (const [k, f] of Object.entries(marcos)) f.style.visibility = k === m.id ? "visible" : "hidden";
   abrir.href = m.url;
   document.title = m.nombre + " · Platón";
@@ -177,24 +184,26 @@ function ir(id){
   if (location.hash !== "#" + m.id) history.replaceState(null, "", "#" + m.id);
 }
 
-function recargar(){
+for (const m of MODULOS){
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "item"; b.dataset.id = m.id;
+  b.innerHTML = '<span class="ic">' + (m.icono || ICONO) + '</span><span></span><span class="marca"></span>';
+  b.children[1].textContent = m.nombre;
+  b.onclick = () => { ir(m.id); menu(false); };
+  lista.append(b);
+}
+
+boton.onclick = () => menu(!document.body.classList.contains("abierto"));
+document.getElementById("fondo").onclick = () => menu(false);
+abrir.addEventListener("click", () => menu(false));
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
+document.getElementById("recargar").onclick = () => {
   const f = marcos[actual]; if (!f) return;
   f.classList.remove("listo");
   cargando.classList.remove("oculto");
-  const m = MODULOS.find(x => x.id === actual);
-  f.src = m.url;   // vuelve a pedir la página completa
-}
-
-for (const m of MODULOS){
-  const b = document.createElement("button");
-  b.type = "button"; b.dataset.id = m.id;
-  b.innerHTML = '<span class="punto"></span>';
-  b.append(m.nombre);
-  b.onclick = () => ir(m.id);
-  nav.append(b);
-}
-nav.classList.toggle("una-sola", MODULOS.length < 2);
-document.getElementById("recargar").onclick = recargar;
+  f.src = MODULOS.find(x => x.id === actual).url;
+  menu(false);
+};
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
 ir(location.hash.slice(1) || leer("platon.modulo"));
 
