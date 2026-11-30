@@ -1,7 +1,8 @@
 name: "Platón: horarios"
 run-name: "Platón: horarios (${{ inputs.accion || 'iniciar' }} ${{ inputs.semana }})"
 
-# Guarda los horarios de Platón cifrados con tu contraseña (CORREO_CLAVE) en la rama platon-datos.
+# Guarda los horarios de Platón en la rama platon-datos (publico.json para verlos; horarios.json cifrado
+# con CORREO_CLAVE, que además guarda la llave para pedir cambios).
 # Lo lanza la página de horarios de la app Platón al subir o borrar una semana.
 on:
   push:
@@ -70,6 +71,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add horarios.json llave.json
+          git add horarios.json publico.json llave.json
           git commit -q -m "Horarios: $ACCION $SEMANA" || { echo "Sin cambios"; exit 0; }
           git push -q origin HEAD:platon-datos

@@ -1,8 +1,10 @@
 """Guarda los horarios (turnos) de Platón cifrados con la contraseña de siempre (CORREO_CLAVE).
 
-Los datos viven en la rama `platon-datos`, archivo `horarios.json`, cifrados (AES-GCM + PBKDF2):
-el repo es público, así que nunca se guardan sin cifrar. La página platon/horarios.html los
-descifra en el navegador y, para guardar o borrar una semana, lanza este workflow.
+Los datos viven en la rama `platon-datos`:
+  - publico.json: los horarios sin cifrar, para verlos en la app sin contraseña.
+  - horarios.json: lo mismo + la llave para pedir cambios (_envio), cifrado (AES-GCM + PBKDF2).
+La página platon/horarios.html lee publico.json; para guardar o borrar una semana pide la
+contraseña (una vez por dispositivo), descifra horarios.json para obtener la llave y lanza este workflow.
 
 Uso (lo corre .github/workflows/platon_horarios.yml):
   python platon/horarios.py <carpeta-de-datos> <accion>
@@ -75,6 +77,10 @@ def main():
     datos["_envio"] = {"token": env("GH_TOKEN_ENVIO"), "repo": env("GITHUB_REPOSITORY") or "nicolasanavalon/sii-dte"}
     datos["actualizado"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     archivo.write_text(json.dumps(cripto.cifrar(datos, clave)))
+    # Copia sin cifrar para VER los horarios sin contraseña (decisión del dueño: los horarios son visibles
+    # para quien tenga el link). La llave para guardar (_envio) queda solo en horarios.json, cifrada.
+    (carpeta / "publico.json").write_text(json.dumps(
+        {"semanas": semanas, "actualizado": datos["actualizado"]}, ensure_ascii=False))
     (carpeta / "llave.json").write_text(json.dumps({"publica": cripto.llave_publica_b64(llave_importar(clave))}))
     print(f"Horarios: {len(semanas)} semanas guardadas.")
 
