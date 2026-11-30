@@ -605,7 +605,7 @@ function visibles(){
       .sort((a, b) => b.fecha - a.fecha);
   }
   const propios = MSGS.filter(m => (!cuentaSel || m.cuenta === cuentaSel) &&
-    (terms.length || (carpeta === "enviados" ? m.enviado : !m.enviado)) &&     // al buscar: en todas las carpetas
+    (terms.length || (carpeta === "enviados" ? m.enviado && !m.en_entrada : (!m.enviado || m.en_entrada))) &&     // al buscar: en todas las carpetas; los que te mandas a ti mismo van a la entrada
     (filtro === "todos" || (filtro === "noleidos" && noLeido(m)) || (filtro === "adjuntos" && m.archivos.length)) &&
     terms.every(t => campoDe(m).includes(t)));
   if (!terms.length || filtro === "noleidos") return propios;

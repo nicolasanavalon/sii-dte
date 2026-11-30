@@ -331,6 +331,7 @@ def construir_gmail(msg, acc, correo, carpeta, enviados_carpeta, gid, th, ms, es
          "texto": texto[:MAX_TEXTO_GUARDADO],
          "html": incrustar_imagenes(limpiar_html(html), [x for x in G.imagenes_inline(msg) if len(x[3]) <= MAX_IMG_INLINE][:15]) if html else None,
          "adjuntos": bool(archivos), "archivos": archivos, "no_leido": mid in sin_leer, "enviado": bool(enviado),
+         "en_entrada": not enviados_carpeta,      # te lo mandaste a ti mismo: también va en la bandeja de entrada
          "contacto": contacto, "analisis": None, "en_db": False, "intentos_adj": 0, "intentos_archivo": 0,
          "message_id": str(msg["Message-ID"] or ""), "referencias": str(msg["References"] or "")[-1500:]}
     if not enviado and promo:
@@ -496,7 +497,7 @@ def construir_zoho(z, account_id, direccion, carpeta, enviados_carpeta, t, m, es
         "vista_previa": (m.get("summary") or "").strip(),
         "texto": texto[:MAX_TEXTO_GUARDADO], "html": html, "adjuntos": bool(tiene_adj), "archivos": archivos,
         "no_leido": previo.get("no_leido", False),
-        "enviado": bool(enviado), "contacto": contacto,
+        "enviado": bool(enviado), "contacto": contacto, "en_entrada": not enviados_carpeta,
         "analisis": previo.get("analisis"), "en_db": False,
         "intentos_adj": previo.get("intentos_adj", 0) + (1 if previo else 0),
         "intentos_archivo": previo.get("intentos_archivo", 0) + (1 if previo and falta_archivo(previo) else 0),
@@ -521,6 +522,10 @@ def _traer_casilla(z, account_id, direccion, estado, primera):
     elegidas += [(c, True) for c in carpetas if es(c, {"sent", "enviados", "elementos enviados"})]
     # Carpetas que Zoho llena solo (boletines y notificaciones): también son correo recibido.
     extra = [(c, False) for c in carpetas if es(c, CARPETAS_EXTRA)]
+    entrada_ids = {str(c["folderId"]) for c, env_ in elegidas if not env_}
+    for m_ in estado["mensajes"].values():
+        if m_.get("cuenta_id") == account_id and m_.get("enviado") and "en_entrada" not in m_:
+            m_["en_entrada"] = str(m_.get("carpeta")) in entrada_ids
     if not elegidas:
         raise RuntimeError("No encontré la bandeja de entrada en Zoho. Carpetas: " +
                            ", ".join(str(c.get("folderName")) for c in carpetas))
