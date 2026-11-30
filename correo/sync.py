@@ -331,6 +331,7 @@ def construir_gmail(msg, acc, correo, carpeta, enviados_carpeta, gid, th, ms, es
          "texto": texto[:MAX_TEXTO_GUARDADO],
          "html": incrustar_imagenes(limpiar_html(html), [x for x in G.imagenes_inline(msg) if len(x[3]) <= MAX_IMG_INLINE][:15]) if html else None,
          "adjuntos": bool(archivos), "archivos": archivos, "no_leido": mid in sin_leer, "enviado": bool(enviado),
+         "en_entrada": not enviados_carpeta,      # te lo mandaste a ti mismo: también va en la bandeja de entrada
          "contacto": contacto, "analisis": None, "en_db": False, "intentos_adj": 0, "intentos_archivo": 0,
          "message_id": str(msg["Message-ID"] or ""), "referencias": str(msg["References"] or "")[-1500:]}
     if not enviado and promo:
@@ -496,7 +497,7 @@ def construir_zoho(z, account_id, direccion, carpeta, enviados_carpeta, t, m, es
         "vista_previa": (m.get("summary") or "").strip(),
         "texto": texto[:MAX_TEXTO_GUARDADO], "html": html, "adjuntos": bool(tiene_adj), "archivos": archivos,
         "no_leido": previo.get("no_leido", False),
-        "enviado": bool(enviado), "contacto": contacto,
+        "enviado": bool(enviado), "contacto": contacto, "en_entrada": not enviados_carpeta,
         "analisis": previo.get("analisis"), "en_db": False,
         "intentos_adj": previo.get("intentos_adj", 0) + (1 if previo else 0),
         "intentos_archivo": previo.get("intentos_archivo", 0) + (1 if previo and falta_archivo(previo) else 0),
@@ -521,6 +522,10 @@ def _traer_casilla(z, account_id, direccion, estado, primera):
     elegidas += [(c, True) for c in carpetas if es(c, {"sent", "enviados", "elementos enviados"})]
     # Carpetas que Zoho llena solo (boletines y notificaciones): también son correo recibido.
     extra = [(c, False) for c in carpetas if es(c, CARPETAS_EXTRA)]
+    entrada_ids = {str(c["folderId"]) for c, env_ in elegidas if not env_}
+    for m_ in estado["mensajes"].values():
+        if m_.get("cuenta_id") == account_id and m_.get("enviado") and "en_entrada" not in m_:
+            m_["en_entrada"] = str(m_.get("carpeta")) in entrada_ids
     if not elegidas:
         raise RuntimeError("No encontré la bandeja de entrada en Zoho. Carpetas: " +
                            ", ".join(str(c.get("folderName")) for c in carpetas))
@@ -1187,6 +1192,9 @@ def recoger_suscripciones(estado, clave):
             p = cripto.descifrar(json.loads(z.read("trozo.txt").decode()), clave)
             if p.get("modo") == "traer":
                 cambio = bool(traer_pedidos(estado, [str(x) for x in p.get("ids", [])])) or cambio
+            if p.get("modo") == "buscar" and p.get("q") and p.get("id"):
+                buscar_en_casillas(estado, str(p["q"])[:200], str(p["id"])[:40])
+                cambio = True
             if p.get("modo") == "estrella" and p.get("id"):
                 est = estado.setdefault("estrellas", {})
                 if p.get("on"):
@@ -1502,6 +1510,48 @@ def avanzar_historial(estado, hasta, max_paginas=8):
         k["todos"] = "fin" if pos >= len(uids) else pos
 
 
+def buscar_en_casillas(estado, q, pid):
+    """Búsqueda pedida desde la página en TODO el contenido de los correos (texto y adjuntos), con el buscador de
+    Zoho y el de Gmail. La página solo tiene un índice liviano (asunto, remitente, extracto): esto encuentra el resto."""
+    res, errores = [], []
+    for acc, (z, direccion) in list(CUENTAS_Z.items()):
+        try:
+            for start in (1, 201):
+                datos = z.get(f"/accounts/{acc}/messages/search", searchKey=f"entire:{q}", start=start, limit=200,
+                              includeto="true").get("data", []) or []
+                for m in datos:
+                    res.append({"i": str(m.get("messageId")), "a": acc, "c": direccion, "f": str(m.get("folderId") or ""),
+                                "t": int(float(m.get("receivedTime") or m.get("sentDateInGMT") or 0)),
+                                "de": str(m.get("fromAddress") or "")[:200], "dn": str(m.get("sender") or "")[:80],
+                                "pa": str(m.get("toAddress") or "")[:200], "s": str(m.get("subject") or "")[:200],
+                                "r": str(m.get("summary") or "")[:220], "j": m.get("hasAttachment") in (True, "1", 1)})
+                if len(datos) < 200:
+                    break
+        except Exception as e:
+            errores.append(f"Zoho: {str(e)[:120]}")
+    if env("GMAIL_CORREO") and env("GMAIL_CLAVE"):
+        try:
+            import gmail as G
+            correo = env("GMAIL_CORREO").lower()
+            g = _ZOHO.get("gmail") or _ZOHO.setdefault("gmail", G.Gmail(correo, env("GMAIL_CLAVE")))
+            carpeta = g.carpeta_todos()
+            g._sel(carpeta)
+            typ, datos = g.conexion().uid("search", None, "X-GM-RAW", '"' + q.replace('"', " ") + '"')
+            uids = (datos[0] or b"").split()[-300:]
+            for gid, th, enviado, ms, msg in g.cabeceras(carpeta, [u.decode() for u in uids]):
+                de = G.direcciones(msg["From"]) or [("", "")]
+                res.append({"i": "g" + gid, "a": "gmail:" + correo, "c": correo, "f": carpeta, "t": ms, "e": enviado,
+                            "de": de[0][1], "dn": de[0][0][:80], "pa": ", ".join(a for _, a in G.direcciones(msg["To"]))[:200],
+                            "s": G._dec(msg["Subject"])[:200], "r": "", "j": False})
+        except Exception as e:
+            errores.append(f"Gmail: {str(e)[:120]}")
+    b = estado.setdefault("busquedas", {})
+    b[pid] = {"q": q, "t": int(time.time() * 1000), "res": sorted(res, key=lambda x: -x["t"])[:500], "err": errores}
+    for k in sorted(b, key=lambda k: b[k]["t"])[:-5]:
+        b.pop(k)
+    print(f"Búsqueda completa: {len(res)} correos encontrados" + (f" ({'; '.join(errores)})" if errores else "") + ".")
+
+
 def traer_pedidos(estado, ids):
     """Trae COMPLETO (texto, adjuntos) un correo antiguo del historial que pediste abrir en la página."""
     import historial as H
@@ -1619,12 +1669,18 @@ def una_vuelta(estado, clave, rapido):
         import push
         estado["push"]["llaves"] = push.nuevas_llaves()   # llaves de los avisos al celular (se crean una vez)
         estado["_cambio_otro"] = True
+    def pedidos_pagina():
+        try:
+            if recoger_suscripciones(estado, clave):     # suscripciones de avisos y correos pedidos desde la página
+                estado["_cambio_otro"] = True
+        except Exception as e:
+            print(f"::warning::Pedidos de la página: {str(e)[:200]}")
+    ya_conectado = bool(CUENTAS_Z)
+    if ya_conectado:
+        pedidos_pagina()                             # primero lo que pediste (abrir un correo antiguo): no esperar a Zoho
     nuevos, completados = traer_nuevos(estado, clave)
-    try:
-        if recoger_suscripciones(estado, clave):     # suscripciones de avisos y correos pedidos desde la página
-            estado["_cambio_otro"] = True
-    except Exception as e:
-        print(f"::warning::Pedidos de la página: {str(e)[:200]}")
+    if not ya_conectado:
+        pedidos_pagina()
     avisar(estado, [], nuevos)                       # aviso inmediato, sin esperar el resumen de la IA
     _POR_AVISAR.extend(nuevos)       # se avisa al celular después de guardar los datos (ver vigilar)
     t1 = time.time()
@@ -1709,7 +1765,25 @@ def vigilar(estado, clave, minutos):
         vuelta += 1
         print(f"Vuelta {vuelta} ({'completa' if completa else 'rápida'}) en {time.time() - inicio:.0f} s"
               + (" · con cambios" if cambio else ""), flush=True)
-        time.sleep(max(5.0, 60 - (time.time() - inicio)))
+        # Espera hasta la próxima vuelta, pero si la página pidió algo (abrir un correo antiguo, buscar, avisos…)
+        # se adelanta: así un correo antiguo se abre en segundos y no en un minuto.
+        hasta = inicio + 60
+        while time.time() < hasta - 1:
+            time.sleep(min(10.0, max(1.0, hasta - time.time())))
+            if hay_pedidos():
+                print("Pedido de la página: se adelanta la vuelta.", flush=True)
+                break
+
+
+def hay_pedidos():
+    repo = env("GITHUB_REPOSITORY")
+    if not repo or not (env("GITHUB_TOKEN") or env("GH_TOKEN")):
+        return False
+    try:
+        arts = _gh_api(f"https://api.github.com/repos/{repo}/actions/artifacts?per_page=30").get("artifacts") or []
+        return any(str(a.get("name", "")).startswith(("trozo-sub", "trozo-ped")) and not a.get("expired") for a in arts)
+    except Exception:
+        return False
 
 
 def refrescar_rama(carpeta, rama):
