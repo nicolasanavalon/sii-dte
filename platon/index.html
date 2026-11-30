@@ -136,7 +136,7 @@ const MODULOS = [
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>' },
   { id: "facturas", nombre: "Facturas", url: "../",
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h7M9 17h5"/></svg>' },
-  { id: "flujo", nombre: "Flujo de caja", url: "https://flujo-caja-anasep.nicolas-anavalon.chatgpt.site/", aparte: true,   // privada en ChatGPT: el login no funciona dentro de la app
+  { id: "flujo", nombre: "Flujo de caja", url: "https://flujo-caja-anasep.nicolas-anavalon.chatgpt.site/",   // debe estar PÚBLICA en ChatGPT para verse dentro de la app
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>' },
 ];
 const DENTRO = MODULOS.filter(m => !m.aparte);   // los que se muestran dentro de la app
