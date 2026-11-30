@@ -1,0 +1,75 @@
+name: "Platón: horarios"
+run-name: "Platón: horarios (${{ inputs.accion || 'iniciar' }} ${{ inputs.semana }})"
+
+# Guarda los horarios de Platón cifrados con tu contraseña (CORREO_CLAVE) en la rama platon-datos.
+# Lo lanza la página de horarios de la app Platón al subir o borrar una semana.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "platon/horarios.py"
+      - ".github/workflows/platon_horarios.yml"
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "iniciar | guardar | borrar | importar"
+        required: true
+        default: iniciar
+        type: string
+      paquete:
+        description: "Semana cifrada (guardar) o sellada (importar)"
+        required: false
+        type: string
+      semana:
+        description: "Inicio de la semana a borrar (AAAA-MM-DD)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: platon-horarios
+  cancel-in-progress: false
+
+jobs:
+  horarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -q "cryptography>=42"
+
+      - name: Traer los datos (rama platon-datos)
+        env:
+          REPO_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          if ! git clone -q --depth 1 --branch platon-datos "$REPO_URL" "$RUNNER_TEMP/datos"; then
+            mkdir -p "$RUNNER_TEMP/datos" && cd "$RUNNER_TEMP/datos" && git init -q -b platon-datos && git remote add origin "$REPO_URL"
+          fi
+
+      - name: Aplicar el cambio
+        env:
+          CORREO_CLAVE: ${{ secrets.CORREO_CLAVE }}
+          GH_TOKEN_ENVIO: ${{ secrets.GH_TOKEN_ENVIO }}
+          PAQUETE: ${{ inputs.paquete }}
+          SEMANA: ${{ inputs.semana }}
+          ACCION: ${{ inputs.accion || 'iniciar' }}
+        run: python platon/horarios.py "$RUNNER_TEMP/datos" "$ACCION"
+
+      - name: Guardar
+        working-directory: ${{ runner.temp }}/datos
+        env:
+          ACCION: ${{ inputs.accion || 'iniciar' }}
+          SEMANA: ${{ inputs.semana }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add horarios.json llave.json
+          git commit -q -m "Horarios: $ACCION $SEMANA" || { echo "Sin cambios"; exit 0; }
+          git push -q origin HEAD:platon-datos
