@@ -265,6 +265,7 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .compose-top .mic-r{display:none}
 @media (max-width:860px){ .compose-top .mic-r{display:inline-block} }
 .compose.soltar{outline:3px dashed var(--accent); outline-offset:4px; background:var(--accent-soft)}
+.link-btn{border:0; background:none; color:var(--accent); font:inherit; font-weight:600; cursor:pointer; padding:0; text-decoration:underline}
 .cc-link{align-self:flex-start; border:0; background:none; color:var(--accent); font:inherit; font-size:13.5px; cursor:pointer; padding:0}
 .compose-top{display:none}
 .seguir-escribiendo{position:sticky; bottom:12px; align-self:center; box-shadow:0 6px 18px rgba(20,26,40,.25)}
@@ -607,12 +608,49 @@ function visibles(){
     (terms.length || (carpeta === "enviados" ? m.enviado : !m.enviado)) &&     // al buscar: en todas las carpetas
     (filtro === "todos" || (filtro === "noleidos" && noLeido(m)) || (filtro === "adjuntos" && m.archivos.length)) &&
     terms.every(t => campoDe(m).includes(t)));
-  if (!terms.length || filtro === "noleidos" || !HISTORIAL.lista) return propios;
+  if (!terms.length || filtro === "noleidos") return propios;
   // Al buscar: también los correos antiguos del historial (índice liviano de todas las casillas y carpetas).
   const ya = new Set(MSGS.map(m => m.id));
-  const viejos = HISTORIAL.lista.filter(h => !ya.has(h.id) && (!cuentaSel || h.cuenta === cuentaSel) &&
+  const viejos = !HISTORIAL.lista ? [] : HISTORIAL.lista.filter(h => !ya.has(h.id) && (!cuentaSel || h.cuenta === cuentaSel) &&
     (filtro !== "adjuntos" || h.adj) && terms.every(t => campoDe(h).includes(t))).slice(0, 300);
-  return [...propios, ...viejos];
+  // Y lo que encontró el buscador de Zoho/Gmail dentro del contenido completo (botón "Buscar dentro de todos los correos").
+  const vistos = new Set([...propios, ...viejos].map(m => m.id)), extra = [];
+  for (const x of (resultadoCompleto() || {}).res || []) {
+    if (vistos.has(x.i)) continue; vistos.add(x.i);
+    const m = MSGS.find(y => y.id === x.i) || HISTORIAL.porId[x.i] || correoEncontrado(x);
+    if (m && (!cuentaSel || m.cuenta === cuentaSel) && (filtro !== "adjuntos" || m.adj || m.archivos.length)) extra.push(m);
+  }
+  return [...propios, ...viejos, ...extra.sort((a, b) => b.fecha - a.fecha)];
+}
+
+/* ---------- buscar DENTRO de todos los correos con el buscador de Zoho y de Gmail (texto completo y adjuntos) ---------- */
+let BUSQ = null;      // {q, id, desde}
+const desHtml = t => String(t || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+function resultadoCompleto(){
+  const b = (D && D.busquedas) || {};
+  const r = Object.values(b).filter(x => norm(x.q) === norm(busca)).sort((a, c) => c.t - a.t)[0];
+  return r || null;
+}
+function correoEncontrado(x){
+  if (HISTORIAL.porId[x.i]) return HISTORIAL.porId[x.i];
+  const de = correosDe(desHtml(x.de))[0] || desHtml(x.de);
+  const h = { id: x.i, hist: true, cuenta_id: x.a, cuenta: x.c, carpeta: x.f, enviado: !!x.e, fecha: x.t, de,
+    de_nombre: desHtml(x.dn) || desHtml(x.de).replace(/<[^>]*>/g, "").trim(), para: correosDe(desHtml(x.pa)), cc: [],
+    asunto: desHtml(x.s) || "(sin asunto)", vista_previa: desHtml(x.r), archivos: [], adj: !!x.j, hilo: "hist-" + x.i, analisis: null, zoho: true };
+  indexar(h); HISTORIAL.porId[x.i] = h; return h;
+}
+async function buscarTodo(){
+  const q = busca.trim(); if (q.length < 2 || !D._envio || !D._envio.token) return;
+  const id = Math.random().toString(36).slice(2, 10);
+  BUSQ = { q, id, desde: Date.now() }; pintarLista();
+  try {
+    await pedidoOD({ modo: "buscar", q, id });
+    const fin = Date.now() + 5 * 60000;
+    const t = setInterval(async () => {
+      buscando = false; await revisarZoho(false);
+      if (((D.busquedas || {})[id]) || Date.now() > fin || !BUSQ || BUSQ.id !== id) { clearInterval(t); if (BUSQ && BUSQ.id === id) BUSQ = null; pintarLista(); }
+    }, 15000);
+  } catch(e) { BUSQ = null; aviso("No se pudo pedir la búsqueda: " + esc(e.message), "mal", 8000); pintarLista(); }
 }
 
 /* ---------- historial completo (correos antiguos): se descarga solo al buscar ---------- */
@@ -633,9 +671,9 @@ async function cargarHistorial(){
     if (!ES_CELULAR) { try { arch = await abrirCaja(await deDatos("busqueda.json", "correo-archivo"), CLAVE); } catch(e) {} }
     HISTORIAL.hilos = {};
     for (const [k, x] of Object.entries(arch.h || {})) HISTORIAL.hilos[k] = {resumen: x[0], puntos_clave: x[1] || []};
-    HISTORIAL.lista = crudo.map(e => { const de = correosDe(e.de)[0] || e.de, h = {
+    HISTORIAL.lista = crudo.map(e => { const de = correosDe(desHtml(e.de))[0] || desHtml(e.de), h = {
       id: e.i, hist: true, cuenta_id: e.a, cuenta: e.c, carpeta: e.f, carpeta_nombre: e.fn, enviado: !!e.e, fecha: e.t,
-      de, de_nombre: e.dn || String(e.de || "").replace(/<[^>]*>/g, "").replace(/"/g, "").trim(), para: correosDe(e.pa), cc: correosDe(e.cc),
+      de, de_nombre: desHtml(e.dn) || desHtml(e.de).replace(/<[^>]*>/g, "").replace(/"/g, "").trim(), para: correosDe(desHtml(e.pa)), cc: correosDe(desHtml(e.cc)),
       asunto: e.s || "(sin asunto)", vista_previa: e.r || "", archivos: [], adj: !!e.j, hilo: "hist-" + e.i, analisis: null };
       const a = (arch.c || {})[e.i];
       if (a) { h.texto = a[1] || ""; h.hilo_arch = a[2]; if (a[0]) { h.analisis = {resumen: a[0]}; h.vista_previa = a[0]; } }
@@ -722,7 +760,12 @@ function pintarLista(){
   guardarVista();
   const terms = terminos(), ms = visibles();
   const nh = ms.filter(m => m.hist).length;
-  $("#count").textContent = busca ? `${ms.length - nh} correo${ms.length - nh === 1 ? "" : "s"} con "${busca}"` + (nh ? ` · ${nh} más en el historial` : HISTORIAL.cargando ? " · buscando en el historial…" : HISTORIAL.error ? " · " + HISTORIAL.error : "") : `${filtro === "estrella" ? "⭐ Destacados (seguimiento)" : carpeta === "enviados" ? "Enviados" : "Bandeja de entrada"} · ${ms.length} correo${ms.length === 1 ? "" : "s"}`;
+  const rc = busca ? resultadoCompleto() : null;
+  $("#count").innerHTML = busca ? esc(`${ms.length - nh} correo${ms.length - nh === 1 ? "" : "s"} con "${busca}"` + (nh ? ` · ${nh} más en el historial` : HISTORIAL.cargando ? " · buscando en el historial…" : HISTORIAL.error ? " · " + HISTORIAL.error : ""))
+      + (BUSQ && norm(BUSQ.q) === norm(busca) ? ` · <b>🔎 buscando dentro de todos los correos (1 a 2 min)…</b>`
+         : rc ? ` · <span class="muted">buscador completo: ${rc.res.length} encontrados</span> <button class="link-btn" data-buscartodo>actualizar</button>`
+         : busca.trim().length >= 2 ? ` <button class="link-btn" data-buscartodo>🔎 Buscar dentro de todos los correos (texto y adjuntos)</button>` : "")
+    : esc(`${filtro === "estrella" ? "⭐ Destacados (seguimiento)" : carpeta === "enviados" ? "Enviados" : "Bandeja de entrada"} · ${ms.length} correo${ms.length === 1 ? "" : "s"}`);
   $("#rows").innerHTML = ms.slice(0, limite).map(m => fila(m, terms)).join("") +
     (ms.length > limite ? `<button class="more" data-more>Mostrar más (${ms.length - limite} restantes)</button>` : "") +
     (ms.length ? "" : `<p class="vacio">No hay correos que coincidan.</p>`);
@@ -1954,7 +1997,7 @@ function irA(v){
   if (v === "preguntar") { pintarCtx(); $("#qAsk").focus(); }
 }
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella]");
+  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo]");
   if (!t) return;
   if (t.dataset.adj !== undefined) { const i = +t.dataset.adj; leerBorrador(); adjAbierto = adjAbierto === i ? null : i; pintarCorreo(); return; }
   if (t.dataset.ver !== undefined || t.dataset.bajar !== undefined) { const mm = MSGS.find(x => x.id === abierto); if (mm) abrirAdjunto(mm, +(t.dataset.ver ?? t.dataset.bajar), t.dataset.ver !== undefined); return; }
@@ -1963,6 +2006,7 @@ document.addEventListener("click", ev => {
   if (t.dataset.carpeta) { carpeta = t.dataset.carpeta; limite = 150; abierto = null; pintarFiltros(); pintarLista(); pintarCorreo(); if (innerWidth <= 860) scrollTo(0, 0); return; }
   if ("cerraravance" in t.dataset) { $("#panelAvance").hidden = true; return; }
   if ("od" in t.dataset) { accionOD(t.dataset.od, t); return; }
+  if ("buscartodo" in t.dataset) { buscarTodo(); return; }
   if (t.dataset.estrella) { ev.preventDefault(); ev.stopPropagation(); alternarEstrella(t.dataset.estrella); return; }
   if ("subirod" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (!mo) return; t.disabled = true;
     pedidoOD({ modo: "onedrive_subir", id: mo.id }).then(() => { odEsperando[mo.id] = Date.now(); pintarCorreo();
