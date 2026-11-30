@@ -145,8 +145,6 @@ const abrir = document.getElementById("abrir");
 const marcos = {};        // un iframe por módulo: al volver a uno no se recarga
 let actual = null;
 
-function guardar(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
-function leer(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 
 function menu(abre){
   document.body.classList.toggle("abierto", abre);
@@ -169,7 +167,6 @@ function crearMarco(m){
 function ir(id){
   const m = DENTRO.find(x => x.id === id) || DENTRO[0];
   actual = m.id;
-  guardar("platon.modulo", m.id);
   for (const b of lista.children){
     if (b.dataset.aparte) continue;
     const es = b.dataset.id === m.id;
@@ -215,7 +212,7 @@ document.getElementById("recargar").onclick = () => {
   menu(false);
 };
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
-ir(location.hash.slice(1) || leer("platon.modulo"));
+ir("pulso");   // la app siempre abre en Pulso de venta (el menú cambia de módulo)
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
