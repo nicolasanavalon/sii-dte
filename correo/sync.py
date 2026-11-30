@@ -497,7 +497,7 @@ def construir_zoho(z, account_id, direccion, carpeta, enviados_carpeta, t, m, es
         "vista_previa": (m.get("summary") or "").strip(),
         "texto": texto[:MAX_TEXTO_GUARDADO], "html": html, "adjuntos": bool(tiene_adj), "archivos": archivos,
         "no_leido": previo.get("no_leido", False),
-        "enviado": bool(enviado), "contacto": contacto, "en_entrada": not enviados_carpeta,
+        "enviado": bool(enviado), "contacto": contacto, "en_entrada": (not enviados_carpeta) or bool(previo.get("en_entrada")),
         "analisis": previo.get("analisis"), "en_db": False,
         "intentos_adj": previo.get("intentos_adj", 0) + (1 if previo else 0),
         "intentos_archivo": previo.get("intentos_archivo", 0) + (1 if previo and falta_archivo(previo) else 0),
@@ -566,7 +566,7 @@ def _traer_casilla(z, account_id, direccion, estado, primera):
     if viejos:
         desde = min([desde] + [estado["mensajes"][i]["fecha"] for i in viejos]) - 60_000
 
-    candidatos = []
+    candidatos, en_entrada = [], set()
     for carpeta, enviados in elegidas:
         start = 1
         while True:
@@ -578,12 +578,19 @@ def _traer_casilla(z, account_id, direccion, estado, primera):
                     parar = True
                     break
                 mid = str(m["messageId"])
+                if not enviados:
+                    en_entrada.add(mid)      # (un correo a ti mismo tiene el MISMO id en Enviados y en la bandeja de entrada)
                 if mid not in estado["mensajes"] or mid in viejos:
                     candidatos.append((carpeta, enviados, t, m))
             if parar or len(pagina) < 100 or start > 3000:
                 break
             start += 100
 
+    for mid in en_entrada:
+        m_ = estado["mensajes"].get(mid)
+        if m_ and m_.get("enviado") and not m_.get("en_entrada"):
+            m_["en_entrada"] = True
+            estado["_cambio_otro"] = True
     candidatos.sort(key=lambda x: x[2])
     if len(candidatos) > tope:
         print(f"Hay {len(candidatos)} correos por traer en una casilla; se procesan los {tope} más recientes ahora "
