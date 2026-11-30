@@ -170,12 +170,12 @@ html,body{margin:0}
 
   <section class="panel lock" id="lock" hidden>
     <form id="formClave">
-      <h2>Horarios</h2>
-      <p class="note" style="margin:0">Los horarios están cifrados. Ingresa la contraseña (la misma del correo).</p>
+      <h2>Permiso para guardar</h2>
+      <p class="note" style="margin:0">Para subir o borrar semanas, ingresa la contraseña (la misma del correo). Se pide una sola vez en este dispositivo.</p>
       <input type="password" id="clave" autocomplete="current-password" placeholder="Contraseña" required>
       <label><input type="checkbox" id="recordar" checked> Recordar en este dispositivo</label>
       <p class="err" id="errClave"></p>
-      <button class="btn primary" type="submit">Abrir</button>
+      <div class="nav"><button class="btn primary" type="submit">Continuar</button><button class="btn" type="button" id="cancelClave">Cancelar</button></div>
     </form>
   </section>
 
@@ -297,7 +297,7 @@ let tab = 'semana';
 let monthKey = null;       // 'YYYY-MM'
 let weekIdx = -1;
 let openWorker = null;
-let canWrite = false;
+let canWrite = true;      // ver no pide contraseña; guardar/borrar la pide una vez por dispositivo
 let CLAVE = null;          // contraseña (descifra y cifra los horarios)
 let ENVIO = null;          // {token, repo}: permiso para pedir guardar/borrar semanas
 let actualizado = '';      // marca de la última versión guardada
@@ -523,6 +523,7 @@ async function saveWeek(){
   const {warnings, ...doc} = p;
   doc.subido = new Date().toISOString();
   try {
+    await permiso();                       // la contraseña (una vez por dispositivo) también cifra la semana para enviarla
     await pedir({accion:'guardar', paquete: JSON.stringify(await cifrar(doc))});
     weeks = weeks.filter(x => x.desde !== doc.desde).concat([doc]);   // se ve al tiro; el guardado termina por detrás
     pending = null; $('#file').value=''; showPreview();
@@ -544,10 +545,14 @@ $('#tab-semana').addEventListener('click', () => { tab='semana'; try{localStorag
 
 function setStatus(t, err){ const s = $('#status'); s.textContent = t || ''; s.hidden = !t; s.style.color = err ? 'var(--warn)' : ''; }
 
-/* ---------- Datos: cifrados con la contraseña, en la rama platon-datos del repo ---------- */
+/* ---------- Datos (rama platon-datos del repo) ----------
+   publico.json  → los horarios, sin cifrar: se ven sin contraseña.
+   horarios.json → cifrado con la contraseña del correo; guarda la llave para pedir cambios.
+   Guardar o borrar pide la contraseña una vez por dispositivo (queda recordada). */
 const REPO = 'nicolasanavalon/sii-dte', RAMA = 'platon-datos';
 const ls = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
-             set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+             set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+             del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 const b64d = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 const b64e = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); };
 async function llave(salt, iter, uso){
@@ -565,26 +570,56 @@ async function cifrar(obj){
   const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await llave(salt, 250000, 'encrypt'), gz));
   return {v:1, iter:250000, salt:b64e(salt), iv:b64e(iv), ct:b64e(ct)};
 }
-async function bajar(){
-  // Con el permiso guardado se lee por la API (siempre al día); si no, la copia pública (puede tardar unos minutos).
+async function bajar(archivo){
+  // Con el permiso se lee por la API (siempre al día); si no, la copia pública (puede tardar unos minutos en refrescarse).
   let r = null;
-  if (ENVIO && ENVIO.token) r = await fetch(`https://api.github.com/repos/${REPO}/contents/horarios.json?ref=${RAMA}&t=${Date.now()}`,
+  if (ENVIO && ENVIO.token) r = await fetch(`https://api.github.com/repos/${REPO}/contents/${archivo}?ref=${RAMA}&t=${Date.now()}`,
     {cache:'no-store', headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github.raw'}}).catch(() => null);
-  if (!r || !r.ok) r = await fetch(`https://raw.githubusercontent.com/${REPO}/${RAMA}/horarios.json?t=${Date.now()}`, {cache:'no-store'});
+  if (!r || !r.ok) r = await fetch(`https://raw.githubusercontent.com/${REPO}/${RAMA}/${archivo}?t=${Date.now()}`, {cache:'no-store'});
   if (r.status === 404) throw new Error('Los horarios todavía no están listos en el servidor.');
   if (!r.ok) throw new Error('No pude bajar los horarios (' + r.status + ').');
   return r.json();
 }
 function aplicar(d){
-  ENVIO = d._envio || null; actualizado = d.actualizado || '';
+  actualizado = d.actualizado || '';
   weeks = Object.values(d.semanas || {}).filter(w => w && w.desde && Array.isArray(w.trabajadores));
-  canWrite = !!(ENVIO && ENVIO.token);
-  $('#btn-upload').hidden = !canWrite;
   render();
 }
-async function cargar(){ aplicar(await descifrar(await bajar())); }
+async function cargar(){ aplicar(await bajar('publico.json')); }
+
+/* Permiso para guardar: la contraseña descifra horarios.json, que trae la llave para pedir cambios. */
+async function conClave(clave){
+  CLAVE = clave;
+  try { const d = await descifrar(await bajar('horarios.json')); ENVIO = d._envio || null; }
+  catch(e){ CLAVE = null; throw e; }
+  if (!ENVIO || !ENVIO.token) throw new Error('El servidor no tiene la llave para guardar.');
+}
+let esperandoClave = null;
+async function permiso(){
+  if (ENVIO && ENVIO.token) return;
+  for (const k of ['platon_clave', 'correo_clave']){        // recordada aquí o en el correo (misma dirección)
+    const g = ls.get(k); if (!g) continue;
+    try { await conClave(g); return; } catch(e){ if (k === 'platon_clave') ls.del(k); }
+  }
+  $('#lock').hidden = false; $('#errClave').textContent = ''; $('#clave').value = ''; $('#clave').focus();
+  $('#lock').scrollIntoView({block:'center'});
+  return new Promise((ok, mal) => { esperandoClave = {ok, mal}; });
+}
+$('#formClave').addEventListener('submit', async ev => {
+  ev.preventDefault(); const err = $('#errClave'); err.textContent = 'Revisando…';
+  try {
+    await conClave($('#clave').value);
+    if ($('#recordar').checked) ls.set('platon_clave', $('#clave').value);
+    err.textContent = ''; $('#lock').hidden = true;
+    const e = esperandoClave; esperandoClave = null; e && e.ok();
+  } catch(e){ err.textContent = /decrypt|operation/i.test(e.name + e.message) ? 'Contraseña incorrecta.' : e.message; }
+});
+$('#cancelClave').addEventListener('click', () => {
+  $('#lock').hidden = true; const e = esperandoClave; esperandoClave = null; e && e.mal(new Error('se canceló.'));
+});
+
 async function pedir(inputs){
-  if (!ENVIO || !ENVIO.token) throw new Error('falta el permiso para guardar.');
+  await permiso();
   const r = await fetch(`https://api.github.com/repos/${ENVIO.repo || REPO}/actions/workflows/platon_horarios.yml/dispatches`, {method:'POST',
     headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github+json'}, body: JSON.stringify({ref:'main', inputs})}).catch(() => null);
   if (!r || !r.ok) throw new Error(r ? 'GitHub respondió ' + r.status + '.' : 'sin conexión.');
@@ -596,37 +631,17 @@ function esperarGuardado(listo){
   clearInterval(espera);
   espera = setInterval(async () => {
     try {
-      const d = await descifrar(await bajar());
+      const d = await bajar('publico.json');
       if ((d.actualizado || '') !== antes){ clearInterval(espera); espera = null; aplicar(d); setStatus('✓ ' + listo); setTimeout(() => setStatus(''), 5000); return; }
     } catch(e){}
     if (Date.now() - t0 > 4*60*1000){ clearInterval(espera); espera = null; setStatus('No se confirmó el guardado. Recarga en unos minutos para revisar.', true); }
   }, 8000);
 }
-
-async function entrar(clave, recordar){
-  CLAVE = clave;
-  await cargar();
-  if (recordar) ls.set('platon_clave', clave);
-  $('#lock').hidden = true; setStatus('');
-}
-$('#formClave').addEventListener('submit', async ev => {
-  ev.preventDefault(); const err = $('#errClave'); err.textContent = 'Abriendo…';
-  try { await entrar($('#clave').value, $('#recordar').checked); err.textContent = ''; }
-  catch(e){ CLAVE = null; err.textContent = /decrypt|operation/i.test(e.name + e.message) ? 'Contraseña incorrecta.' : e.message; }
-});
-document.addEventListener('visibilitychange', () => { if (!document.hidden && CLAVE && !espera) cargar().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !espera) cargar().catch(() => {}); });
 
 try { const t = localStorage.getItem('pm-tab'); if (t === 'mes' || t === 'semana') tab = t; } catch(e){}
-$('#view-mes').hidden = $('#view-semana').hidden = true;
-(async () => {
-  // La contraseña recordada aquí o en el correo (misma dirección) abre sin preguntar.
-  for (const k of ['platon_clave', 'correo_clave']){
-    const g = ls.get(k) || (k === 'correo_clave' ? (() => { try { return sessionStorage.getItem(k); } catch(e){ return null; } })() : null);
-    if (!g) continue;
-    try { await entrar(g, false); return; } catch(e){ CLAVE = null; if (!/decrypt|operation/i.test(e.name + e.message)) { setStatus(e.message, true); return; } }
-  }
-  setStatus(''); $('#lock').hidden = false; $('#clave').focus();
-})();
+$('#btn-upload').hidden = false;
+cargar().then(() => setStatus('')).catch(e => setStatus(e.message, true));
 })();
 </script>
 
