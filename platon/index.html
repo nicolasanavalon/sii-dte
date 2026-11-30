@@ -125,10 +125,15 @@
      { id: "algo", nombre: "Nombre en el menú", url: "https://…" }
    - Páginas de ChatGPT (…chatgpt.site) o de otro sitio: se muestran tal cual.
    - Páginas propias de este repositorio: url relativa, ej. "../" (DTE).
+   - Con  aparte: true  se abre en una pestaña nueva en vez de dentro de la app
+     (para páginas que no se dejan mostrar dentro, como las de claude.ai).
    =================================================================== */
 const MODULOS = [
   { id: "pulso", nombre: "Pulso de venta", url: "https://pulso-ventas-platon.nicolas-anavalon.chatgpt.site/" },
+  { id: "horarios", nombre: "Horarios", url: "https://claude.ai/artifact/5AaZ2kMM3p3dNG8x6dxXkj", aparte: true,
+    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h3M8 17h6"/></svg>' },
 ];
+const DENTRO = MODULOS.filter(m => !m.aparte);   // los que se muestran dentro de la app
 
 const ICONO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>';
 const main = document.getElementById("contenido");
@@ -162,10 +167,11 @@ function crearMarco(m){
 }
 
 function ir(id){
-  const m = MODULOS.find(x => x.id === id) || MODULOS[0];
+  const m = DENTRO.find(x => x.id === id) || DENTRO[0];
   actual = m.id;
   guardar("platon.modulo", m.id);
   for (const b of lista.children){
+    if (b.dataset.aparte) continue;
     const es = b.dataset.id === m.id;
     b.classList.toggle("activo", es);
     b.querySelector(".marca").textContent = es ? "Abierto" : "";
@@ -187,9 +193,13 @@ function ir(id){
 for (const m of MODULOS){
   const b = document.createElement("button");
   b.type = "button"; b.className = "item"; b.dataset.id = m.id;
+  if (m.aparte) b.dataset.aparte = "1";
   b.innerHTML = '<span class="ic">' + (m.icono || ICONO) + '</span><span></span><span class="marca"></span>';
   b.children[1].textContent = m.nombre;
-  b.onclick = () => { ir(m.id); menu(false); };
+  if (m.aparte){
+    b.querySelector(".marca").textContent = "Se abre aparte ↗";
+    b.onclick = () => { window.open(m.url, "_blank", "noopener"); menu(false); };
+  } else b.onclick = () => { ir(m.id); menu(false); };
   lista.append(b);
 }
 
@@ -201,7 +211,7 @@ document.getElementById("recargar").onclick = () => {
   const f = marcos[actual]; if (!f) return;
   f.classList.remove("listo");
   cargando.classList.remove("oculto");
-  f.src = MODULOS.find(x => x.id === actual).url;
+  f.src = DENTRO.find(x => x.id === actual).url;
   menu(false);
 };
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
