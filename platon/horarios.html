@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Horarios · Platón</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: barra superior con mes + pestañas; resumen mensual como tabla con calendario desplegable; horario semanal como grilla */
+:root{
+  --bg:#f5f7f8; --surface:#ffffff; --ink:#14232b; --muted:#5d6f78; --line:#dce3e7;
+  --accent:#0f6b7a; --accent-soft:#dff0f2; --gold:#c98a12; --gold-soft:#fbf0d9;
+  --free:#eceff1; --pt:#7a5aa8; --pt-soft:#efe9f7; --today:#fff2bf; --today-ink:#8a6400; --today-line:#e0b220; --warn:#a3470e; --warn-soft:#fbe7dc; --danger:#b3261e;
+  --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e171b; --surface:#152228; --ink:#e4ecef; --muted:#93a6ae; --line:#26363d;
+  --accent:#4fb9c8; --accent-soft:#163a41; --gold:#e3ab43; --gold-soft:#3a2e15;
+  --free:#1c2a30; --pt:#b49ae0; --pt-soft:#2a2340; --today:#3a3212; --today-ink:#f2cf5b; --today-line:#d9b13a; --warn:#f0a070; --warn-soft:#3b2418; --danger:#f2867e; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e171b; --surface:#152228; --ink:#e4ecef; --muted:#93a6ae; --line:#26363d;
+  --accent:#4fb9c8; --accent-soft:#163a41; --gold:#e3ab43; --gold-soft:#3a2e15;
+  --free:#1c2a30; --pt:#b49ae0; --pt-soft:#2a2340; --today:#3a3212; --today-ink:#f2cf5b; --today-line:#d9b13a; --warn:#f0a070; --warn-soft:#3b2418; --danger:#f2867e; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:13px;line-height:1.45}
+.wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 36px;display:flex;flex-direction:column;gap:14px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 20px}
+.brand small{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.brand h1{margin:0;font-family:var(--f-display);font-weight:700;font-size:clamp(20px,3.4vw,26px);letter-spacing:-.01em;line-height:1.15}
+.brand h1 span{color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tabs{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:2px}
+.tabs button{border:0;background:none;font:inherit;font-size:12.5px;font-weight:500;color:var(--muted);padding:6px 11px;border-radius:7px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--surface)}
+.btn{font:inherit;font-size:12.5px;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 11px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.btn.danger{color:var(--danger)}
+.btn.small{font-size:11.5px;padding:4px 9px}
+.btn:disabled{opacity:.45;cursor:default}
+button:focus-visible,.drop:focus-within,tr:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.nav .label{font-family:var(--f-display);font-weight:500;font-size:16px;min-width:0;text-transform:capitalize}
+.nav .iconbtn{width:28px;height:28px;justify-content:center;padding:0;font-size:16px}
+.note{color:var(--muted);font-size:11.5px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.kpi{padding:9px 12px}
+.kpi .k{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.kpi .v{font-family:var(--f-display);font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.kpi .s{font-size:10.5px;color:var(--muted)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right}
+tr.grp td{background:var(--bg);padding:6px 8px;border-bottom:1px solid var(--line)}
+.grp-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tag{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:999px}
+.tag.ft{background:var(--accent);color:var(--surface)}
+.tag.pt{background:var(--pt);color:var(--surface)}
+.grp-row .note{font-variant-numeric:tabular-nums}
+.summary tbody tr.row{cursor:pointer}
+.summary tbody tr.row:hover td{background:var(--accent-soft)}
+.summary .name{font-weight:600;white-space:nowrap;font-size:12.5px}
+.summary .name .chev{display:inline-block;width:11px;color:var(--muted);transition:transform .15s}
+.summary tr.open .chev{transform:rotate(90deg)}
+.big{font-family:var(--f-mono);font-weight:500;font-size:12.5px}
+.big.strong{font-weight:600;color:var(--accent)}
+.bar{height:6px;border-radius:3px;background:var(--free);min-width:60px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.bar i.pt{background:var(--pt)}
+.detail td{background:var(--bg);padding:10px 8px 14px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;max-width:520px}
+.cal .dow{font-size:9.5px;color:var(--muted);text-align:center;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.cal .d{border-radius:6px;padding:3px 4px;min-height:38px;border:1px dashed var(--line);font-size:9.5px;color:var(--muted);display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.cal .d b{font-weight:600;color:var(--muted);font-size:10px}
+.cal .d.work{background:var(--accent-soft);border:1px solid transparent;color:var(--ink)}
+.cal .d.work .h{font-family:var(--f-mono);font-weight:500;color:var(--accent);font-size:10.5px}
+.cal .d.free{background:var(--free);border:1px solid transparent}
+.cal .d.odd{background:var(--warn-soft);border:1px solid transparent;color:var(--warn)}
+.cal .d.today{box-shadow:inset 0 0 0 2px var(--today-line)}
+.cal .d.blank{visibility:hidden}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:10.5px;color:var(--muted);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:-1px;background:var(--sw)}
+.week{table-layout:fixed;min-width:340px}
+.week col.c-name{width:84px}
+.week th,.week td{padding:4px 2px}
+.week th.day{text-align:center;line-height:1.15;padding:6px 1px}
+.week th.day b{display:block;color:var(--ink);font-size:13px;letter-spacing:0}
+.week th.wh{padding-left:8px;vertical-align:bottom}
+.week td.cell{text-align:center}
+.week .today{background:var(--today)}
+.week th.day.today{color:var(--today-ink)}
+.week th.day.today b{color:var(--today-ink)}
+.week th.day.today::after{content:"HOY";display:block;font-size:8px;letter-spacing:.1em;font-weight:700;color:var(--today-ink);margin-top:1px}
+.shift{display:flex;flex-direction:column;align-items:center;padding:3px 0;border-radius:6px;background:var(--accent-soft);line-height:1.2}
+.shift .t{font-family:var(--f-mono);font-size:10.5px;white-space:nowrap;letter-spacing:-.02em}
+.shift .h{font-size:9px;color:var(--accent);font-weight:600;margin-top:1px}
+.pt-row .shift{background:var(--pt-soft)}
+.pt-row .shift .h{color:var(--pt)}
+[hidden]{display:none!important}
+.chip{display:inline-block;font-size:9.5px;font-weight:600;letter-spacing:0;padding:3px 3px;border-radius:5px;background:var(--free);color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.odd{background:var(--warn-soft);color:var(--warn)}
+.dash{color:var(--muted);opacity:.5}
+.week td.wn{position:sticky;left:0;background:var(--surface);padding-left:8px;line-height:1.2;z-index:1}
+.week td.wn .n{font-weight:600;font-size:11.5px;display:block;overflow-wrap:anywhere}
+.week td.wn .s{font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.week th.wh{position:sticky;left:0;background:var(--surface);z-index:1}
+.empty{padding:32px 20px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
+.empty h2{margin:0;font-family:var(--f-display);font-size:18px}
+.empty p{margin:0;color:var(--muted);max-width:52ch}
+.upload{padding:14px;display:flex;flex-direction:column;gap:12px}
+.upload h2{margin:0;font-family:var(--f-display);font-size:16px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted);cursor:pointer;position:relative}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.prev{display:flex;flex-direction:column;gap:8px}
+.prev .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.warns{margin:0;padding-left:18px;color:var(--warn);font-size:12px}
+.msg{font-size:12px;padding:7px 10px;border-radius:8px}
+.msg.ok{background:var(--accent-soft);color:var(--accent)}
+.msg.err{background:var(--warn-soft);color:var(--warn)}
+.weekmeta{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 10px;border-top:1px solid var(--line)}
+.status{font-size:11.5px;color:var(--muted)}
+@media (min-width:720px){
+  .week col.c-name{width:150px}
+  .week td.wn .n{font-size:13px}
+  .shift .t{font-size:12px}.shift .h{font-size:10.5px}
+  .chip{font-size:10px;padding:4px 8px}
+  .week th.day b{font-size:14px}
+  .week th,.week td{padding:6px 4px}
+}
+@media (max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-sm{display:none}.summary th,.summary td{padding-left:6px;padding-right:6px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Pantalla de contraseña */
+.lock{min-height:70vh;display:flex;align-items:center;justify-content:center}
+.lock form{display:flex;flex-direction:column;gap:10px;max-width:320px;width:100%;padding:22px}
+.lock h2{margin:0;font-family:var(--f-display);font-size:18px}
+.lock input[type=password]{font:inherit;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.lock label{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.lock .err{color:var(--warn);font-size:12px;min-height:16px;margin:0}
+html,body{margin:0}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><small>Control de turnos</small><h1>Platón <span>Marina</span></h1></div>
+    <div class="controls">
+      <div class="tabs" role="tablist">
+        <button id="tab-semana" role="tab" aria-selected="true">Horario semanal</button>
+        <button id="tab-mes" role="tab" aria-selected="false">Resumen mensual</button>
+      </div>
+      <button class="btn" id="btn-upload" hidden>Subir horario</button>
+    </div>
+  </header>
+
+  <section class="panel upload" id="upload" hidden>
+    <h2>Subir horario semanal</h2>
+    <p class="note" style="margin:0">Sube el Excel de la semana (.xls o .xlsx) con el formato de siempre. Las horas se calculan desde la entrada y salida, descontando la colación. Si la semana ya existe, se reemplaza.</p>
+    <label class="drop" id="drop"><input type="file" id="file" accept=".xls,.xlsx,.xlsm">Arrastra el archivo aquí o toca para elegirlo</label>
+    <div id="preview" class="prev" hidden></div>
+  </section>
+
+  <section class="panel lock" id="lock" hidden>
+    <form id="formClave">
+      <h2>Horarios</h2>
+      <p class="note" style="margin:0">Los horarios están cifrados. Ingresa la contraseña (la misma del correo).</p>
+      <input type="password" id="clave" autocomplete="current-password" placeholder="Contraseña" required>
+      <label><input type="checkbox" id="recordar" checked> Recordar en este dispositivo</label>
+      <p class="err" id="errClave"></p>
+      <button class="btn primary" type="submit">Abrir</button>
+    </form>
+  </section>
+
+  <div id="status" class="status">Cargando horarios…</div>
+
+  <main id="view-mes" hidden></main>
+  <main id="view-semana"></main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+const $ = s => document.querySelector(s);
+const el = (tag, attrs, ...kids) => {
+  const e = document.createElement(tag);
+  if (attrs) for (const [k,v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+};
+const fmtH = h => (Math.round(h*100)/100).toLocaleString('es-CL',{maximumFractionDigits:2}) + ' h';
+const fmtHM = h => { const m = Math.round(h*60); return Math.floor(m/60) + ':' + String(m%60).padStart(2,'0'); };
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const DIAS = ['lun','mar','mié','jue','vie','sáb','dom'];
+const parseISO = s => { const [y,m,d] = s.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)); };
+const iso = d => d.toISOString().slice(0,10);
+const dow = s => (parseISO(s).getUTCDay()+6)%7;
+const fmtShort = s => { const d = parseISO(s); return d.getUTCDate() + ' ' + MESES[d.getUTCMonth()].slice(0,3); };
+const normName = n => n.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+const titleName = n => n.toLowerCase().replace(/\s+/g,' ').trim().replace(/(^|\s)(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
+
+/* ---------- Lectura del Excel ---------- */
+function serialToISO(v){ return iso(new Date(Math.round((v - 25569) * 86400000))); }
+function cellAt(ws, r, c){ return ws[XLSX.utils.encode_cell({r,c})]; }
+function txt(cell){ return cell && cell.t === 's' ? String(cell.v).trim() : (cell && cell.t !== 'n' && cell.v != null ? String(cell.v).trim() : ''); }
+function parseTime(cell){
+  if (!cell || cell.v == null) return {kind:'empty'};
+  if (cell.t === 'n'){
+    let v = cell.v;
+    if (v >= 1 && v < 24 && Math.abs(v*100 - Math.round(v*100)) < 1e-6) { // 21 o 15.30 escrito como número
+      const h = Math.floor(v), m = Math.round(v*100) - h*100;
+      if (m < 60) return {kind:'time', min:h*60+m};
+    }
+    v = v - Math.floor(v);
+    return {kind:'time', min: Math.round(v*1440) % 1440};
+  }
+  if (cell.t === 'e') return {kind:'empty'};
+  const s = String(cell.v).trim().toUpperCase();
+  if (!s) return {kind:'empty'};
+  if (s.includes('LIBRE')) return {kind:'libre'};
+  const m = s.match(/^(\d{1,2})(?:\s*[.:,hH]\s*(\d{1,2}))?\s*(?:HRS?|H)?$/);
+  if (m){ const h = +m[1], mm = m[2] ? +m[2].padEnd(2,'0') : 0; if (h < 24 && mm < 60) return {kind:'time', min:h*60+mm}; }
+  return {kind:'text', text:String(cell.v).trim()};
+}
+const hhmm = min => String(Math.floor(min/60)).padStart(2,'0') + ':' + String(min%60).padStart(2,'0');
+
+function parseWorkbook(wb, fileName){
+  for (const sn of wb.SheetNames){
+    const ws = wb.Sheets[sn]; if (!ws['!ref']) continue;
+    const rg = XLSX.utils.decode_range(ws['!ref']);
+    let hdr = -1;
+    for (let r = rg.s.r; r <= Math.min(rg.e.r, 40) && hdr < 0; r++)
+      for (let c = rg.s.c; c <= rg.e.c; c++) if (/NOMBRE/i.test(txt(cellAt(ws,r,c))) && /APELLIDO|NOMBRE/i.test(txt(cellAt(ws,r,c)))) { hdr = r; break; }
+    if (hdr < 0) continue;
+    const warnings = [];
+    // fecha "DESDE" y colación
+    let desde = null, colMin = 30;
+    for (let r = rg.s.r; r < hdr; r++) for (let c = rg.s.c; c <= rg.e.c; c++){
+      const t = txt(cellAt(ws,r,c)).toUpperCase();
+      if (t === 'DESDE' && !desde){ for (let k=c+1;k<=c+6;k++){ const x=cellAt(ws,r,k); if (x && x.t==='n' && x.v>40000){ desde = serialToISO(x.v); break; } } }
+      if (t.includes('COLACI')){ for (let k=c+1;k<=c+6;k++){ const x=cellAt(ws,r,k); if (x && x.t==='n'){ colMin = x.v < 1 ? Math.round(x.v*1440) : Math.round(x.v); break; } } }
+    }
+    // bloques de día
+    const blocks = [];
+    for (let c = rg.s.c; c <= rg.e.c; c++) if (/INGRESO|ENTRADA/i.test(txt(cellAt(ws,hdr,c)))) blocks.push(c);
+    const days = blocks.map((c,i) => {
+      let f = null;
+      for (let r = hdr-1; r >= Math.max(0,hdr-5) && !f; r--){ const x = cellAt(ws,r,c); if (x && x.t==='n' && x.v>40000) f = serialToISO(x.v); }
+      if (!f && desde){ const d = parseISO(desde); d.setUTCDate(d.getUTCDate()+i); f = iso(d); }
+      return {c, fecha:f};
+    });
+    if (!days.length || days.some(d => !d.fecha)) throw new Error('No encontré las fechas de la semana en la hoja "' + sn + '".');
+    let comCol = -1;
+    for (let c = rg.s.c; c <= rg.e.c; c++) if (/COMENTARIO/i.test(txt(cellAt(ws,hdr,c)))) comCol = c;
+    const trabajadores = [];
+    for (let r = hdr+1; r <= rg.e.r; r++){
+      const nombreRaw = txt(cellAt(ws,r,0));
+      if (!nombreRaw || /FIRMA|V°B°|TOTAL/i.test(nombreRaw)) continue;
+      const nombre = titleName(nombreRaw);
+      const dias = days.map(({c, fecha}) => {
+        const a = parseTime(cellAt(ws,r,c)), b = parseTime(cellAt(ws,r,c+1));
+        if (a.kind === 'libre' || b.kind === 'libre') return {fecha, estado:'libre', horas:0};
+        if (a.kind === 'empty' && b.kind === 'empty') return {fecha, estado:'vacio', horas:0};
+        if (a.kind === 'time' && b.kind === 'time'){
+          let mins = b.min - a.min; if (mins <= 0) mins += 1440;
+          const horas = Math.max(0, (mins - colMin)/60);
+          return {fecha, estado:'turno', entrada:hhmm(a.min), salida:hhmm(b.min), horas:Math.round(horas*100)/100};
+        }
+        const label = a.kind === 'text' ? a.text : b.kind === 'text' ? b.text : 'Incompleto';
+        if (label === 'Incompleto') warnings.push(nombre + ' el ' + fmtShort(fecha) + ': falta la hora de ' + (a.kind==='time'?'salida':'entrada') + '.');
+        return {fecha, estado:'otro', etiqueta:label.slice(0,40), horas:0};
+      });
+      const comentario = comCol >= 0 ? txt(cellAt(ws,r,comCol)) : '';
+      if (dias.every(d => d.estado === 'vacio') && !comentario) continue;
+      trabajadores.push({nombre, comentario, dias});
+    }
+    if (!trabajadores.length) throw new Error('La planilla no tiene trabajadores con turnos.');
+    return {desde: days[0].fecha, hasta: days[days.length-1].fecha, colacionMin: colMin, archivo: fileName.slice(0,120), trabajadores, warnings};
+  }
+  throw new Error('No encontré la tabla de horario (fila "NOMBRE Y APELLIDO").');
+}
+
+/* ---------- Estado ---------- */
+let weeks = [];            // docs de semanas
+let tab = 'semana';
+let monthKey = null;       // 'YYYY-MM'
+let weekIdx = -1;
+let openWorker = null;
+let canWrite = false;
+let CLAVE = null;          // contraseña (descifra y cifra los horarios)
+let ENVIO = null;          // {token, repo}: permiso para pedir guardar/borrar semanas
+let actualizado = '';      // marca de la última versión guardada
+let pending = null;
+let confirmDel = false;
+
+
+function allDays(){
+  // fusiona todas las semanas; si una fecha está en dos archivos, gana la subida más reciente
+  const map = new Map(); // key nombreNorm|fecha
+  const names = new Map();
+  const sorted = [...weeks].sort((a,b) => (a.subido||'').localeCompare(b.subido||''));
+  for (const w of sorted) for (const t of w.trabajadores || []) {
+    const k = normName(t.nombre); if (!names.has(k)) names.set(k, t.nombre);
+    for (const d of t.dias || []) map.set(k + '|' + d.fecha, {...d, key:k});
+  }
+  return {map, names};
+}
+function monthsAvailable(){
+  const s = new Set();
+  for (const w of weeks) for (const t of w.trabajadores||[]) for (const d of t.dias||[]) s.add(d.fecha.slice(0,7));
+  return [...s].sort();
+}
+
+function render(){
+  $('#tab-mes').setAttribute('aria-selected', tab === 'mes');
+  $('#tab-semana').setAttribute('aria-selected', tab === 'semana');
+  $('#view-mes').hidden = tab !== 'mes';
+  $('#view-semana').hidden = tab !== 'semana';
+  if (!weeks.length){
+    const empty = el('div',{class:'panel empty'},
+      el('h2',null,'Todavía no hay horarios cargados'),
+      el('p',null, canWrite ? 'Sube el Excel semanal con el botón “Subir horario”. Cada semana que subas se suma al resumen del mes.' : 'Cuando se suba el primer horario semanal, aquí verás las horas y días trabajados de cada persona.'));
+    $('#view-mes').replaceChildren(empty);
+    $('#view-semana').replaceChildren(empty.cloneNode(true));
+    return;
+  }
+  renderMonth(); renderWeek();
+}
+
+/* Full time fijos (en este orden); el resto es part-time */
+const FULL_TIME = ['AMELIA HERRERA','MARIA JOSE CAMPOS','LESLIE FIGUEROA','HANS GAJARDO'];
+const ftIndex = nombre => { const n = normName(nombre); return FULL_TIME.findIndex(f => n === f || n.startsWith(f + ' ') || f.startsWith(n + ' ')); };
+const todayISO = () => { try { return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); } catch(e){ return iso(new Date(Date.now() - new Date().getTimezoneOffset()*60000)); } };
+function splitGroups(list, getName){
+  const ft = [], pt = [];
+  list.forEach((x,i) => { const k = ftIndex(getName(x)); (k >= 0 ? ft : pt).push({x, k, i}); });
+  ft.sort((a,b) => a.k - b.k || a.i - b.i);
+  return [{id:'ft', label:'Full time', items: ft.map(o=>o.x)}, {id:'pt', label:'Part time', items: pt.map(o=>o.x)}].filter(g => g.items.length);
+}
+
+function renderMonth(){
+  const months = monthsAvailable();
+  const hoy = todayISO();
+  if (!monthKey || !months.includes(monthKey)) monthKey = months.includes(hoy.slice(0,7)) ? hoy.slice(0,7) : months[months.length-1];
+  const mi = months.indexOf(monthKey);
+  const [y,m] = monthKey.split('-').map(Number);
+  const {map, names} = allDays();
+  const rows = [];
+  let fechas = new Set();
+  for (const [k, nombre] of names){
+    const dias = [];
+    for (const d of map.values()) if (d.key === k && d.fecha.startsWith(monthKey)) dias.push(d);
+    if (!dias.length) continue;
+    dias.forEach(d => fechas.add(d.fecha));
+    const trab = dias.filter(d => d.estado === 'turno' && d.horas > 0);
+    rows.push({k, nombre, dias, diasTrab: trab.length, libres: dias.filter(d=>d.estado==='libre').length, otros: dias.filter(d=>d.estado==='otro').length, horas: trab.reduce((s,d)=>s+d.horas,0)});
+  }
+  fechas = [...fechas].sort();
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const maxH = Math.max(1, ...rows.map(r => r.horas));
+  const totalH = rows.reduce((s,r)=>s+r.horas,0);
+  const totalD = rows.reduce((s,r)=>s+r.diasTrab,0);
+  const groups = splitGroups(rows, r => r.nombre);
+
+  const nav = el('div',{class:'nav'},
+    el('button',{class:'btn iconbtn','aria-label':'Mes anterior',disabled: mi<=0, onclick:()=>{monthKey=months[mi-1];openWorker=null;render();}},'‹'),
+    el('span',{class:'label'}, MESES[m-1] + ' ' + y),
+    el('button',{class:'btn iconbtn','aria-label':'Mes siguiente',disabled: mi>=months.length-1, onclick:()=>{monthKey=months[mi+1];openWorker=null;render();}},'›'),
+    el('span',{class:'note'}, fechas.length ? fechas.length + ' de ' + daysInMonth + ' días cargados (' + fmtShort(fechas[0]) + ' – ' + fmtShort(fechas[fechas.length-1]) + ')' : ''));
+
+  const ftG = groups.find(g=>g.id==='ft'), ptG = groups.find(g=>g.id==='pt');
+  const sumH = g => g ? g.items.reduce((s,r)=>s+r.horas,0) : 0;
+  const kpis = el('div',{class:'kpis'},
+    kpi('Horas del equipo', fmtH(totalH), totalD + ' días trabajados'),
+    kpi('Full time', fmtH(sumH(ftG)), (ftG?ftG.items.length:0) + ' personas'),
+    kpi('Part time', fmtH(sumH(ptG)), (ptG?ptG.items.length:0) + ' personas'),
+    kpi('Días con horario', fechas.length + ' / ' + daysInMonth, fechas.length < daysInMonth ? 'faltan semanas' : 'mes completo'));
+
+  const tbody = el('tbody');
+  for (const g of groups){
+    const gh = g.items.reduce((s,r)=>s+r.horas,0), gd = g.items.reduce((s,r)=>s+r.diasTrab,0);
+    tbody.append(el('tr',{class:'grp'}, el('td',{colspan:'6'}, el('div',{class:'grp-row'},
+      el('span',{class:'tag ' + g.id}, g.label + ' · ' + g.items.length),
+      el('span',{class:'note'}, gd + ' días · ' + fmtH(gh))))));
+    for (const r of g.items){
+      const open = openWorker === r.k;
+      const toggle = () => { openWorker = open ? null : r.k; renderMonth(); };
+      tbody.append(el('tr',{class:'row' + (open?' open':''), tabindex:'0', 'aria-expanded':open, onclick:toggle,
+        onkeydown:e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();} }},
+        el('td',{class:'name'}, el('span',{class:'chev'},'›'), ' ', r.nombre),
+        el('td',{class:'num big'}, String(r.diasTrab)),
+        el('td',{class:'num big strong'}, fmtH(r.horas)),
+        el('td',{class:'hide-sm',style:'width:24%'}, el('div',{class:'bar'}, el('i',{class:g.id==='pt'?'pt':null, style:'width:'+(r.horas/maxH*100).toFixed(1)+'%'}))),
+        el('td',{class:'num hide-sm'}, r.diasTrab ? fmtH(r.horas/r.diasTrab) : '—'),
+        el('td',{class:'num'}, String(r.libres) + (r.otros ? ' +' + r.otros : ''))));
+      if (open) tbody.append(el('tr',{class:'detail'}, el('td',{colspan:'6'}, calendar(r, y, m, hoy))));
+    }
+  }
+  const table = el('div',{class:'panel scroll'}, el('table',{class:'summary'},
+    el('thead',null, el('tr',null, el('th',null,'Trabajador'), el('th',{class:'num'},'Días trab.'), el('th',{class:'num'},'Horas mes'), el('th',{class:'hide-sm'},''), el('th',{class:'num hide-sm'},'Prom./día'), el('th',{class:'num'},'Libres'))),
+    tbody));
+  $('#view-mes').replaceChildren(el('div',{style:'display:flex;flex-direction:column;gap:12px'}, nav, kpis, table,
+    el('p',{class:'note',style:'margin:0'},'Toca un nombre para ver su calendario del mes. Las horas descuentan la colación de cada día trabajado.')));
+}
+function kpi(k,v,s){ return el('div',{class:'panel kpi'}, el('div',{class:'k'},k), el('div',{class:'v'},v), el('div',{class:'s'},s)); }
+
+function calendar(r, y, m, hoy){
+  const by = new Map(r.dias.map(d => [d.fecha, d]));
+  const first = new Date(Date.UTC(y, m-1, 1));
+  const n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const grid = el('div',{class:'cal'}, DIAS.map(d => el('div',{class:'dow'},d)));
+  for (let i=0;i<(first.getUTCDay()+6)%7;i++) grid.append(el('div',{class:'d blank'}));
+  for (let day=1; day<=n; day++){
+    const f = monthKey + '-' + String(day).padStart(2,'0');
+    const d = by.get(f);
+    let cls = 'd' + (f === hoy ? ' today' : ''), body = '';
+    if (d && d.estado === 'turno'){ cls += ' work'; body = el('span',{class:'h'}, fmtHM(d.horas)); }
+    else if (d && d.estado === 'libre'){ cls += ' free'; body = 'Libre'; }
+    else if (d && d.estado === 'otro'){ cls += ' odd'; body = d.etiqueta; }
+    else if (d) { body = '—'; }
+    grid.append(el('div',{class:cls, title: d && d.entrada ? d.entrada + '–' + d.salida : null}, el('b',null,String(day)), body));
+  }
+  return el('div',null, grid, el('div',{class:'legend'},
+    el('span',{style:'--sw:var(--accent-soft)'},'Trabajado (horas)'), el('span',{style:'--sw:var(--free)'},'Libre'),
+    el('span',{style:'--sw:var(--warn-soft)'},'Otro'), el('span',{style:'--sw:var(--today-line)'},'Hoy')));
+}
+
+const shortT = t => t.replace(/^0/, '');
+function renderWeek(){
+  const sorted = [...weeks].sort((a,b) => a.desde.localeCompare(b.desde));
+  const hoy = todayISO();
+  if (weekIdx < 0 || weekIdx >= sorted.length){
+    const cur = sorted.findIndex(w => w.desde <= hoy && hoy <= w.hasta);
+    weekIdx = cur >= 0 ? cur : sorted.length - 1;
+  }
+  const w = sorted[weekIdx];
+  const fechas = (w.trabajadores[0]?.dias || []).map(d => d.fecha);
+  const nav = el('div',{class:'nav'},
+    el('button',{class:'btn iconbtn','aria-label':'Semana anterior',disabled: weekIdx<=0, onclick:()=>{weekIdx--;confirmDel=false;renderWeek();}},'‹'),
+    el('span',{class:'label'}, fmtShort(w.desde) + ' – ' + fmtShort(w.hasta)),
+    el('button',{class:'btn iconbtn','aria-label':'Semana siguiente',disabled: weekIdx>=sorted.length-1, onclick:()=>{weekIdx++;confirmDel=false;renderWeek();}},'›'),
+    el('span',{class:'note'}, 'Semana ' + (weekIdx+1) + ' de ' + sorted.length));
+
+  const colgroup = el('colgroup',null, el('col',{class:'c-name'}), fechas.map(() => el('col')));
+  const head = el('tr',null, el('th',{class:'wh'},'Nombre'),
+    fechas.map(f => el('th',{class:'day' + (f===hoy?' today':'')}, DIAS[dow(f)], el('b',null, String(parseISO(f).getUTCDate())))));
+  const tbody = el('tbody');
+  for (const g of splitGroups(w.trabajadores, t => t.nombre)){
+    const gh = g.items.reduce((s,t)=>s+t.dias.reduce((a,d)=>a+(d.estado==='turno'?d.horas:0),0),0);
+    tbody.append(el('tr',{class:'grp'}, el('td',{colspan:String(fechas.length+1)}, el('div',{class:'grp-row'},
+      el('span',{class:'tag ' + g.id}, g.label), el('span',{class:'note'}, fmtH(gh) + ' en la semana')))));
+    for (const t of g.items){
+      const tot = t.dias.reduce((s,d)=>s+(d.estado==='turno'?d.horas:0),0);
+      const nd = t.dias.filter(d=>d.estado==='turno'&&d.horas>0).length;
+      tbody.append(el('tr',{class: g.id === 'pt' ? 'pt-row' : null},
+        el('td',{class:'wn', title:t.comentario||null}, el('span',{class:'n'}, t.nombre), el('span',{class:'s'}, fmtH(tot) + ' · ' + nd + 'd')),
+        t.dias.map(d => el('td',{class:'cell' + (d.fecha===hoy?' today':'')},
+          d.estado === 'turno' ? el('span',{class:'shift', title: fmtHM(d.horas) + ' h'}, el('span',{class:'t'}, shortT(d.entrada)), el('span',{class:'t'}, shortT(d.salida)), el('span',{class:'h'}, fmtHM(d.horas))) :
+          d.estado === 'libre' ? el('span',{class:'chip'},'Libre') :
+          d.estado === 'otro' ? el('span',{class:'chip odd', title:d.etiqueta}, d.etiqueta) : el('span',{class:'dash'},'—')))));
+    }
+  }
+  const meta = el('div',{class:'weekmeta'},
+    el('span',{class:'note'}, 'Colación descontada: ' + w.colacionMin + ' min/día'),
+    canWrite ? (confirmDel
+      ? el('span',{class:'nav'}, el('span',{class:'note'},'¿Borrar esta semana?'),
+          el('button',{class:'btn small danger',onclick:()=>deleteWeek(w)},'Sí, borrar'),
+          el('button',{class:'btn small',onclick:()=>{confirmDel=false;renderWeek();}},'Cancelar'))
+      : el('button',{class:'btn small danger',onclick:()=>{confirmDel=true;renderWeek();}},'Borrar semana')) : null);
+  $('#view-semana').replaceChildren(el('div',{style:'display:flex;flex-direction:column;gap:12px'}, nav,
+    el('div',{class:'panel'}, el('div',{class:'scroll'}, el('table',{class:'week'}, colgroup, el('thead',null,head), tbody)), meta)));
+}
+
+async function deleteWeek(w){
+  try {
+    await pedir({accion:'borrar', semana:w.desde});
+    weeks = weeks.filter(x => x.desde !== w.desde); confirmDel=false; weekIdx=-1; render();
+    esperarGuardado('Semana del ' + fmtShort(w.desde) + ' borrada.');
+  } catch(e){ setStatus('No se pudo borrar la semana: ' + e.message, true); }
+}
+
+/* ---------- Subida ---------- */
+function showPreview(){
+  const box = $('#preview');
+  if (!pending){ box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  if (pending.error){ box.replaceChildren(el('div',{class:'msg err'}, pending.error)); return; }
+  const p = pending.data;
+  const exists = weeks.some(w => w.desde === p.desde);
+  const totalH = p.trabajadores.reduce((s,t)=>s+t.dias.reduce((a,d)=>a+d.horas,0),0);
+  box.replaceChildren(
+    el('div',{class:'row'},
+      el('div',null, el('strong',null,'Semana ' + fmtShort(p.desde) + ' – ' + fmtShort(p.hasta) + ' ' + p.hasta.slice(0,4)),
+        el('div',{class:'note'}, p.trabajadores.length + ' trabajadores · ' + fmtH(totalH) + ' en total · colación ' + p.colacionMin + ' min')),
+      el('div',{class:'nav'},
+        el('button',{class:'btn',onclick:()=>{pending=null;$('#file').value='';showPreview();}},'Descartar'),
+        el('button',{class:'btn primary',id:'save-week',onclick:saveWeek}, exists ? 'Reemplazar semana' : 'Guardar semana'))),
+    p.warnings.length ? el('ul',{class:'warns'}, p.warnings.map(w => el('li',null,w))) : null,
+    pending.msg ? el('div',{class:'msg ' + (pending.msgErr?'err':'ok')}, pending.msg) : null);
+}
+async function handleFile(f){
+  if (!f) return;
+  try {
+    const buf = await f.arrayBuffer();
+    const wb = XLSX.read(buf, {type:'array'});
+    pending = {data: parseWorkbook(wb, f.name)};
+  } catch(e){ pending = {error: 'No pude leer “' + f.name + '”: ' + (e.message || e)}; }
+  showPreview();
+}
+async function saveWeek(){
+  const p = pending.data; const btn = $('#save-week'); if (btn) btn.disabled = true;
+  const {warnings, ...doc} = p;
+  doc.subido = new Date().toISOString();
+  try {
+    await pedir({accion:'guardar', paquete: JSON.stringify(await cifrar(doc))});
+    weeks = weeks.filter(x => x.desde !== doc.desde).concat([doc]);   // se ve al tiro; el guardado termina por detrás
+    pending = null; $('#file').value=''; showPreview();
+    monthKey = p.desde.slice(0,7); weekIdx = -1; render();
+    esperarGuardado('Semana del ' + fmtShort(p.desde) + ' guardada.');
+  } catch(e){
+    pending.msg = 'No se pudo guardar: ' + e.message + ' Intenta de nuevo.';
+    pending.msgErr = true; showPreview();
+  }
+}
+const drop = $('#drop');
+$('#file').addEventListener('change', e => handleFile(e.target.files[0]));
+['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+$('#btn-upload').addEventListener('click', () => { const u = $('#upload'); u.hidden = !u.hidden; $('#btn-upload').textContent = u.hidden ? 'Subir horario' : 'Cerrar'; });
+$('#tab-mes').addEventListener('click', () => { tab='mes'; try{localStorage.setItem('pm-tab',tab);}catch(e){} render(); });
+$('#tab-semana').addEventListener('click', () => { tab='semana'; try{localStorage.setItem('pm-tab',tab);}catch(e){} render(); });
+
+function setStatus(t, err){ const s = $('#status'); s.textContent = t || ''; s.hidden = !t; s.style.color = err ? 'var(--warn)' : ''; }
+
+/* ---------- Datos: cifrados con la contraseña, en la rama platon-datos del repo ---------- */
+const REPO = 'nicolasanavalon/sii-dte', RAMA = 'platon-datos';
+const ls = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+             set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+const b64d = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const b64e = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); };
+async function llave(salt, iter, uso){
+  const pw = await crypto.subtle.importKey('raw', new TextEncoder().encode(CLAVE), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, pw, {name:'AES-GCM', length:256}, false, [uso]);
+}
+async function descifrar(caja){
+  const k = await llave(b64d(caja.salt), caja.iter || 250000, 'decrypt');
+  const gz = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64d(caja.iv)}, k, b64d(caja.ct));
+  return JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+async function cifrar(obj){
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const gz = new Uint8Array(await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await llave(salt, 250000, 'encrypt'), gz));
+  return {v:1, iter:250000, salt:b64e(salt), iv:b64e(iv), ct:b64e(ct)};
+}
+async function bajar(){
+  // Con el permiso guardado se lee por la API (siempre al día); si no, la copia pública (puede tardar unos minutos).
+  let r = null;
+  if (ENVIO && ENVIO.token) r = await fetch(`https://api.github.com/repos/${REPO}/contents/horarios.json?ref=${RAMA}&t=${Date.now()}`,
+    {cache:'no-store', headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github.raw'}}).catch(() => null);
+  if (!r || !r.ok) r = await fetch(`https://raw.githubusercontent.com/${REPO}/${RAMA}/horarios.json?t=${Date.now()}`, {cache:'no-store'});
+  if (r.status === 404) throw new Error('Los horarios todavía no están listos en el servidor.');
+  if (!r.ok) throw new Error('No pude bajar los horarios (' + r.status + ').');
+  return r.json();
+}
+function aplicar(d){
+  ENVIO = d._envio || null; actualizado = d.actualizado || '';
+  weeks = Object.values(d.semanas || {}).filter(w => w && w.desde && Array.isArray(w.trabajadores));
+  canWrite = !!(ENVIO && ENVIO.token);
+  $('#btn-upload').hidden = !canWrite;
+  render();
+}
+async function cargar(){ aplicar(await descifrar(await bajar())); }
+async function pedir(inputs){
+  if (!ENVIO || !ENVIO.token) throw new Error('falta el permiso para guardar.');
+  const r = await fetch(`https://api.github.com/repos/${ENVIO.repo || REPO}/actions/workflows/platon_horarios.yml/dispatches`, {method:'POST',
+    headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github+json'}, body: JSON.stringify({ref:'main', inputs})}).catch(() => null);
+  if (!r || !r.ok) throw new Error(r ? 'GitHub respondió ' + r.status + '.' : 'sin conexión.');
+}
+let espera = null;
+function esperarGuardado(listo){
+  const antes = actualizado, t0 = Date.now();
+  setStatus('Guardando… (tarda alrededor de un minuto)');
+  clearInterval(espera);
+  espera = setInterval(async () => {
+    try {
+      const d = await descifrar(await bajar());
+      if ((d.actualizado || '') !== antes){ clearInterval(espera); espera = null; aplicar(d); setStatus('✓ ' + listo); setTimeout(() => setStatus(''), 5000); return; }
+    } catch(e){}
+    if (Date.now() - t0 > 4*60*1000){ clearInterval(espera); espera = null; setStatus('No se confirmó el guardado. Recarga en unos minutos para revisar.', true); }
+  }, 8000);
+}
+
+async function entrar(clave, recordar){
+  CLAVE = clave;
+  await cargar();
+  if (recordar) ls.set('platon_clave', clave);
+  $('#lock').hidden = true; setStatus('');
+}
+$('#formClave').addEventListener('submit', async ev => {
+  ev.preventDefault(); const err = $('#errClave'); err.textContent = 'Abriendo…';
+  try { await entrar($('#clave').value, $('#recordar').checked); err.textContent = ''; }
+  catch(e){ CLAVE = null; err.textContent = /decrypt|operation/i.test(e.name + e.message) ? 'Contraseña incorrecta.' : e.message; }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && CLAVE && !espera) cargar().catch(() => {}); });
+
+try { const t = localStorage.getItem('pm-tab'); if (t === 'mes' || t === 'semana') tab = t; } catch(e){}
+$('#view-mes').hidden = $('#view-semana').hidden = true;
+(async () => {
+  // La contraseña recordada aquí o en el correo (misma dirección) abre sin preguntar.
+  for (const k of ['platon_clave', 'correo_clave']){
+    const g = ls.get(k) || (k === 'correo_clave' ? (() => { try { return sessionStorage.getItem(k); } catch(e){ return null; } })() : null);
+    if (!g) continue;
+    try { await entrar(g, false); return; } catch(e){ CLAVE = null; if (!/decrypt|operation/i.test(e.name + e.message)) { setStatus(e.message, true); return; } }
+  }
+  setStatus(''); $('#lock').hidden = false; $('#clave').focus();
+})();
+})();
+</script>
+
+</body>
+</html>
