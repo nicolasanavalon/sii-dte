@@ -685,21 +685,42 @@ async function cargarHistorial(){
   if (abierto && !MSGS.some(m => m.id === abierto) && HISTORIAL.porId[abierto]) pintarCorreo();   // correo antiguo que tenías abierto
 }
 let pedidosTraer = {};
-async function traerCompleto(h){
+// Trae COMPLETOS (texto, formato y adjuntos) correos antiguos del historial. Se pide solo: al abrir uno, y de
+// antemano para los primeros resultados de una búsqueda; así casi nunca hay que esperar.
+async function traerVarios(ids){
   const gh = D._envio; if (!gh || !gh.token) return;
-  pedidosTraer[h.id] = Date.now(); pintarCorreo();
+  ids = ids.filter(i => !pedidosTraer[i] && !MSGS.some(m => m.id === i)).slice(0, 20);
+  if (!ids.length) return;
+  for (const i of ids) pedidosTraer[i] = Date.now();
   try {
-    const paquete = await cifrar({ modo: "traer", ids: [h.id], ts: Date.now() });
+    const paquete = await cifrar({ modo: "traer", ids, ts: Date.now() });
     const r = await fetch(`https://api.github.com/repos/${gh.repo}/actions/workflows/correo_trozo.yml/dispatches`, { method: "POST",
       headers: { "Authorization": "Bearer " + gh.token, "Accept": "application/vnd.github+json" },
       body: JSON.stringify({ ref: "main", inputs: { id: "trozo-ped" + Math.random().toString(36).slice(2, 10) + "-0", datos: JSON.stringify(paquete) } }) });
     if (!r.ok) throw new Error("GitHub no aceptó el pedido (" + r.status + ")");
-    const fin = Date.now() + 4 * 60000;
-    const t = setInterval(async () => {
-      await revisarZoho(false);
-      if (MSGS.some(m => m.id === h.id) || Date.now() > fin) { clearInterval(t); delete pedidosTraer[h.id]; pintarLista(); pintarCorreo(); }
-    }, 15000);
-  } catch(e) { delete pedidosTraer[h.id]; aviso("No se pudo pedir el correo: " + esc(e.message), "mal", 8000); pintarCorreo(); }
+    vigilarTraidos();
+  } catch(e) { for (const i of ids) delete pedidosTraer[i]; }
+}
+let relojTraidos = null;
+function vigilarTraidos(){
+  if (relojTraidos) return;
+  relojTraidos = setInterval(async () => {
+    buscando = false; await revisarZoho(false);
+    const ahora = Date.now();
+    for (const [i, t] of Object.entries(pedidosTraer)) if (MSGS.some(m => m.id === i) || ahora - t > 5 * 60000) delete pedidosTraer[i];
+    if (!Object.keys(pedidosTraer).length) { clearInterval(relojTraidos); relojTraidos = null; }
+    pintarLista(); pintarCorreo();
+  }, 10000);
+}
+async function traerCompleto(h){ await traerVarios([h.id]); pintarCorreo(); }
+// Búsqueda: los 10 primeros correos antiguos de los resultados se traen completos de antemano.
+let ultimaAnticipada = "";
+function anticiparResultados(ms){
+  if (!busca || norm(busca) === ultimaAnticipada) return;
+  const viejos = ms.filter(m => m.hist).slice(0, 10).map(m => m.id);
+  if (!viejos.length) return;
+  ultimaAnticipada = norm(busca);
+  traerVarios(viejos);
 }
 
 // Resalta los términos sin importar tildes ni mayúsculas (la normalización mantiene el largo del texto).
@@ -766,6 +787,7 @@ function pintarLista(){
          : rc ? ` · <span class="muted">buscador completo: ${rc.res.length} encontrados</span> <button class="link-btn" data-buscartodo>actualizar</button>`
          : busca.trim().length >= 2 ? ` <button class="link-btn" data-buscartodo>🔎 Buscar dentro de todos los correos (texto y adjuntos)</button>` : "")
     : esc(`${filtro === "estrella" ? "⭐ Destacados (seguimiento)" : carpeta === "enviados" ? "Enviados" : "Bandeja de entrada"} · ${ms.length} correo${ms.length === 1 ? "" : "s"}`);
+  clearTimeout(window.__antic); if (busca) window.__antic = setTimeout(() => anticiparResultados(visibles()), 2500);
   $("#rows").innerHTML = ms.slice(0, limite).map(m => fila(m, terms)).join("") +
     (ms.length > limite ? `<button class="more" data-more>Mostrar más (${ms.length - limite} restantes)</button>` : "") +
     (ms.length ? "" : `<p class="vacio">No hay correos que coincidan.</p>`);
@@ -815,7 +837,9 @@ function pintarCorreo(){
   if (m && m.cuerpo && (!CUERPOS[m.id] || CUERPOS[m.id] === "error")) cargarCuerpo(m);
   const cargandoCuerpo = m && m.cuerpo && m.tiene_html && CUERPOS[m.id] === "cargando";
   if (!m && HISTORIAL.porId[abierto]) {
-    const h = HISTORIAL.porId[abierto], pidiendo = pedidosTraer[h.id];
+    const h = HISTORIAL.porId[abierto];
+    if (!pedidosTraer[h.id]) traerVarios([h.id]);           // se trae solo al abrirlo (sin apretar nada)
+    const pidiendo = true;
     $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button><div class="actions"><button class="btn sec" data-estrella="${esc(h.id)}">${esEstrella(h.id) ? "★ Destacado" : "☆ Destacar"}</button></div></div>
       <h2 class="asunto">${esc(h.asunto)}</h2>
       <div class="muted small">${h.enviado ? "Para: " + esc(h.para.join(", ")) : "De: " + esc(h.de_nombre || h.de) + " &lt;" + esc(h.de) + "&gt;"} · ${esc(fmtF(h.fecha))} · ${esc(etiqueta(h.cuenta))}${h.carpeta_nombre ? " · " + esc(h.carpeta_nombre) : ""}</div>
@@ -823,7 +847,7 @@ function pintarCorreo(){
         ${h.vista_previa ? `<p style="margin:0">${esc(h.vista_previa)}</p>` : ""}
         ${(HISTORIAL.hilos || {})[h.hilo_arch] ? `<details class="resumen"><summary><strong class="small">✨ Resumen de la conversación</strong></summary><p style="margin:4px 0 0">${esc(HISTORIAL.hilos[h.hilo_arch].resumen)}</p>
           ${(HISTORIAL.hilos[h.hilo_arch].puntos_clave || []).length ? `<ul style="margin:6px 0 0">${HISTORIAL.hilos[h.hilo_arch].puntos_clave.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</details>` : ""}
-        <div class="actions"><button class="btn" data-traer="${esc(h.id)}" ${pidiendo ? "disabled" : ""}>${pidiendo ? "Trayendo… (aprox. 1 minuto)" : "📥 Traer correo completo (texto y adjuntos)"}</button></div></div>`;
+        <div class="actions"><button class="btn" data-traer="${esc(h.id)}" ${pidiendo ? "disabled" : ""}>${pidiendo ? "⏳ Abriendo el correo completo… (unos segundos)" : "📥 Traer correo completo (texto y adjuntos)"}</button></div></div>`;
     return;
   }
   if (abierto === "__nuevo__" && borrador && borrador.modo === "nuevo") { $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button></div>${redactor()}`; return; }

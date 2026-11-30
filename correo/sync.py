@@ -1664,12 +1664,18 @@ def una_vuelta(estado, clave, rapido):
         import push
         estado["push"]["llaves"] = push.nuevas_llaves()   # llaves de los avisos al celular (se crean una vez)
         estado["_cambio_otro"] = True
+    def pedidos_pagina():
+        try:
+            if recoger_suscripciones(estado, clave):     # suscripciones de avisos y correos pedidos desde la página
+                estado["_cambio_otro"] = True
+        except Exception as e:
+            print(f"::warning::Pedidos de la página: {str(e)[:200]}")
+    ya_conectado = bool(CUENTAS_Z)
+    if ya_conectado:
+        pedidos_pagina()                             # primero lo que pediste (abrir un correo antiguo): no esperar a Zoho
     nuevos, completados = traer_nuevos(estado, clave)
-    try:
-        if recoger_suscripciones(estado, clave):     # suscripciones de avisos y correos pedidos desde la página
-            estado["_cambio_otro"] = True
-    except Exception as e:
-        print(f"::warning::Pedidos de la página: {str(e)[:200]}")
+    if not ya_conectado:
+        pedidos_pagina()
     avisar(estado, [], nuevos)                       # aviso inmediato, sin esperar el resumen de la IA
     _POR_AVISAR.extend(nuevos)       # se avisa al celular después de guardar los datos (ver vigilar)
     t1 = time.time()
@@ -1754,7 +1760,25 @@ def vigilar(estado, clave, minutos):
         vuelta += 1
         print(f"Vuelta {vuelta} ({'completa' if completa else 'rápida'}) en {time.time() - inicio:.0f} s"
               + (" · con cambios" if cambio else ""), flush=True)
-        time.sleep(max(5.0, 60 - (time.time() - inicio)))
+        # Espera hasta la próxima vuelta, pero si la página pidió algo (abrir un correo antiguo, buscar, avisos…)
+        # se adelanta: así un correo antiguo se abre en segundos y no en un minuto.
+        hasta = inicio + 60
+        while time.time() < hasta - 1:
+            time.sleep(min(10.0, max(1.0, hasta - time.time())))
+            if hay_pedidos():
+                print("Pedido de la página: se adelanta la vuelta.", flush=True)
+                break
+
+
+def hay_pedidos():
+    repo = env("GITHUB_REPOSITORY")
+    if not repo or not (env("GITHUB_TOKEN") or env("GH_TOKEN")):
+        return False
+    try:
+        arts = _gh_api(f"https://api.github.com/repos/{repo}/actions/artifacts?per_page=30").get("artifacts") or []
+        return any(str(a.get("name", "")).startswith(("trozo-sub", "trozo-ped")) and not a.get("expired") for a in arts)
+    except Exception:
+        return False
 
 
 def refrescar_rama(carpeta, rama):
