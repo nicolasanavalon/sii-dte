@@ -11,6 +11,7 @@ on:
       - "correo/sw.js"
       - "correo/manifest.json"
       - "correo/icono-*.png"
+      - "platon/**"
       - ".github/workflows/correo_publicar.yml"
   workflow_dispatch: {}
 
@@ -42,6 +43,7 @@ jobs:
           mkdir -p public/correo
           cp index.html public/index.html
           cp app/manifest-dte.json app/icono-dte-*.png public/   # la página DTE como app (pantalla de inicio)
+          cp -r platon public/platon   # app Platón (módulos: Pulso de venta, …)
           if git clone -q --depth 1 --branch correo-datos "$REPO_URL" "$RUNNER_TEMP/datos"; then
             python3 - "$RUNNER_TEMP/datos/caja.json" <<'PY'
           import json, sys

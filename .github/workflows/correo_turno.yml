@@ -86,6 +86,7 @@ jobs:
           mkdir -p public/correo
           cp index.html public/index.html
           cp correo/index.html public/correo/index.html
+          cp -r platon public/platon   # app Platón (módulos: Pulso de venta, …)
 
       - uses: actions/upload-pages-artifact@v3
         if: steps.sitio.outcome == 'success'
