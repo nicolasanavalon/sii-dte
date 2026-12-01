@@ -364,11 +364,22 @@ document.addEventListener("click", e => {
   if (!a) return;
   let visor = null;
   try { visor = window.parent !== window && window.parent.platonVisor; } catch (_) {}
-  if (!visor || !visor.activo()) return;             // celular o fuera de la app: se abre OneDrive como siempre
-  e.preventDefault();
   const f = a.dataset.folio, i = +a.dataset.i || 0, n = (IMG[f] || []).length;
-  visor.abrir({ id: a.href, titulo: "N° " + f + (n > 1 ? " (" + (i + 1) + ")" : ""), detalle: a.dataset.razon || "",
-                imagenes: (IMGV[f] || [])[i] || [], enlace: a.href });
+  const fac = { id: a.href, titulo: "N° " + f + (n > 1 ? " (" + (i + 1) + ")" : ""), detalle: a.dataset.razon || "",
+                imagenes: (IMGV[f] || [])[i] || [], enlace: a.href };
+  if (visor && visor.activo()) { e.preventDefault(); visor.abrir(fac); return; }
+  // iPhone/iPad con la app instalada: abrir en Safari de verdad (cada factura queda como pestaña).
+  let instalada = false;
+  try { instalada = !!(window.top.navigator.standalone || window.top.matchMedia("(display-mode: standalone)").matches); } catch (_) {}
+  if (!/iPhone|iPad|iPod/.test(navigator.userAgent) || !instalada) return;   // en Safari normal ya abre pestaña nueva
+  e.preventDefault();
+  const pagina = new URL("platon/factura.html", "https://nicolasanavalon.github.io/sii-dte/");
+  pagina.hash = new URLSearchParams({ t: fac.titulo, d: fac.detalle, o: fac.enlace, i: fac.imagenes.join("|") }).toString();
+  const destino = fac.imagenes.length ? pagina.href : fac.enlace;
+  // x-safari-https:// pide a iOS (17 o más) abrirlo en Safari; si no pasa nada, se abre como antes.
+  const respaldo = setTimeout(() => { if (document.visibilityState === "visible") window.open(destino, "_blank", "noopener"); }, 1500);
+  document.addEventListener("visibilitychange", () => clearTimeout(respaldo), { once: true });
+  try { window.top.location.href = destino.replace(/^https:/, "x-safari-https:"); } catch (_) { location.href = destino.replace(/^https:/, "x-safari-https:"); }
 });
 const SII_URL = "https://github.com/nicolasanavalon/sii-dte/actions/workflows/update.yml";
 const API_URL = "https://script.google.com/macros/s/AKfycby2RiC-sLbkTEiUyivIfxvWLNZLCBUcpuO_IL5aGB9mMzp1vrelUsKsNskkj5OmBt2N/exec";
