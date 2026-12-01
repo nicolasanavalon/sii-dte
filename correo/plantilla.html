@@ -605,7 +605,7 @@ function visibles(){
       .sort((a, b) => b.fecha - a.fecha);
   }
   const propios = MSGS.filter(m => (!cuentaSel || m.cuenta === cuentaSel) &&
-    (terms.length || (carpeta === "enviados" ? m.enviado && !m.en_entrada : (!m.enviado || m.en_entrada))) &&     // al buscar: en todas las carpetas; los que te mandas a ti mismo van a la entrada
+    (terms.length || (carpeta === "enviados" ? m.enviado : (!m.enviado || m.en_entrada))) &&     // al buscar: en todas las carpetas; los que te mandas a ti mismo van en Entrada Y en Enviados (como en Zoho)
     (filtro === "todos" || (filtro === "noleidos" && noLeido(m)) || (filtro === "adjuntos" && m.archivos.length)) &&
     terms.every(t => campoDe(m).includes(t)));
   if (!terms.length || filtro === "noleidos") return propios;
@@ -1841,7 +1841,7 @@ function pintarCtx(){
 /* ---------- burbuja del ícono y avisos al celular (app agregada a la pantalla de inicio) ---------- */
 const enPantallaInicio = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 function ponerBurbuja(){
-  const n = MSGS.filter(m => !m.enviado && noLeido(m)).length;
+  const n = MSGS.filter(m => (!m.enviado || m.en_entrada) && noLeido(m)).length;
   try { if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch(e) {}
 }
 let registroSW = null;

@@ -395,7 +395,7 @@ def _traer_gmail(estado):
         ultimos[acc] = max(ultimos.get(acc, 0), m["fecha"])
     for i, m in estado["mensajes"].items():
         if m.get("cuenta_id") == acc:
-            nl = (i in sin_leer) and not m.get("enviado")
+            nl = (i in sin_leer) and (not m.get("enviado") or bool(m.get("en_entrada")))
             if bool(m.get("no_leido")) != nl:
                 m["no_leido"] = nl
                 estado["_cambio_leidos"] = True
@@ -616,7 +616,7 @@ def _traer_casilla(z, account_id, direccion, estado, primera):
                 sin_leer |= z.no_leidos(account_id, carpeta["folderId"])
         for i, m in estado["mensajes"].items():
             if m.get("cuenta_id") == account_id or (primera and not m.get("cuenta_id")):
-                nuevo = (i in sin_leer) and not m.get("enviado")
+                nuevo = (i in sin_leer) and (not m.get("enviado") or bool(m.get("en_entrada")))
                 if bool(m.get("no_leido")) != nuevo:
                     m["no_leido"] = nuevo
                     estado["_cambio_leidos"] = True
