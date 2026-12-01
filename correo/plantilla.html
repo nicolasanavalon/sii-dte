@@ -1425,17 +1425,20 @@ async function agregarAdjuntos(archivos, como){
 document.addEventListener("paste", async ev => {
   if (!borrador || !ev.target.closest || !ev.target.closest(".compose")) return;
   const dt = ev.clipboardData; if (!dt) return;
-  const archivos = [...dt.files].filter(f => f.size > 0);
+  let archivos = [...dt.files].filter(f => f.size > 0);
+  if (!archivos.length) archivos = [...(dt.items || [])].filter(i => i.kind === "file").map(i => i.getAsFile()).filter(f => f && f.size > 0);
   if (!archivos.length) return;
   const texto = dt.getData("text/plain") || "";
-  if (!texto || (texto.length < 300 && !texto.includes("\n"))) ev.preventDefault();   // solo la imagen (o el nombre del archivo)
   const imgs = archivos.filter(f => /^image\//.test(f.type)), otros = archivos.filter(f => !/^image\//.test(f.type));
+  // Si viene una IMAGEN (por ejemplo un rango copiado de Excel, que trae imagen + tabla + texto), se pega SOLO la imagen.
+  if (imgs.length || !texto || (texto.length < 300 && !texto.includes("\n"))) ev.preventDefault();
   if (imgs.length) await pegarEnTexto(imgs);
   if (otros.length) agregarAdjuntos(otros, "pegado");
 });
 // Pegar TEXTO en el editor: siempre como texto simple (sin colores ni tipos de letra de otra página).
 document.addEventListener("paste", ev => {
-  if (ev.target.closest && ev.target.closest("#rTexto") && ev.clipboardData && !ev.clipboardData.files.length) {
+  const dt2 = ev.clipboardData, hayArchivo = dt2 && (dt2.files.length || [...(dt2.items || [])].some(i => i.kind === "file"));
+  if (ev.target.closest && ev.target.closest("#rTexto") && dt2 && !hayArchivo) {
     ev.preventDefault(); document.execCommand("insertText", false, ev.clipboardData.getData("text/plain"));
   }
 });
