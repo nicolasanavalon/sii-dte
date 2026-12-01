@@ -59,6 +59,11 @@ def main():
             if acc_id == str(p.get("cuenta_id")) or (not p.get("cuenta_id") and principal == p.get("cuenta")):
                 try:
                     adjuntos = [z.subir_adjunto(acc_id, nombre, datos) for nombre, datos in propios]
+                    fuentes = {}
+                    for marca, nom, datos in EN_LINEA:        # imágenes dentro del texto
+                        up = z.subir_adjunto(acc_id, nom, datos, en_linea=True)
+                        if up.get("url"):
+                            fuentes[marca] = up["url"]
                     original = ""
                     if modo == "reenviar" and p.get("message_id") and p.get("carpeta"):
                         try:            # el correo original COMPLETO (con su propia cadena) para citarlo debajo
@@ -67,13 +72,16 @@ def main():
                             print(f"::warning::No pude leer el correo original para citarlo: {str(e)[:150]}")
                     if modo == "responder":
                         # Al responder, Zoho agrega SOLO el historial debajo ("---- On … wrote ----"): no se duplica.
-                        z.responder(acc_id, str(p["message_id"]), principal, para, cc, asunto, texto, adjuntos)
+                        if fuentes:
+                            z.responder(acc_id, str(p["message_id"]), principal, para, cc, asunto, mi_html(texto, fuentes), adjuntos, "html")
+                        else:
+                            z.responder(acc_id, str(p["message_id"]), principal, para, cc, asunto, texto, adjuntos)
                     else:
                         if modo == "reenviar" and p.get("con_adjuntos") and p.get("message_id") and p.get("carpeta"):
                             for a in z.adjuntos(acc_id, str(p["carpeta"]), str(p["message_id"]))[:60]:
                                 datos = z.descargar_adjunto(acc_id, str(p["carpeta"]), str(p["message_id"]), a["attachmentId"])
                                 adjuntos.append(z.subir_adjunto(acc_id, str(a.get("attachmentName") or "archivo"), datos))
-                        cuerpo, formato = con_historial(texto, modo, p, original)
+                        cuerpo, formato = con_historial(texto, modo, p, original, fuentes)
                         z.enviar_nuevo(acc_id, principal, para, cc, asunto, cuerpo, adjuntos, formato)
                 except ZohoError as e:
                     sys.exit(f"❌ {e}")
@@ -112,17 +120,17 @@ def _texto_historial(modo, p):
             f"Para: {', '.join(o.get('para') or [])}\n" + (f"Cc: {', '.join(o.get('cc') or [])}\n" if o.get("cc") else "") + "\n" + str(o["texto"]))
 
 
-def con_historial(texto, modo, p, original_html):
+def con_historial(texto, modo, p, original_html, fuentes=None):
     """Arma el correo como Outlook/Zoho: tu mensaje arriba y, debajo, el correo anterior con TODA su cadena
     (al responder: "El …, X escribió:" citado; al reenviar: el bloque "Mensaje reenviado"). Devuelve (cuerpo, formato)."""
     if modo not in ("responder", "reenviar"):
-        return texto, "plaintext"
+        return (mi_html(texto, fuentes), "html") if fuentes else (texto, "plaintext")
     o, quien = _cabecera_original(p)
     original = _sin_envoltura(original_html) or (
         "<div style=\"white-space:pre-wrap\">" + _esc(o.get("texto", "")) + "</div>" if o.get("texto") else "")
-    if not original:
+    if not original and not fuentes:
         return texto + _texto_historial(modo, p), "plaintext"
-    mio = f"<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;white-space:pre-wrap\">{_esc(texto)}</div>"
+    mio = mi_html(texto, fuentes or {})
     gris = "font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#555"
     if modo == "responder":
         cita = (f"<br><div style=\"{gris}\">El {_esc(o.get('fecha', ''))}, {_esc(quien)} escribió:</div>"
@@ -156,10 +164,13 @@ def enviar_gmail(p, modo, para, cc, asunto, texto, adjuntos):
             original_html = h or ("<div style=\"white-space:pre-wrap\">" + _esc(t) + "</div>" if t else "")
             if modo == "reenviar" and p.get("con_adjuntos"):
                 adjuntos += adj[:60]
-        cuerpo, formato = con_historial(texto, modo, p, original_html)
+        import uuid
+        cids = {marca: (f"img{k}.{uuid.uuid4().hex[:10]}@correo", nom, datos) for k, (marca, nom, datos) in enumerate(EN_LINEA)}
+        cuerpo, formato = con_historial(texto, modo, p, original_html, {m: "cid:" + c[0] for m, c in cids.items()})
         responde = p.get("mid_cabecera") if modo == "responder" else None
         g.enviar(para, cc, asunto, texto + _texto_historial(modo, p), adjuntos, responde_a=responde,
-                 referencias=p.get("referencias") or None, html=cuerpo if formato == "html" else None)
+                 referencias=p.get("referencias") or None, html=cuerpo if formato == "html" else None,
+                 en_linea=list(cids.values()) if formato == "html" else ())
     except G.GmailError as e:
         sys.exit(f"❌ {e}")
     que = {"responder": "Respuesta enviada", "nuevo": "Correo enviado", "reenviar": "Correo reenviado"}[modo]
@@ -182,6 +193,17 @@ def _gh(url, crudo=False):
             with urllib.request.urlopen(e.headers["Location"], timeout=120) as r:
                 return r.read()
         raise
+
+
+EN_LINEA = []      # [(marca en el texto, nombre, bytes)] imágenes pegadas dentro del correo
+
+
+def mi_html(texto, fuentes):
+    """Tu texto como HTML, con cada imagen pegada en el lugar de su marca ("[📷 imagen 1]")."""
+    h = _esc(texto)
+    for marca, src in fuentes.items():
+        h = h.replace(_esc(marca), f'<img src="{_esc(src)}" alt="" style="max-width:100%;height:auto;display:block;margin:6px 0">')
+    return f"<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;white-space:pre-wrap\">{h}</div>"
 
 
 def archivos_adjuntados(info, clave):
@@ -211,7 +233,10 @@ def archivos_adjuntados(info, clave):
     cabecera, pos, salida = json.loads(plano[4:4 + largo]), 4 + largo, []
     for a in cabecera:
         nombre = re.sub(r'[\\/:*?"<>|\r\n]', "_", str(a.get("nombre") or "archivo"))[:150]
-        salida.append((nombre, plano[pos:pos + int(a["tam"])]))
+        if a.get("marca"):                         # imagen pegada DENTRO del texto (va en el cuerpo, no como adjunto)
+            EN_LINEA.append((str(a["marca"]), nombre, plano[pos:pos + int(a["tam"])]))
+        else:
+            salida.append((nombre, plano[pos:pos + int(a["tam"])]))
         pos += int(a["tam"])
     for _, art_id in trozos.values():              # ya no se necesitan (igual expiran en 1 día)
         try:

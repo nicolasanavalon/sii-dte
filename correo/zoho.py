@@ -98,9 +98,10 @@ class Zoho:
             cuerpo["attachments"] = list(adjuntos)
         return self.post(f"/accounts/{account_id}/messages", cuerpo)
 
-    def subir_adjunto(self, account_id, nombre, datos: bytes):
+    def subir_adjunto(self, account_id, nombre, datos: bytes, en_linea=False):
+        """en_linea=True: imagen que va DENTRO del cuerpo (la respuesta trae "url" para usar en <img src>)."""
         url = f"{self.base}/accounts/{account_id}/messages/attachments?" + urllib.parse.urlencode(
-            {"fileName": nombre, "isInline": "false"})
+            {"fileName": nombre, "isInline": "true" if en_linea else "false"})
         req = urllib.request.Request(url, data=datos, method="POST", headers={
             "Authorization": f"Zoho-oauthtoken {self._access()}", "Accept": "application/json",
             "Content-Type": "application/octet-stream"})
@@ -110,6 +111,8 @@ class Zoho:
         except urllib.error.HTTPError as e:
             raise ZohoError(f"Error {e.code} al subir un adjunto: {e.read().decode('utf-8', 'replace')[:300]}") from None
         d = d[0] if isinstance(d, list) else d
+        if en_linea:
+            return {k: d.get(k) for k in ("storeName", "attachmentPath", "attachmentName", "url")}
         return {k: d.get(k) for k in ("storeName", "attachmentPath", "attachmentName")}
 
     def responder(self, account_id, message_id, desde, para, cc, asunto, texto, adjuntos=(), formato="plaintext"):
