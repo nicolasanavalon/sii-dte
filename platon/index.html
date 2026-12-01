@@ -74,6 +74,40 @@
   .acciones .item{justify-content:center;background:var(--soft);font-size:14px;color:var(--navy)}
   .acciones .item svg{width:16px;height:16px}
 
+  /* ---------- Visor de facturas (computador): panel derecho con pestañas ---------- */
+  :root{--visor-w:46vw}
+  #visor{position:fixed;z-index:20;top:0;right:0;bottom:0;width:var(--visor-w);display:flex;flex-direction:column;
+    background:var(--card);border-left:1px solid var(--line);box-shadow:-6px 0 24px rgba(2,38,77,.10)}
+  #visor[hidden]{display:none}
+  body.con-visor main{right:var(--visor-w)}
+  body.con-visor #boton{right:calc(var(--visor-w) + 14px)}
+  body.con-visor #menu{right:calc(var(--visor-w) + 14px)}
+  #divisor{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:2}
+  #divisor:hover,body.arrastrando #divisor{background:linear-gradient(90deg,transparent 3px,var(--teal) 3px,var(--teal) 5px,transparent 5px)}
+  body.arrastrando iframe{pointer-events:none}
+  body.arrastrando{cursor:col-resize;user-select:none}
+  .v-cab{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+  .v-cab b{font-size:13px;color:var(--navy);white-space:nowrap}
+  .v-cab .crece{flex:1}
+  .v-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line);
+    background:var(--card);color:var(--navy);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+  .v-btn:hover{background:var(--soft)}
+  .v-btn[hidden]{display:none}
+  #pestanas{display:flex;gap:4px;overflow-x:auto;padding:6px 8px 0;border-bottom:1px solid var(--line);scrollbar-width:thin}
+  .pest{flex:none;display:flex;align-items:center;gap:6px;max-width:220px;padding:7px 8px 7px 11px;border:1px solid var(--line);
+    border-bottom:0;border-radius:9px 9px 0 0;background:var(--bg);cursor:pointer;font-size:12.5px;color:var(--muted)}
+  .pest span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pest span small{display:block;font-size:10.5px;opacity:.8}
+  .pest.activa{background:var(--card);color:var(--navy);font-weight:600;position:relative;top:1px}
+  .pest.vista:not(.activa){color:var(--ink);opacity:.6}
+  .pest button{border:0;background:transparent;color:inherit;cursor:pointer;font-size:15px;line-height:1;padding:2px 4px;border-radius:5px}
+  .pest button:hover{background:var(--soft)}
+  #vCuerpo{flex:1;overflow:auto;padding:12px;background:#eef1f4}
+  #vCuerpo img{display:block;width:100%;height:auto;margin:0 auto 12px;background:#fff;box-shadow:0 2px 10px rgba(2,38,77,.12);cursor:zoom-in}
+  #vCuerpo.zoom img{width:auto;max-width:none;cursor:zoom-out}
+  .v-vacio{max-width:360px;margin:40px auto;text-align:center;color:var(--muted);font-size:13.5px;line-height:1.5}
+  .v-vacio .v-btn{margin-top:12px}
+
   @media (min-width:700px){
     #menu{left:auto;right:calc(14px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));
       width:340px;border-radius:16px;transform:translateY(12px);opacity:0;pointer-events:none;
@@ -96,6 +130,18 @@
 <button id="boton" type="button" aria-label="Menú de Platón" aria-expanded="false" aria-controls="menu">
   <img src="logo-simbolo.png" alt="">
 </button>
+
+<aside id="visor" hidden aria-label="Facturas abiertas">
+  <div id="divisor" title="Arrastra para cambiar el ancho"></div>
+  <div class="v-cab">
+    <b>Facturas</b><span class="nota" id="vCuenta" style="font-size:12px;color:var(--muted)"></span>
+    <span class="crece"></span>
+    <a class="v-btn" id="vOneDrive" target="_blank" rel="noopener" title="Abrir el archivo original en OneDrive">Original ↗</a>
+    <button class="v-btn" id="vCerrarTodo" type="button" title="Cerrar todas las facturas">Cerrar todo ✕</button>
+  </div>
+  <div id="pestanas" role="tablist"></div>
+  <div id="vCuerpo"></div>
+</aside>
 
 <div id="fondo"></div>
 <nav id="menu" aria-label="Menú de Platón">
@@ -219,6 +265,83 @@ document.getElementById("recargar").onclick = () => {
 };
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
 ir("pulso");   // la app siempre abre en Pulso de venta (el menú cambia de módulo)
+
+/* ===================================================================
+   VISOR DE FACTURAS (computador). El módulo Facturas llama a
+   window.platonVisor.abrir({...}) al apretar "Ver": la factura se abre a la
+   derecha como pestaña; se pueden abrir varias y revisarlas una por una.
+   =================================================================== */
+window.platonVisor = (() => {
+  const visor = document.getElementById("visor"), pest = document.getElementById("pestanas"),
+        cuerpo = document.getElementById("vCuerpo"), cuenta = document.getElementById("vCuenta"),
+        original = document.getElementById("vOneDrive");
+  let lista = [], activa = null;
+  try { const g = JSON.parse(localStorage.getItem("platon.facturas") || "{}"); lista = g.lista || []; activa = g.activa || null; } catch (e) {}
+  try { const w = localStorage.getItem("platon.visorAncho"); if (w) document.documentElement.style.setProperty("--visor-w", w); } catch (e) {}
+  const activo = () => window.innerWidth >= 900;
+  const guardar = () => { try { localStorage.setItem("platon.facturas", JSON.stringify({lista, activa})); } catch (e) {} };
+
+  function pintar(){
+    const hay = lista.length > 0 && activo();
+    visor.hidden = !hay; document.body.classList.toggle("con-visor", hay);
+    if (!hay) return;
+    if (!lista.some(f => f.id === activa)) activa = lista[lista.length - 1].id;
+    cuenta.textContent = "· " + lista.length + (lista.length === 1 ? " abierta" : " abiertas");
+    pest.replaceChildren(...lista.map(f => {
+      const t = document.createElement("div");
+      t.className = "pest" + (f.id === activa ? " activa" : "") + (f.vista ? " vista" : "");
+      t.setAttribute("role", "tab"); t.title = f.titulo + (f.detalle ? " · " + f.detalle : "");
+      const txt = document.createElement("span"); txt.textContent = f.titulo;
+      if (f.detalle){ const sm = document.createElement("small"); sm.textContent = f.detalle; txt.append(sm); }
+      const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.title = "Cerrar";
+      x.onclick = e => { e.stopPropagation(); cerrar(f.id); };
+      t.append(txt, x); t.onclick = () => { activa = f.id; guardar(); pintar(); };
+      return t;
+    }));
+    const f = lista.find(x => x.id === activa);
+    f.vista = true; guardar();
+    original.href = f.enlace || "#"; original.hidden = !f.enlace;
+    cuerpo.classList.remove("zoom"); cuerpo.scrollTop = 0;
+    if (f.imagenes && f.imagenes.length){
+      cuerpo.replaceChildren(...f.imagenes.map((u, i) => {
+        const im = document.createElement("img"); im.src = u; im.alt = f.titulo + " · página " + (i + 1); im.loading = "lazy";
+        im.onclick = () => cuerpo.classList.toggle("zoom");
+        im.onerror = () => { im.replaceWith(vacio("No se pudo cargar esta copia de la factura.", f.enlace)); };
+        return im;
+      }));
+    } else cuerpo.replaceChildren(vacio("Esta factura todavía no tiene copia para verla aquí. Se copia sola en la próxima actualización diaria del DTE.", f.enlace));
+    const el = pest.querySelector(".activa"); if (el) el.scrollIntoView({block: "nearest", inline: "nearest"});
+  }
+  function vacio(texto, enlace){
+    const d = document.createElement("div"); d.className = "v-vacio"; d.textContent = texto;
+    if (enlace){ const a = document.createElement("a"); a.className = "v-btn"; a.href = enlace; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = "Abrir en OneDrive ↗"; d.append(document.createElement("br"), a); }
+    return d;
+  }
+  function abrir(f){
+    if (!lista.some(x => x.id === f.id)) lista.push({...f, vista: false});
+    activa = f.id; guardar(); pintar();
+  }
+  function cerrar(id){
+    const i = lista.findIndex(x => x.id === id); if (i < 0) return;
+    lista.splice(i, 1);
+    if (activa === id) activa = (lista[i] || lista[i - 1] || {}).id || null;
+    guardar(); pintar();
+  }
+  document.getElementById("vCerrarTodo").onclick = () => { lista = []; activa = null; guardar(); pintar(); };
+  // Arrastrar el borde izquierdo del panel para cambiar su ancho.
+  document.getElementById("divisor").addEventListener("pointerdown", e => {
+    e.preventDefault(); document.body.classList.add("arrastrando");
+    const mover = ev => { const w = Math.min(Math.max(window.innerWidth - ev.clientX, 320), window.innerWidth - 360);
+      document.documentElement.style.setProperty("--visor-w", w + "px"); };
+    const soltar = () => { document.body.classList.remove("arrastrando"); removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar);
+      try { localStorage.setItem("platon.visorAncho", getComputedStyle(document.documentElement).getPropertyValue("--visor-w").trim()); } catch (e) {} };
+    addEventListener("pointermove", mover); addEventListener("pointerup", soltar);
+  });
+  window.addEventListener("resize", pintar);
+  pintar();
+  return { activo, abrir, cerrar };
+})();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>

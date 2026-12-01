@@ -36,13 +36,31 @@ jobs:
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
 
+      - name: Traer las copias de las facturas (rama facturas-img)
+        env:
+          REPO_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          if ! git clone -q --depth 1 --branch facturas-img "$REPO_URL" "$RUNNER_TEMP/fimg"; then
+            mkdir -p "$RUNNER_TEMP/fimg" && cd "$RUNNER_TEMP/fimg" && git init -q -b facturas-img && git remote add origin "$REPO_URL"
+          fi
+
       - name: Descargar del SII y generar el sitio
         env:
+          FACT_IMG_DIR: ${{ runner.temp }}/fimg   # copias livianas de las facturas para verlas en la app Platón
           SII_RUT: ${{ secrets.SII_RUT }}
           SII_CLAVE: ${{ secrets.SII_CLAVE }}
           SII_MESES: "2"
           MS_REFRESH_TOKEN: ${{ secrets.MS_REFRESH_TOKEN }}
         run: python fetch_sii.py
+
+      - name: Guardar las copias de las facturas
+        working-directory: ${{ runner.temp }}/fimg
+        run: |
+          git config user.name "sii-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Facturas: copias ($(TZ=America/Santiago date +%Y-%m-%d))" || { echo "Sin copias nuevas"; exit 0; }
+          git push -q origin HEAD:facturas-img || echo "::warning::No pude guardar las copias de las facturas"
 
       - name: Guardar datos actualizados en el repo
         run: |

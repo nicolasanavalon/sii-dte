@@ -304,9 +304,12 @@ def _folio_cands(name):
             out.add(m)
     return out
 
+_OD = {"token": None, "items": {}}   # token de Graph y webUrl -> id del archivo (para copiar las imágenes)
+
 def mapear_onedrive(folios_set):
     """Devuelve {folio: [webUrl,...]} buscando en la carpeta de OneDrive por el número en el nombre."""
     at = _ms_token()
+    _OD["token"] = at
     if not at:
         print("OneDrive: sin MS_REFRESH_TOKEN, se omite el mapeo de imágenes.")
         return {}
@@ -336,6 +339,7 @@ def mapear_onedrive(folios_set):
                 elif it.get("file") and it["name"].lower().endswith((".jpg", ".jpeg", ".pdf", ".png")):
                     for n in _folio_cands(it["name"]):
                         idx.setdefault(n, []).append(it["webUrl"])
+                    _OD["items"][it["webUrl"]] = (it["id"], it["name"])
             url = d.get("@odata.nextLink")
     mapping = {folio: idx[folio][:5] for folio in folios_set if folio in idx}
     print("OneDrive: %d facturas con imagen (de %d)." % (len(mapping), len(folios_set)))
@@ -371,12 +375,71 @@ def folios_de(data):
     return fol
 
 
+# ---- Copias livianas de las facturas (para verlas dentro de la app Platón, sin iniciar sesión en OneDrive) ----
+# Decisión del dueño: las copias se ven sin clave (quien tenga el link puede verlas, igual que la lista de facturas).
+# Viven en la rama `facturas-img` (FACT_IMG_DIR = su copia local); indice.json: {webUrl: [archivo.jpg, ...]}.
+FACT_IMG_URL = "https://raw.githubusercontent.com/nicolasanavalon/sii-dte/facturas-img/"
+
+def _a_jpgs(datos, nombre, base, carpeta):
+    """Convierte una imagen o PDF (hasta 4 páginas) en JPG livianos. Devuelve los nombres creados."""
+    import io
+    from PIL import Image, ImageOps
+    paginas = []
+    if nombre.lower().endswith(".pdf"):
+        import pypdfium2 as pdfium
+        pdf = pdfium.PdfDocument(datos)
+        for i in range(min(len(pdf), 4)):
+            pag = pdf[i]
+            paginas.append(pag.render(scale=1400 / max(pag.get_width(), 1)).to_pil())
+    else:
+        paginas.append(ImageOps.exif_transpose(Image.open(io.BytesIO(datos))))
+    nombres = []
+    for i, im in enumerate(paginas):
+        im = im.convert("RGB")
+        im.thumbnail((1600, 2400))
+        n = f"{base}-{i + 1}.jpg"
+        im.save(os.path.join(carpeta, n), "JPEG", quality=78, optimize=True, progressive=True)
+        nombres.append(n)
+    return nombres
+
+def copiar_facturas(img):
+    """Asegura una copia liviana de cada factura enlazada y devuelve {folio: [[url_jpg, ...], ...]} (paralelo a img)."""
+    import hashlib, urllib.request
+    carpeta = os.environ.get("FACT_IMG_DIR", "").strip()
+    if not carpeta or not os.path.isdir(carpeta):
+        return {}
+    ruta_idx = os.path.join(carpeta, "indice.json")
+    try:
+        indice = json.load(open(ruta_idx, encoding="utf-8"))
+    except Exception:
+        indice = {}
+    at, nuevas, maximo = _OD["token"], 0, int(os.environ.get("FACT_IMG_MAX", "1000"))
+    for urls in img.values():
+        for u in urls:
+            if u in indice or not at or nuevas >= maximo or u not in _OD["items"]:
+                continue
+            try:
+                iid, nombre = _OD["items"][u]
+                req = urllib.request.Request("https://graph.microsoft.com/v1.0/me/drive/items/%s/content" % iid,
+                                             headers={"Authorization": "Bearer " + at})
+                datos = urllib.request.urlopen(req, timeout=120).read()
+                base = hashlib.sha256(u.encode()).hexdigest()[:20]
+                indice[u] = _a_jpgs(datos, nombre, base, carpeta)
+                nuevas += 1
+            except Exception as e:
+                print("Facturas: no pude copiar %s: %s" % (u, e), file=sys.stderr)
+    json.dump(indice, open(ruta_idx, "w", encoding="utf-8"), ensure_ascii=False)
+    print("Facturas: %d copias nuevas, %d en total." % (nuevas, len(indice)))
+    return {f: [[FACT_IMG_URL + n for n in indice.get(u, [])] for u in urls] for f, urls in img.items()
+            if any(u in indice for u in urls)}
+
 def construir_html(data, rut_display, img=None):
     with open(TEMPLATE, encoding="utf-8") as f:
         tpl = f.read()
     sello = datetime.datetime.now(TZ).strftime("%d/%m/%Y, %H:%M")
     html = tpl.replace("/*__DATA__*/{}", json.dumps(data, ensure_ascii=False))
     html = html.replace("/*__IMG__*/{}", json.dumps(img or {}, ensure_ascii=False))
+    html = html.replace("/*__IMGV__*/{}", json.dumps(copiar_facturas(img or {}), ensure_ascii=False))
     html = html.replace("__ULTIMA_ACTUALIZACION__", sello)
     html = html.replace("__RUT__", rut_display)
     with open(OUTPUT, "w", encoding="utf-8") as f:
