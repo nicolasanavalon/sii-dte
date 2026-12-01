@@ -1207,6 +1207,9 @@ function armarAgenda(){
   const ahora = Date.now();
   AGENDA = Object.values(mapa).map(c => ({...c, puntaje: c.n + 6 * Math.exp(-(ahora - c.ult) / (30 * 864e5)), clave: norm(c.nombre + " " + c.email)}))
     .sort((a, b) => b.puntaje - a.puntaje);
+  // Tus propias casillas (para escribirte): aparecen al escribir "yo", tu nombre o el correo.
+  for (const c of CUENTAS) AGENDA.push({email: c.toLowerCase(), nombre: "Yo · " + etiqueta(c), n: 0, ult: 0, puntaje: 0.5, propio: true,
+    clave: norm("yo nicolas anavalon " + etiqueta(c) + " " + c)});
 }
 
 let sugs = {campo: null, lista: [], sel: 0};
@@ -1216,7 +1219,8 @@ function mostrarSugs(input){
   const q = norm(input.value.trim());
   if (q.length < 1) return;
   const ya = new Set(destDe(input).map(x => x.toLowerCase()));
-  const lista = AGENDA.filter(c => !ya.has(c.email) && c.clave.split(/[\s@._-]+/).some(p => p.startsWith(q)) || (q.length > 2 && c.clave.includes(q) && !ya.has(c.email))).slice(0, 8);
+  const lista = q === "yo" ? AGENDA.filter(c => c.propio && !ya.has(c.email))
+    : AGENDA.filter(c => !ya.has(c.email) && c.clave.split(/[\s@._-]+/).some(p => p.startsWith(q)) || (q.length > 2 && c.clave.includes(q) && !ya.has(c.email))).slice(0, 8);
   if (!lista.length) return;
   sugs = {campo: input, lista, sel: 0};
   const caja = document.createElement("div");
