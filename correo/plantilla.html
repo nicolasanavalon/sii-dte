@@ -2076,7 +2076,12 @@ document.addEventListener("click", ev => {
     else if (a === "deshacer") { borrador.texto = borrador.anterior || borrador.texto; borrador.anterior = ""; borrador.obs = null; pintarCorreo(); }
     else if (a === "revisar") revisar(m);
     else if (a === "usar") { borrador.texto = borrador.corregida || borrador.texto; borrador.obs = null; pintarCorreo(); }
-    else if (a === "enviar") { if (!listaCorreos(borrador.para).length || (!borrador.texto.trim() && borrador.modo !== "reenviar")) { borrador.estado = "Falta el destinatario o el mensaje."; borrador.clase = "mal"; } else { borrador.estado = ""; enviar(m); return; } pintarCorreo(); }
+    else if (a === "enviar") {
+      // Se puede enviar sin texto si lleva asunto (correo nuevo) o adjuntos, o si es un reenvío.
+      const sinTexto = !borrador.texto.trim(), conAdj = (borrador.nuevos || []).length > 0;
+      const falta = !listaCorreos(borrador.para).length ? "Falta el destinatario: escribe un correo en «Para»."
+        : sinTexto && borrador.modo !== "reenviar" && !conAdj && !(borrador.modo === "nuevo" && borrador.asunto.trim()) ? "Falta escribir el mensaje." : "";
+      if (falta) { borrador.estado = falta; borrador.clase = "mal"; } else { borrador.estado = ""; enviar(m); return; } pintarCorreo(); }
     else if (a === "noenviar") { borrador.confirmar = false; pintarCorreo(); }
     else if (a === "confirmar") enviar(m);
     else if (a === "cancelar") { if (borrador.modo === "nuevo") { abierto = null; pintarLista(); } borrador = null; pintarCorreo(); }

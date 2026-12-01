@@ -39,8 +39,10 @@ def main():
     cc = [x.strip() for x in p.get("cc", []) if CORREO.match(x.strip())]
     texto, asunto = str(p.get("texto", "")).strip(), str(p.get("asunto", "")).strip()[:300]
     modo = p.get("modo") or "responder"            # responder | nuevo | reenviar
-    if not para or (not texto and modo != "reenviar"):
-        sys.exit("❌ Falta el destinatario o el texto.")
+    if not para:
+        sys.exit("❌ Falta el destinatario.")
+    if not texto and modo != "reenviar":
+        texto = " "          # correo solo con asunto (o solo adjuntos): Zoho no acepta un cuerpo vacío
     try:
         propios = archivos_adjuntados(p.get("adj_nuevos"), clave)   # archivos que adjuntaste en la página
     except Exception as e:
