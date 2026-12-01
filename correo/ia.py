@@ -248,7 +248,10 @@ def chat(sistema, usuario, max_tokens=3000, json_mode=True, reservado=False):
                         break                       # (vigilante) no esperar: probar otro modelo o la próxima vuelta
                     time.sleep(espera + 1)
                     continue
-                if e.code in (400, 404, 413):
+                if e.code == 404:
+                    _agotados[modelo] = time.time() + 86400   # modelo retirado ("no longer available"): no volver a probarlo hoy
+                    break
+                if e.code in (400, 413):
                     break                           # este modelo no sirve para esta petición: probar el siguiente
                 if e.code >= 500 and intento < 4:
                     time.sleep(5 * (intento + 1))
