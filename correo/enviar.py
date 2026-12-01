@@ -43,6 +43,7 @@ def main():
         sys.exit("❌ Falta el destinatario.")
     if not texto and modo != "reenviar":
         texto = " "          # correo solo con asunto (o solo adjuntos): Zoho no acepta un cuerpo vacío
+    ANCHOS.update({str(k): v for k, v in (p.get("anchos") or {}).items() if isinstance(v, (int, float))})
     try:
         propios = archivos_adjuntados(p.get("adj_nuevos"), clave)   # archivos que adjuntaste en la página
     except Exception as e:
@@ -198,11 +199,17 @@ def _gh(url, crudo=False):
 EN_LINEA = []      # [(marca en el texto, nombre, bytes)] imágenes pegadas dentro del correo
 
 
+ANCHOS = {}       # marca -> ancho en píxeles elegido en la página
+
+
 def mi_html(texto, fuentes):
-    """Tu texto como HTML, con cada imagen pegada en el lugar de su marca ("[📷 imagen 1]")."""
+    """Tu texto como HTML, con cada imagen pegada en el lugar de su marca ("[📷 imagen 1]") y del tamaño que elegiste."""
     h = _esc(texto)
     for marca, src in fuentes.items():
-        h = h.replace(_esc(marca), f'<img src="{_esc(src)}" alt="" style="max-width:100%;height:auto;display:block;margin:6px 0">')
+        w = int(ANCHOS.get(marca) or 0)
+        ancho = f' width="{w}"' if 40 <= w <= 2000 else ""
+        estilo = f"width:{w}px;" if ancho else ""
+        h = h.replace(_esc(marca), f'<img src="{_esc(src)}"{ancho} alt="" style="{estilo}max-width:100%;height:auto;display:block;margin:6px 0">')
     return f"<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;white-space:pre-wrap\">{h}</div>"
 
 

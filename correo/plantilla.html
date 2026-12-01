@@ -250,6 +250,7 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 /* Responder */
 .compose{border:1px solid var(--accent); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:10px; background:var(--panel)}
 .compose label{font-size:12.5px; color:var(--muted); display:flex; flex-direction:column; gap:4px}
+.compose .lbl-ed{font-size:12.5px; color:var(--muted); margin-bottom:-6px}
 .compose label.check{flex-direction:row; align-items:center; gap:8px; color:var(--ink); font-size:14px}
 .compose label.check input{width:auto}
 .compose select{width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--bg); font:inherit; color:inherit}
@@ -278,7 +279,7 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
     margin:0 -14px; padding:calc(env(safe-area-inset-top, 0px) + 8px) 14px 8px; border-bottom:1px solid var(--line)}
   .compose-top strong{flex:1; min-width:0; text-align:center; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .compose-top .btn{padding:8px 12px}
-  .compose textarea#rTexto{min-height:max(260px, calc(100dvh - 400px))}
+  .compose #rTexto{min-height:max(260px, calc(100dvh - 400px))}
   body.escribiendo{overflow:hidden}
 }
 .compose textarea{min-height:190px; resize:vertical; line-height:1.5}
@@ -300,6 +301,19 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .estadoEnvio{font-size:14px; font-weight:500}
 .estadoEnvio.bien{color:var(--ok)} .estadoEnvio.mal{color:var(--alta)}
 textarea{font:inherit}
+/* Editor del mensaje: texto + imágenes pegadas que se ven y se pueden agrandar o achicar. */
+.editor{min-height:190px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; line-height:1.5; white-space:pre-wrap;
+  overflow-wrap:anywhere; background:var(--panel); color:var(--ink); outline:none; font:inherit; font-size:15px; cursor:text}
+.editor:focus{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft)}
+.editor:empty::before{content:attr(data-ph); color:var(--muted)}
+.img-ed{display:inline-block; position:relative; resize:horizontal; overflow:hidden; max-width:100%; min-width:60px; vertical-align:bottom;
+  border:2px solid transparent; border-radius:4px; line-height:0; margin:2px 0}
+.img-ed:hover, .img-ed:focus-within{border-color:var(--accent)}
+.img-ed img{width:100%; height:auto; display:block; pointer-events:none; user-select:none}
+.img-menu{position:absolute; top:4px; right:4px; display:flex; gap:4px; opacity:0; transition:opacity .15s; line-height:1}
+.img-ed:hover .img-menu, .img-ed:focus-within .img-menu, .img-ed.sel .img-menu{opacity:1}
+.img-menu button{border:0; border-radius:6px; background:rgba(20,26,40,.78); color:#fff; font-size:15px; width:30px; height:30px; cursor:pointer}
+@media (pointer:coarse){ .img-menu{opacity:1} .editor{font-size:16px} }
 
 /* Preguntar */
 .chat{max-width:860px; width:100%; margin:0 auto; display:flex; flex-direction:column; gap:12px}
@@ -1294,7 +1308,8 @@ function redactor(){
     <label>Asunto <input id="rAsunto" value="${esc(b.asunto)}" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true"></label>
     ${b.modo === "reenviar" && (MSGS.find(x => x.id === b.id) || {archivos: []}).archivos.length ? `<label class="check"><input type="checkbox" id="rAdj" ${b.con_adjuntos ? "checked" : ""}> Incluir los adjuntos originales (${MSGS.find(x => x.id === b.id).archivos.length})</label>` : ""}
     ${b.modo !== "nuevo" ? `<p class="small muted" style="margin:0">${b.modo === "reenviar" ? "↪ Debajo de tu nota va el correo original completo, con su historial." : "↩ Debajo de tu respuesta va el historial de la conversación, como en Outlook."}</p>` : ""}
-    <label>Mensaje <textarea id="rTexto" autocorrect="on" autocapitalize="sentences" spellcheck="true" placeholder="Escribe tu respuesta, o usa «Sugerir respuesta».">${esc(b.texto)}</textarea></label>
+    <div class="lbl-ed">Mensaje</div>
+    <div id="rTexto" class="editor" contenteditable="true" role="textbox" aria-multiline="true" autocorrect="on" autocapitalize="sentences" spellcheck="true" data-ph="Escribe tu respuesta, o usa «Sugerir respuesta». Puedes pegar imágenes (Cmd/Ctrl + V).">${editorHTML(b)}</div>
     <div class="adjuntar">
       <label class="btn sec">📎 Adjuntar archivos<input type="file" id="rArchivos" multiple hidden></label>
       ${(b.nuevos || []).map((f, i) => `<span class="adj-chip"><button type="button" class="adj-ver" data-veradj="${i}" title="Ver ${esc(f.nombre)}">${esImagen(f.nombre) ? `<img class="adj-mini" src="${urlNuevo(f)}" alt="">` : "📄"} ${f.marca ? esc(f.marca.slice(1, -1)) + " · en el texto" : esc(f.nombre)}</button> <span class="muted">${tamTxt(f.datos.length)}</span><button type="button" data-quitaradj="${i}" aria-label="Quitar ${esc(f.nombre)}">✕</button></span>`).join("")}
@@ -1348,7 +1363,8 @@ document.addEventListener("click", ev => {
 function leerBorrador(){
   if (!borrador || !$("#rTexto")) return;
   const dest = id => [...destDe($(id)), $(id).value.trim()].filter(Boolean).join(", ");
-  borrador.para = dest("#rPara"); if ($("#rCc")) borrador.cc = dest("#rCc"); borrador.asunto = $("#rAsunto").value; borrador.texto = $("#rTexto").value;
+  borrador.para = dest("#rPara"); if ($("#rCc")) borrador.cc = dest("#rCc"); borrador.asunto = $("#rAsunto").value; borrador.texto = textoEditor($("#rTexto"));
+  borrador.anchos ||= {}; for (const sp of $("#rTexto").querySelectorAll(".img-ed")) borrador.anchos[sp.dataset.marca] = Math.round(sp.getBoundingClientRect().width);
   if ($("#rDe")) borrador.cuenta = $("#rDe").value;
   if ($("#rAdj")) borrador.con_adjuntos = $("#rAdj").checked;
 }
@@ -1414,28 +1430,84 @@ document.addEventListener("paste", async ev => {
   const texto = dt.getData("text/plain") || "";
   if (!texto || (texto.length < 300 && !texto.includes("\n"))) ev.preventDefault();   // solo la imagen (o el nombre del archivo)
   const imgs = archivos.filter(f => /^image\//.test(f.type)), otros = archivos.filter(f => !/^image\//.test(f.type));
-  if (imgs.length) await pegarEnTexto(imgs, ev.target.id === "rTexto" ? ev.target : $("#rTexto"));
+  if (imgs.length) await pegarEnTexto(imgs);
   if (otros.length) agregarAdjuntos(otros, "pegado");
 });
-async function pegarEnTexto(imgs, area){
-  leerBorrador(); const lista = borrador.nuevos ||= [];
-  const ini = area ? area.selectionStart : borrador.texto.length, fin = area ? area.selectionEnd : ini;
-  let insertar = "", hora = new Date().toTimeString().slice(0, 8).replace(/:/g, "");
+// Pegar TEXTO en el editor: siempre como texto simple (sin colores ni tipos de letra de otra página).
+document.addEventListener("paste", ev => {
+  if (ev.target.closest && ev.target.closest("#rTexto") && ev.clipboardData && !ev.clipboardData.files.length) {
+    ev.preventDefault(); document.execCommand("insertText", false, ev.clipboardData.getData("text/plain"));
+  }
+});
+// Tamaño y quitar desde la imagen misma.
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-imgtam],[data-imgquitar]"); if (!b || !borrador) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const sp = b.closest(".img-ed"); if (!sp) return;
+  if ("imgquitar" in b.dataset) {
+    const marca = sp.dataset.marca; sp.remove(); leerBorrador();
+    borrador.nuevos = (borrador.nuevos || []).filter(f => f.marca !== marca); pintarAdjuntosRedactor(); return;
+  }
+  const ed = $("#rTexto"), max = ed ? ed.clientWidth - 30 : 800;
+  const w = Math.max(60, Math.min(max, Math.round(sp.getBoundingClientRect().width * (+b.dataset.imgtam > 0 ? 1.25 : 0.8))));
+  sp.style.width = w + "px"; leerBorrador();
+}, true);
+async function pegarEnTexto(imgs){
+  leerBorrador(); const lista = borrador.nuevos ||= [], ed = $("#rTexto");
+  const hora = new Date().toTimeString().slice(0, 8).replace(/:/g, ""), marcas = [];
   for (const [i, f] of imgs.entries()) {
     const n = lista.filter(x => x.marca).length + 1, marca = `[📷 imagen ${n}]`;
     const base = f.name && f.name !== "image.png" ? f.name : `imagen-${hora}${imgs.length > 1 ? "-" + (i + 1) : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`;
     const chica = await achicarFoto(new File([f], base, {type: f.type}));
     lista.push({...(chica || {nombre: base, datos: new Uint8Array(await f.arrayBuffer())}), marca});
-    insertar += (insertar ? "\n" : "") + marca;
+    marcas.push(marca);
   }
-  const t = borrador.texto, antes = t.slice(0, ini), despues = t.slice(fin);
-  const pre = antes && !antes.endsWith("\n") ? "\n" : "", post = despues && !despues.startsWith("\n") ? "\n" : "";
-  borrador.texto = antes + pre + insertar + post + despues;
+  // Se pone la imagen donde está el cursor (o al final).
+  const sel = getSelection(), dentro = ed && sel.rangeCount && ed.contains(sel.getRangeAt(0).startContainer);
+  const tmp = document.createElement("div"); tmp.innerHTML = marcas.map(m => spanImagen(m)).join("\n");
+  if (dentro) {
+    const r = sel.getRangeAt(0); r.deleteContents();
+    const frag = document.createDocumentFragment(); let ultimo = null;
+    while (tmp.firstChild) { ultimo = tmp.firstChild; frag.appendChild(ultimo); }
+    const tras = document.createTextNode("\n"); frag.appendChild(tras); r.insertNode(frag);
+    r.setStartAfter(tras); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+  } else if (ed) { ed.insertAdjacentHTML("beforeend", "\n" + tmp.innerHTML + "\n"); }
+  leerBorrador();
   const total = lista.reduce((t, f) => t + f.datos.length, 0);
   borrador.estado = total > MAX_ADJ ? `Las imágenes y adjuntos suman ${tamTxt(total)}; el máximo es 5 MB. Quita alguno.` : ""; borrador.clase = total > MAX_ADJ ? "mal" : "";
-  pintarCorreo();
-  const a = $("#rTexto"); if (a) { const pos = (antes + pre + insertar).length; a.focus(); a.setSelectionRange(pos, pos); }
-  aviso(`📷 ${imgs.length > 1 ? imgs.length + " imágenes pegadas" : "Imagen pegada"} dentro del correo (donde dice ${imgs.length > 1 ? "las marcas" : "la marca"} «[📷 imagen …]»).`, "bien", 4500);
+  pintarAdjuntosRedactor();
+  aviso(`📷 ${imgs.length > 1 ? imgs.length + " imágenes pegadas" : "Imagen pegada"} en el correo. Arrastra su esquina o usa − / + para cambiar el tamaño.`, "bien", 4500);
+}
+// Editor: texto con marcas «[📷 imagen N]» ⇄ HTML con las imágenes a la vista.
+const RE_MARCA = /\[📷 imagen \d+\]/g;
+function spanImagen(marca){
+  const f = ((borrador && borrador.nuevos) || []).find(x => x.marca === marca); if (!f) return esc(marca);
+  const w = (borrador.anchos || {})[marca] || 360;
+  return `<span class="img-ed" contenteditable="false" data-marca="${esc(marca)}" style="width:${w}px" tabindex="0"><img src="${urlNuevo(f)}" alt=""><span class="img-menu"><button type="button" data-imgtam="-1" title="Achicar">−</button><button type="button" data-imgtam="1" title="Agrandar">+</button><button type="button" data-imgquitar title="Quitar">✕</button></span></span>`;
+}
+function editorHTML(b){
+  const t = String(b.texto || ""); let out = "", i = 0;
+  for (const m of t.matchAll(RE_MARCA)) { out += esc(t.slice(i, m.index)) + spanImagen(m[0]); i = m.index + m[0].length; }
+  return out + esc(t.slice(i));
+}
+function textoEditor(ed){
+  const ser = n => {
+    if (n.nodeType === 3) return n.data;
+    if (n.nodeType !== 1) return "";
+    if (n.classList.contains("img-ed")) return n.dataset.marca || "";
+    if (n.classList.contains("img-menu")) return "";
+    if (n.tagName === "BR") return "\n";
+    const hijos = [...n.childNodes];
+    if (n !== ed && /^(DIV|P)$/.test(n.tagName)) return hijos.length === 1 && hijos[0].tagName === "BR" ? "\n" : "\n" + hijos.map(ser).join("");
+    return hijos.map(ser).join("");
+  };
+  return ser(ed).replace(/\u00a0/g, " ");
+}
+// Solo la fila de adjuntos (sin volver a dibujar el editor: así no se pierde el cursor).
+function pintarAdjuntosRedactor(){
+  const box = document.querySelector(".compose .adjuntar"); if (!box) return;
+  const tmp = document.createElement("div"); tmp.innerHTML = redactor();
+  const nuevo = tmp.querySelector(".adjuntar"); if (nuevo) box.replaceWith(nuevo);
 }
 // Arrastrar archivos desde una carpeta (Finder / Explorador) y soltarlos sobre el correo: quedan como ADJUNTOS
 // (antes el navegador pegaba la ruta del archivo en el texto, o abría el archivo).
@@ -1666,7 +1738,7 @@ async function enviar(m){
                                    mid_cabecera: m ? (m.message_id || "") : "", referencias: m ? (m.referencias || "") : "",
                                    orig: m ? { fecha: fmtF(m.fecha), de: m.de, de_nombre: m.de_nombre || "", para: m.para, cc: m.cc, asunto: m.asunto,
                                                texto: String(m.texto || m.vista_previa || "").slice(0, 12000) } : null,
-                                   para: listaCorreos(b.para), cc: listaCorreos(b.cc), asunto: b.asunto, texto: b.texto, ts: Date.now(),
+                                   para: listaCorreos(b.para), cc: listaCorreos(b.cc), asunto: b.asunto, texto: b.texto, anchos: b.anchos || {}, ts: Date.now(),
                                    adj_nuevos: partes ? { id, n: partes } : null });
     const api = `https://api.github.com/repos/${gh.repo}/actions/workflows/correo_enviar.yml`;
     const h = { "Authorization": "Bearer " + gh.token, "Accept": "application/vnd.github+json" };
@@ -2094,7 +2166,7 @@ document.addEventListener("click", ev => {
     aviso("✉️ Marcado como no leído (también en Zoho).", "bien", 4000); return; }
   if ("nuevo" in t.dataset) { irA("correos"); borrador = nuevoBorrador(null, "nuevo"); abierto = "__nuevo__"; pintarLista(); pintarCorreo(); setTimeout(() => $("#rPara") && $("#rPara").focus(), 0); if (innerWidth <= 860) scrollTo(0, 0); return; }
   if (t.dataset.responder && m) { const modo = t.dataset.responder; if (!borrador || borrador.id !== m.id || (borrador.modo === "reenviar") !== (modo === "reenviar")) borrador = nuevoBorrador(m, modo); pintarCorreo();
-    setTimeout(() => { const e = modo === "reenviar" ? $("#rPara") : $("#rTexto"); if (e) { e.focus(); if (e.id === "rTexto") e.setSelectionRange(0, 0); } }, 0); return; }
+    setTimeout(() => { const e = modo === "reenviar" ? $("#rPara") : $("#rTexto"); if (e) { e.focus(); if (e.id === "rTexto") { const r = document.createRange(); r.setStart(e, 0); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); } } }, 0); return; }
   if (t.dataset.r && borrador && (m || borrador.modo === "nuevo")) {
     const a = t.dataset.r; leerBorrador();
     if (a === "dictar") { dictarCorreo(); return; }
