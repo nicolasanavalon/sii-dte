@@ -3,22 +3,24 @@ run-name: "Platón: horarios (${{ inputs.accion || 'iniciar' }} ${{ inputs.seman
 
 # Guarda los horarios de Platón en la rama platon-datos (publico.json para verlos; horarios.json cifrado
 # con CORREO_CLAVE, que además guarda la llave para pedir cambios).
-# Lo lanza la página de horarios de la app Platón al subir o borrar una semana.
+# Lo lanza la página de horarios de la app Platón al subir o borrar una semana, y la de remuneraciones
+# (accion remu) al guardar un mes (remuneraciones.json, solo cifrado).
 on:
   push:
     branches: [main]
     paths:
       - "platon/horarios.py"
+      - "platon/remu-semilla.json"
       - ".github/workflows/platon_horarios.yml"
   workflow_dispatch:
     inputs:
       accion:
-        description: "iniciar | guardar | borrar | importar"
+        description: "iniciar | guardar | borrar | importar | remu"
         required: true
         default: iniciar
         type: string
       paquete:
-        description: "Semana cifrada (guardar) o sellada (importar)"
+        description: "Semana o mes cifrado (guardar, remu) o sellado (importar)"
         required: false
         type: string
       semana:
@@ -71,6 +73,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add horarios.json publico.json llave.json
+          git add horarios.json publico.json llave.json remuneraciones.json
           git commit -q -m "Horarios: $ACCION $SEMANA" || { echo "Sin cambios"; exit 0; }
           git push -q origin HEAD:platon-datos

@@ -8,10 +8,16 @@ contraseña (una vez por dispositivo), descifra horarios.json para obtener la ll
 
 Uso (lo corre .github/workflows/platon_horarios.yml):
   python platon/horarios.py <carpeta-de-datos> <accion>
-  accion = iniciar | guardar | borrar | importar
+  accion = iniciar | guardar | borrar | importar | remu
   Entradas por variables de entorno: CORREO_CLAVE, GH_TOKEN_ENVIO, GITHUB_REPOSITORY,
   PAQUETE (guardar: semana cifrada con la contraseña; importar: sellada con la llave pública),
   SEMANA (borrar: fecha AAAA-MM-DD de inicio de la semana).
+
+Remuneraciones (página platon/remuneraciones.html) usan la misma rama y la misma llave:
+  - remuneraciones.json: {"actualizado", "caja"}; caja = los meses, cifrados con la contraseña
+    (no hay copia sin cifrar: son montos de cada trabajador).
+  - accion remu: PAQUETE = un mes cifrado con la contraseña; se guarda o reemplaza ese mes.
+  - platon/remu-semilla.json (sellado con la llave pública): meses iniciales; se agregan solo si faltan.
 """
 import json
 import os
@@ -26,6 +32,8 @@ import cripto  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # noqa: E402
 
 FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+MES = re.compile(r"^\d{4}-\d{2}$")
+SEMILLA_REMU = Path(__file__).resolve().parent / "remu-semilla.json"
 
 
 def env(n):
@@ -43,6 +51,42 @@ def semana_valida(s):
     if not isinstance(s.get("trabajadores"), list) or not s["trabajadores"]:
         raise ValueError("La semana no tiene trabajadores.")
     return s
+
+
+def mes_valido(m):
+    if not isinstance(m, dict) or not MES.match(str(m.get("mes", ""))):
+        raise ValueError("El mes no tiene una fecha válida.")
+    if not isinstance(m.get("filas"), list):
+        raise ValueError("El mes no tiene trabajadores.")
+    return m
+
+
+def remuneraciones(carpeta, clave, accion):
+    archivo = carpeta / "remuneraciones.json"
+    datos = cripto.descifrar(json.loads(archivo.read_text())["caja"], clave) if archivo.exists() else {"meses": {}}
+    meses = datos.setdefault("meses", {})
+    cambio = not archivo.exists()
+    if accion == "remu":
+        m = mes_valido(cripto.descifrar(json.loads(env("PAQUETE")), clave))
+        meses[m["mes"]] = m
+        cambio = True
+        print(f"Remuneraciones {m['mes']} guardadas ({len(m['filas'])} trabajadores).")
+    semilla = []
+    if SEMILLA_REMU.exists():
+        try:
+            semilla = cripto.abrir_sello(json.loads(SEMILLA_REMU.read_text()), llave_importar(clave)).get("meses", [])
+        except Exception as e:  # una semilla mala no debe impedir guardar horarios
+            print(f"No pude abrir {SEMILLA_REMU.name}: {type(e).__name__}")
+    for m in semilla:
+        m = mes_valido(m)
+        if m["mes"] not in meses:
+            meses[m["mes"]] = m
+            cambio = True
+            print(f"Remuneraciones {m['mes']} importadas.")
+    if cambio:
+        actualizado = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        archivo.write_text(json.dumps({"actualizado": actualizado, "caja": cripto.cifrar(datos, clave)}))
+    print(f"Remuneraciones: {len(meses)} meses guardados.")
 
 
 def main():
@@ -70,7 +114,7 @@ def main():
             if s["desde"] not in semanas:
                 semanas[s["desde"]] = s
                 print(f"Semana {s['desde']} importada.")
-    elif accion != "iniciar":
+    elif accion not in ("iniciar", "remu"):
         sys.exit(f"Acción desconocida: {accion}")
 
     # La página usa esta llave (dentro de los datos cifrados) para pedir guardar/borrar semanas.
@@ -83,6 +127,7 @@ def main():
         {"semanas": semanas, "actualizado": datos["actualizado"]}, ensure_ascii=False))
     (carpeta / "llave.json").write_text(json.dumps({"publica": cripto.llave_publica_b64(llave_importar(clave))}))
     print(f"Horarios: {len(semanas)} semanas guardadas.")
+    remuneraciones(carpeta, clave, accion)
 
 
 if __name__ == "__main__":
