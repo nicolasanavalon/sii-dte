@@ -269,6 +269,7 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .link-btn{border:0; background:none; color:var(--accent); font:inherit; font-weight:600; cursor:pointer; padding:0; text-decoration:underline}
 .img-zoom{position:absolute; z-index:2; border:0; padding:0; margin:0; background:transparent; cursor:zoom-in; -webkit-tap-highlight-color:rgba(37,72,190,.15)}
 .img-zoom:hover{outline:2px solid var(--accent); outline-offset:2px; border-radius:2px}
+.zip-todos{align-self:flex-start; margin-top:-4px}
 .cc-link{align-self:flex-start; border:0; background:none; color:var(--accent); font:inherit; font-size:13.5px; cursor:pointer; padding:0}
 .compose-top{display:none}
 .seguir-escribiendo{position:sticky; bottom:12px; align-self:center; box-shadow:0 6px 18px rgba(20,26,40,.25)}
@@ -883,6 +884,7 @@ function pintarCorreo(){
       <div class="muted small fecha-msg">${fmtF(m.fecha)}</div>
     </div>
     ${m.archivos.length ? `<div class="adjs">${m.archivos.map((f, i) => `<button class="adj" data-adj="${i}" aria-expanded="${adjAbierto === i}"><span class="ext">${esc(ext(f.nombre))}</span><span class="adj-n">${esc(f.nombre)}</span><span class="muted">${kb(f.tamano)}</span></button>`).join("")}</div>
+      ${m.archivos.length >= 2 ? `<button class="btn sec zip-todos" data-zipall ${zipEnCurso ? "disabled" : ""}>${zipEnCurso ? "⏳ " + esc(zipEnCurso) : `⬇ Descargar todos (.zip · ${m.archivos.length} archivos)`}</button>` : ""}
       ${adjAbierto !== null && m.archivos[adjAbierto] ? panelAdjunto(m, adjAbierto, terms) : ""}${estadoOD(m)}${estadoStock(m)}` : ""}
     ${borrador && borrador.id === m.id ? (borrador.oculto ? '<button class="btn seguir-escribiendo" data-r="seguir">✏️ Seguir escribiendo tu respuesta</button>' : redactor()) : ""}
     ${h.resumen || a.resumen ? `<details class="resumen"><summary><h3>✨ ${hilo.length > 1 ? "Resumen de la conversación" : "Resumen"}</h3></summary><p>${esc(h.resumen || a.resumen)}</p>
@@ -1120,6 +1122,32 @@ function panelAdjunto(m, i, terms){
       <pre>${legible ? resaltar(f.texto, terms) : "No se encontró texto en este archivo."}</pre></details></div>`;
 }
 
+// Todos los adjuntos de un correo en un solo .zip.
+let zipEnCurso = "";
+async function zipTodos(m){
+  if (zipEnCurso) return;
+  const lista = m.archivos.filter(f => f.ref), faltan = m.archivos.length - lista.length;
+  if (!lista.length) { aviso("Los adjuntos de este correo todavía no están guardados; prueba en unos minutos.", "mal", 6000); return; }
+  zipEnCurso = "Preparando el .zip…"; pintarCorreo();
+  try {
+    const JSZip = await cargarJSZip(), zip = new JSZip(), usados = {};
+    let listos = 0;
+    const uno = async f => {
+      const blob = await archivo(f);
+      let n = f.nombre || "archivo";
+      if (usados[n]) { const k = ++usados[n], i = n.lastIndexOf("."); n = i > 0 ? `${n.slice(0, i)} (${k})${n.slice(i)}` : `${n} (${k})`; } else usados[n] = 1;
+      zip.file(n, blob);
+      zipEnCurso = `Bajando ${++listos} de ${lista.length}…`; pintarCorreo();
+    };
+    for (let i = 0; i < lista.length; i += 4) await Promise.all(lista.slice(i, i + 4).map(uno));   // de a 4 a la vez
+    zipEnCurso = "Comprimiendo…"; pintarCorreo();
+    const z = await zip.generateAsync({type: "blob", compression: "DEFLATE", compressionOptions: {level: 6}});
+    const nombre = (String(m.asunto || "adjuntos").replace(/^((re|rv|fw|fwd)\s*:\s*)+/i, "").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "adjuntos") + ".zip";
+    const url = URL.createObjectURL(z); descargar(url, nombre); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    aviso(`⬇ ${lista.length} archivo${lista.length > 1 ? "s" : ""} en «${esc(nombre)}»` + (faltan ? ` (faltan ${faltan} que aún no están guardados o pesan más de 12 MB).` : "."), "bien", 7000);
+  } catch(e) { aviso("No se pudo armar el .zip: " + esc(e.message), "mal", 8000); }
+  zipEnCurso = ""; pintarCorreo();
+}
 async function archivo(f){
   const r = await fetch(`https://raw.githubusercontent.com/${D._repo || "nicolasanavalon/sii-dte"}/correo-adjuntos/adj/${f.ref}.bin`);
   if (!r.ok) throw new Error("No encontré el archivo guardado (puede tardar unos minutos en aparecer después de la sincronización).");
@@ -2174,7 +2202,7 @@ function irA(v){
   if (v === "preguntar") { pintarCtx(); $("#qAsk").focus(); }
 }
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo]");
+  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo],[data-zipall]");
   if (!t) return;
   if (t.dataset.adj !== undefined) { const i = +t.dataset.adj; leerBorrador(); adjAbierto = adjAbierto === i ? null : i; pintarCorreo(); return; }
   if (t.dataset.ver !== undefined || t.dataset.bajar !== undefined) { const mm = MSGS.find(x => x.id === abierto); if (mm) abrirAdjunto(mm, +(t.dataset.ver ?? t.dataset.bajar), t.dataset.ver !== undefined); return; }
@@ -2186,6 +2214,7 @@ document.addEventListener("click", ev => {
   if ("cerraravance" in t.dataset) { $("#panelAvance").hidden = true; return; }
   if ("od" in t.dataset) { accionOD(t.dataset.od, t); return; }
   if ("buscartodo" in t.dataset) { buscarTodo(); return; }
+  if ("zipall" in t.dataset) { const mz = MSGS.find(x => x.id === abierto); if (mz) zipTodos(mz); return; }
   if (t.dataset.estrella) { ev.preventDefault(); ev.stopPropagation(); alternarEstrella(t.dataset.estrella); return; }
   if ("subirod" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (!mo) return; t.disabled = true;
     pedidoOD({ modo: "onedrive_subir", id: mo.id }).then(() => { odEsperando[mo.id] = Date.now(); pintarCorreo();
