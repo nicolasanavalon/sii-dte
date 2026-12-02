@@ -64,10 +64,11 @@ def main():
                     for marca, nom, datos in EN_LINEA:        # imágenes dentro del texto
                         up = z.subir_adjunto(acc_id, nom, datos, en_linea=True)
                         if up.get("url"):
-                            # Probado: Zoho muestra la imagen con su dirección COMPLETA (https://mail.zoho…/zm/ImageSignature…)
-                            # y sin repetirla en la lista de adjuntos (así no aparece además como archivo adjunto).
-                            u = str(up["url"])
-                            fuentes[marca] = u if u.startswith("http") else z.base.rsplit("/api", 1)[0] + u
+                            # Probado: con la dirección que entrega Zoho TAL CUAL y la imagen también en la lista de adjuntos,
+                            # Zoho la incrusta de verdad en el correo (la ve cualquiera: Gmail, iPhone…). Con la dirección
+                            # completa solo se veía estando conectado a Zoho (en el celular y para otros aparecía vacía).
+                            fuentes[marca] = str(up["url"])
+                            adjuntos.append({k: up[k] for k in ("storeName", "attachmentPath", "attachmentName")})
                     original = ""
                     if modo == "reenviar" and p.get("message_id") and p.get("carpeta"):
                         try:            # el correo original COMPLETO (con su propia cadena) para citarlo debajo
