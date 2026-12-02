@@ -65,12 +65,11 @@ jobs:
           ACCION: ${{ inputs.accion || 'iniciar' }}
         run: python platon/horarios.py "$RUNNER_TEMP/datos" "$ACCION"
 
-      - name: Vista de la asistencia (Excel a imágenes)
+      - name: Asistencia en .xls → .xlsx (para el visor de la app)
         if: inputs.accion == 'remu_archivo'
         run: |
           if ls "$RUNNER_TEMP"/datos/asistencia/*/pendiente >/dev/null 2>&1; then
             command -v soffice >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libreoffice-calc; }
-            pip install -q "pypdfium2>=4" "openpyxl>=3.1" "pillow>=10"
             python platon/asistencia_vista.py "$RUNNER_TEMP/datos"
           fi
 

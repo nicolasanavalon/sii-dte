@@ -20,7 +20,7 @@ Remuneraciones (página platon/remuneraciones.html) usan la misma rama y la mism
   - platon/remu-semilla.json (sellado con la llave pública): meses iniciales; se agregan solo si faltan.
   - accion remu_archivo: PAQUETE = una parte del Excel de asistencia, sin cifrar (se publica igual):
     {"mes", "nombre", "parte", "total", "b64"}. Con todas las partes queda asistencia/<mes>/original.<ext>
-    y la marca "pendiente"; platon/asistencia_vista.py lo pasa a imágenes.
+    e indice.json (si es .xls, la marca "pendiente": platon/asistencia_vista.py lo pasa a .xlsx).
 """
 import base64
 import json
@@ -31,6 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "correo"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cripto  # noqa: E402
 
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # noqa: E402
@@ -122,7 +123,11 @@ def remu_archivo(carpeta):
         (destino / f"original{ext}").write_bytes(b"".join(x.read_bytes() for x in partes))
         for x in partes:
             x.unlink()
-        (destino / "pendiente").write_text(json.dumps({"nombre": nombre}, ensure_ascii=False))
+        if ext == ".xlsx":   # el visor de la app lo abre tal cual
+            from asistencia_vista import indice
+            indice(destino, nombre, f"original{ext}", f"original{ext}")
+        else:                # .xls / .xlsm: asistencia_vista.py lo pasa a .xlsx
+            (destino / "pendiente").write_text(json.dumps({"nombre": nombre}, ensure_ascii=False))
         print(f"Asistencia {mes}: archivo completo ({nombre}).")
 
 

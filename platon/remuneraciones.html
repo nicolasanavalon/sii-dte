@@ -90,13 +90,30 @@ table.edit td.name{padding:4px 6px}
 .visor-cab{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--surface);border-bottom:1px solid var(--line);
   padding:10px max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px));padding-top:max(10px,env(safe-area-inset-top,0px))}
 .visor-cab b{font-size:14px}
+.visor-cab .btn{min-height:32px;padding:4px 10px;font-size:12.5px;white-space:nowrap;flex:none}
+.visor-cab .btn.icon{width:32px}
+.visor-cab .hojas{flex-wrap:nowrap;overflow-x:auto;max-width:100%}
+.visor-cab .hojas button{white-space:nowrap;padding:4px 9px}
+@media (max-width:700px){.visor-cab{gap:6px}.visor-cab > div:first-child{width:100%}.visor-cab .meta{font-size:11.5px}.visor-cab > .nav{width:100%;flex-wrap:nowrap}.visor-cab > .nav > .nav{flex:1;min-width:0;flex-wrap:nowrap}}
 .visor-cab .meta{display:block}
 .hojas{display:flex;gap:4px;flex-wrap:wrap}
 .hojas button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:6px;padding:5px 10px;cursor:pointer}
 .hojas button[aria-pressed="true"]{background:var(--head);border-color:var(--head);color:#fff}
 .visor-cuerpo{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 0 env(safe-area-inset-bottom,0px)}
-.visor-img{padding:12px;background:#e9e4d9}
-.visor-img img{display:block;max-width:none;height:auto;margin:0 0 12px;background:#fff;box-shadow:0 2px 10px rgba(16,24,32,.12)}
+/* Visor de Excel */
+.xls-caja{background:#fff;overscroll-behavior:contain}
+table.xls{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;min-width:0;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#000;background:#fff}
+table.xls td{padding:0 3px;border:0;font-size:inherit;overflow:hidden;white-space:nowrap;text-overflow:clip;line-height:1.15;background-clip:padding-box;box-sizing:border-box}
+table.xls th{background:#f3f3f3;color:#555;font-weight:400;font-size:.95em;border:0;border-right:1px solid #d4d4d4;border-bottom:1px solid #d4d4d4;padding:0;text-align:center;position:sticky;z-index:3}
+table.xls thead th{top:0;z-index:4}
+table.xls th.num{left:0;text-align:center}
+table.xls th.esq{left:0;z-index:6}
+table.xls thead th.fija-c{z-index:5}
+table.xls tr.fija-f td,table.xls tr.fija-f th{position:sticky;z-index:2}
+table.xls tr.fija-f th.num{z-index:4}
+table.xls td.fija-c{position:sticky;z-index:2}
+table.xls tr.fija-f td.fija-c{z-index:3}
+table.xls td.linea-f,table.xls th.linea-f{box-shadow:inset 0 -2px 0 #9a9a9a}
 table.hoja{border-collapse:collapse;min-width:0;width:auto;font-size:calc(12px * var(--z,1));background:#fff}
 table.hoja td,table.hoja th{border:1px solid #e3ded3;padding:calc(3px * var(--z,1)) calc(6px * var(--z,1));font-size:inherit;white-space:nowrap;text-align:left;vertical-align:middle;color:#101820}
 table.hoja td.n{text-align:right}
@@ -359,22 +376,34 @@ function filaNueva(nombre, previa){
 }
 
 /* Arma el borrador del mes. leidos = filas del archivo (o null = a mano). Si ya hay borrador (cargar de nuevo), se conserva lo escrito. */
+/* Misma persona aunque el archivo traiga el nombre completo: "Amelia Herrera" = "AMELIA DE LOURDES HERRERA VALLE". */
+const PARTICULAS = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'san']);
+const palabras = t => norm(t).split(' ').filter(w => w.length > 1 && !PARTICULAS.has(w));
+function mismaPersona(a, b){
+  const x = palabras(a), y = palabras(b); if (!x.length || !y.length) return false;
+  const [chico, grande] = x.length <= y.length ? [x, new Set(y)] : [y, new Set(x)];
+  return chico.length >= 2 ? chico.every(w => grande.has(w)) : norm(a) === norm(b);
+}
+// "AMELIA DE LOURDES HERRERA" → "Amelia de Lourdes Herrera"
+const tituloNombre = t => String(t).toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase())
+  .replace(/ (De|Del|La|Las|Los|Y)(?= )/g, m => m.toLowerCase());
+
 function empezar(leidos, plantilla, archivo, hojas){
   const anterior = MESESD[sumarMes(mes, -1)];
-  const previa = nombre => (anterior ? anterior.filas : []).find(f => norm(f.nombre) === norm(nombre));
+  const previa = nombre => (anterior ? anterior.filas : []).find(f => mismaPersona(f.nombre, nombre));
   const base = borrador || {mes, filas:[], propinaTotal:null, asistencia:null};
   if (leidos){
     const filas = [];
     for (const l of leidos){
-      const ya = base.filas.find(f => norm(f.nombre) === norm(l.nombre));
-      const f = ya ? clonar(ya) : filaNueva(l.nombre, previa(l.nombre));
+      const ya = base.filas.find(f => mismaPersona(f.nombre, l.nombre)), pr = previa(l.nombre);
+      const f = ya ? clonar(ya) : filaNueva(pr ? pr.nombre : tituloNombre(l.nombre), pr);
       f._archivo = [];
       if (l.bonoResp) { f.bonoResp = l.bonoResp; f._archivo.push('bonoResp'); }
       f.horasExtras = l.horasExtras; if (l.horasExtras != null) f._archivo.push('horasExtras');
       filas.push(f);
     }
     // Quienes estaban en el mes pero no salen en el archivo se mantienen (con aviso).
-    for (const f of base.filas) if (!leidos.some(l => norm(l.nombre) === norm(f.nombre))) {
+    for (const f of base.filas) if (!leidos.some(l => mismaPersona(l.nombre, f.nombre))) {
       filas.push(f); avisos.push(f.nombre + ' no aparece en el archivo de asistencia; se mantuvo en la lista.');
     }
     base.filas = filas;
@@ -386,8 +415,8 @@ function empezar(leidos, plantilla, archivo, hojas){
 }
 
 /* ---------- Lectura del archivo de asistencia ----------
-   Busca la fila de títulos (Nombre / Horas extras / Responsabilidad). Si no la encuentra, usa
-   las columnas de siempre: V = horas extras, AD = bono responsabilidad. */
+   Nombres: la columna con el título "Nombre del trabajador" (o la que más nombres tenga).
+   Siempre: columna V = horas extras, columna AD = Bono Responsabilidad. */
 const COL_V = 21, COL_AD = 29;
 function txtCelda(c){ return c == null || c.v == null ? '' : String(c.w != null && c.t !== 'n' ? c.w : c.v).trim(); }
 function horasDe(c){
@@ -416,17 +445,12 @@ function leerHoja(ws){
   if (!ws || !ws['!ref']) return {filas:[], avisos:[]};
   const rg = XLSX.utils.decode_range(ws['!ref']);
   const at = (r, c) => ws[XLSX.utils.encode_cell({r, c})];
-  let hdr = -1, cNom = -1, cHx = COL_V, cRes = COL_AD, porTitulo = {hx:false, res:false};
+  let hdr = -1, cNom = -1; const cHx = COL_V, cRes = COL_AD;
   for (let r = rg.s.r; r <= Math.min(rg.e.r, rg.s.r + 25) && hdr < 0; r++){
     for (let c = rg.s.c; c <= rg.e.c; c++){
       const t = norm(txtCelda(at(r, c)));
       if (/^(nombre|trabajador|colaborador|empleado|funcionario)/.test(t) && cNom < 0) { cNom = c; hdr = r; }
     }
-  }
-  if (hdr >= 0) for (const r of [hdr, hdr + 1]) for (let c = rg.s.c; c <= rg.e.c; c++){
-    const t = norm(txtCelda(at(r, c)));
-    if (/extra/.test(t) && !porTitulo.hx) { cHx = c; porTitulo.hx = true; }
-    if (/responsab/.test(t) && !porTitulo.res) { cRes = c; porTitulo.res = true; }
   }
   if (cNom < 0){   // sin títulos: la columna con más nombres entre A y F
     let mejor = 0;
@@ -502,32 +526,177 @@ function botonVer(d){
   return el('button', {class:'btn', onclick: () => verAsistencia(d)}, '📄 Ver asistencia');
 }
 
-/* Ver asistencia: el Excel tal cual (imágenes de sus páginas, armadas en GitHub desde el archivo original).
-   Si todavía no están (archivo recién subido o mes antiguo), se muestra el contenido leído del archivo. */
+/* ---------- Ver asistencia: visor de Excel dentro de la app ----------
+   Abre el mismo Excel que se subió (guardado en platon-datos/asistencia/<mes>/) y lo dibuja como en Excel:
+   anchos de columna, alto de filas, colores, bordes, letras, celdas combinadas, hojas y paneles
+   inmovilizados (quedan fijos al moverse). Solo lectura. Usa ExcelJS (estilos) + SheetJS (texto con formato). */
+let EXCELJS = null;
+function cargarExcelJS(){
+  return EXCELJS || (EXCELJS = new Promise((ok, mal) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+    sc.onload = () => ok(window.ExcelJS); sc.onerror = () => { EXCELJS = null; mal(new Error('no se pudo cargar el visor de Excel.')); };
+    document.head.append(sc);
+  }));
+}
+
 async function verAsistencia(d){
   const a = d.asistencia || {};
   const sinGuardar = borrador && archivoNuevo && archivoNuevo.mes === d.mes;
-  if (!sinGuardar){
-    setStatus('Abriendo el archivo…');
-    const ind = await bajar('asistencia/' + d.mes + '/indice.json', true).catch(() => null);
+  setStatus('Abriendo el archivo…');
+  try {
+    let buf, nombre, original = null;
+    if (sinGuardar){ buf = await archivoNuevo.file.arrayBuffer(); nombre = archivoNuevo.file.name; }
+    else {
+      const ind = await bajar('asistencia/' + d.mes + '/indice.json', true).catch(() => null);
+      if (!ind || !ind.vista){
+        setStatus('');
+        if (subiendo) return alert('El Excel se está subiendo. Espera a que diga "Asistencia lista" y vuelve a apretar Ver asistencia.');
+        return alert('Este mes no tiene el Excel de asistencia guardado. Aprieta "Cargar asistencia", sube el archivo y Guardar.');
+      }
+      const base = `https://raw.githubusercontent.com/${REPO}/${RAMA}/asistencia/${d.mes}/`, v = '?v=' + encodeURIComponent(ind.actualizado || '');
+      const r = await fetch(base + ind.vista + v);
+      if (!r.ok) throw new Error('No pude bajar el Excel (' + r.status + ').');
+      buf = await r.arrayBuffer(); nombre = ind.archivo; original = base + ind.original + v;
+    }
+    const ExcelJS = await cargarExcelJS();
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+    const xwb = XLSX.read(buf, {type:'array', cellNF:true});
     setStatus('');
-    if (ind && ind.paginas) return verImagenes(d, ind);
+    visorExcel(d, wb, xwb, nombre, original, a.hoja);
+  } catch(e){
+    setStatus('');
+    if (a.hojas && a.hojas.length) return verCopia(d, 'No pude abrir el Excel con su formato (' + e.message + '); este es su contenido.');
+    alert('No pude abrir el Excel: ' + e.message);
   }
-  if (a.hojas && a.hojas.length) return verCopia(d, sinGuardar ? 'Vista previa del contenido. Al apretar Guardar se sube el Excel y queda para verlo tal cual.'
-    : subiendo ? 'El Excel se está subiendo; en un par de minutos se ve tal cual. Mientras, este es su contenido.'
-    : 'Este mes no tiene el Excel original guardado; este es su contenido. Para verlo tal cual: Cargar asistencia, sube el archivo y Guardar.');
-  alert('Este mes no tiene el archivo de asistencia guardado. Aprieta "Cargar asistencia", sube el Excel y Guardar.');
 }
 
-function verImagenes(d, ind){
-  const base = `https://raw.githubusercontent.com/${REPO}/${RAMA}/asistencia/${d.mes}/`, v = encodeURIComponent(ind.actualizado || '');
-  let z = 1; try { z = +localStorage.getItem('remu.zoomImg') || 1; } catch(e){}
-  const cuerpo = el('div', {class:'visor-cuerpo visor-img'});
-  for (let i = 1; i <= ind.paginas; i++) cuerpo.append(el('img', {src: base + 'p' + i + '.png?v=' + v, alt: 'Página ' + i + ' de la asistencia', style: 'width:' + (z * 100) + '%'}));
-  const zoom = f => { z = Math.min(4, Math.max(1, Math.round(z * f * 100) / 100)); try { localStorage.setItem('remu.zoomImg', z); } catch(e){}
-    for (const im of cuerpo.querySelectorAll('img')) im.style.width = (z * 100) + '%'; };
-  abrirVisor(d, ind.archivo + ' · solo lectura' + (ind.paginas_total > ind.paginas ? ' · se muestran ' + ind.paginas + ' de ' + ind.paginas_total + ' páginas' : ''), cuerpo, zoom,
-    el('a', {class:'btn', href: base + ind.original + '?v=' + v, target:'_blank', rel:'noopener'}, '⬇ Excel'));
+/* Colores de Excel: argb, tema (con tinte) o índice. */
+const INDEXADOS = ['000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF','000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF',
+  '800000','008000','000080','808000','800080','008080','C0C0C0','808080','9999FF','993366','FFFFCC','CCFFFF','660066','FF8080','0066CC','CCCCFF',
+  '000080','FF00FF','FFFF00','00FFFF','800080','800000','008080','0000FF','00CCFF','CCFFFF','CCFFCC','FFFF99','99CCFF','FF99CC','CC99FF','FFCC99',
+  '3366FF','33CCCC','99CC00','FFCC00','FF9900','FF6600','666699','969696','003366','339966','003300','333300','993300','993366','333399','333333'];
+function temaDe(wb){
+  const xml = (wb._themes && Object.values(wb._themes)[0]) || '';
+  const def = {lt1:'FFFFFF', dk1:'000000', lt2:'E7E6E6', dk2:'44546A', accent1:'4472C4', accent2:'ED7D31', accent3:'A5A5A5', accent4:'FFC000', accent5:'5B9BD5', accent6:'70AD47'};
+  for (const k of Object.keys(def)){
+    const m = xml.match(new RegExp('<a:' + k + '>[\\s\\S]*?(?:srgbClr val|lastClr)="([0-9A-Fa-f]{6})"'));
+    if (m) def[k] = m[1].toUpperCase();
+  }
+  return [def.lt1, def.dk1, def.lt2, def.dk2, def.accent1, def.accent2, def.accent3, def.accent4, def.accent5, def.accent6];
+}
+function tinte(hex, t){
+  const c = [0, 2, 4].map(i => parseInt(hex.substr(i, 2), 16)).map(v => Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t));
+  return c.map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+}
+function colorDe(c, tema){
+  if (!c) return null;
+  let h = null;
+  if (c.argb) h = String(c.argb).slice(-6);
+  else if (c.theme != null) h = tema[c.theme] || null;
+  else if (c.indexed != null) h = c.indexed === 64 ? null : INDEXADOS[c.indexed] || null;
+  if (!h) return null;
+  if (c.tint) h = tinte(h, c.tint);
+  return '#' + h;
+}
+const GROSOR = {thin:'1px solid', hair:'1px solid', medium:'2px solid', thick:'3px solid', double:'3px double', dotted:'1px dotted', dashed:'1px dashed',
+  mediumDashed:'2px dashed', dashDot:'1px dashed', mediumDashDot:'2px dashed', dashDotDot:'1px dotted', mediumDashDotDot:'2px dotted', slantDashDot:'2px dashed'};
+const tieneBorde = b => b && ['top','left','bottom','right'].some(k => b[k] && b[k].style);
+const tieneRelleno = f => f && f.type === 'pattern' && f.pattern && f.pattern !== 'none';
+
+function visorExcel(d, wb, xwb, nombre, original, hojaUsada){
+  const tema = temaDe(wb);
+  const hojas = wb.worksheets.filter(w => w.state !== 'hidden' && w.state !== 'veryHidden');
+  let actual = Math.max(0, hojas.findIndex(w => w.name === hojaUsada));
+  let z = 1; try { z = +localStorage.getItem('remu.zoomXls') || 1; } catch(e){}
+  const cuerpo = el('div', {class:'visor-cuerpo xls-caja'});
+  const botones = el('div', {class:'hojas'});
+
+  const pintar = () => {
+    const ws = hojas[actual], xs = xwb.Sheets[ws.name] || {};
+    botones.innerHTML = '';
+    if (hojas.length > 1) hojas.forEach((w, i) => botones.append(el('button', {'aria-pressed': String(i === actual), onclick: () => { actual = i; pintar(); }}, w.name)));
+    // Hasta dónde hay algo (valor, relleno o borde)
+    let maxR = 0, maxC = 0;
+    ws.eachRow({includeEmpty:false}, (row, r) => row.eachCell({includeEmpty:false}, (c, k) => {
+      if ((c.value != null && c.value !== '') || tieneRelleno(c.fill) || tieneBorde(c.border)) { if (r > maxR) maxR = r; if (k > maxC) maxC = k; }
+    }));
+    maxR = Math.min(maxR, 400); maxC = Math.min(maxC, 80);
+    const vista = (ws.views && ws.views[0]) || {};
+    const fijasF = vista.state === 'frozen' ? (vista.ySplit || 0) : 0, fijasC = vista.state === 'frozen' ? (vista.xSplit || 0) : 0;
+    const lineas = vista.showGridLines !== false;
+    const cols = [], filas = [];
+    for (let c = 1; c <= maxC; c++) if (!ws.getColumn(c).hidden) cols.push(c);
+    for (let r = 1; r <= maxR; r++) if (!ws.getRow(r).hidden) filas.push(r);
+    const anchoCol = c => { const w = ws.getColumn(c).width || ws.properties.defaultColWidth || 8.43; return Math.round((w * 7 + 5) * z); };
+    const altoFila = r => Math.round(((ws.getRow(r).height || ws.properties.defaultRowHeight || 15) * 4 / 3) * z);
+    // Celdas combinadas
+    const tapada = new Set(), span = {};
+    for (const rango of (ws.model.merges || [])){
+      const g = XLSX.utils.decode_range(rango), r1 = g.s.r + 1, c1 = g.s.c + 1, r2 = g.e.r + 1, c2 = g.e.c + 1;
+      span[r1 + ',' + c1] = [filas.filter(r => r >= r1 && r <= r2).length, cols.filter(c => c >= c1 && c <= c2).length, r2, c2];
+      for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) tapada.add(r + ',' + c);
+    }
+    const NUM = Math.round(40 * z), CAB = Math.round(22 * z);
+    const t = el('table', {class:'xls', style:'font-size:' + (11 * z) + 'px'});
+    t.append(el('colgroup', null, el('col', {style:'width:' + NUM + 'px'}), cols.map(c => el('col', {style:'width:' + anchoCol(c) + 'px'}))));
+    const cab = el('tr', {style:'height:' + CAB + 'px'}, el('th', {class:'esq'}), cols.map(c => el('th', {class:'letra', 'data-c': c}, XLSX.utils.encode_col(c - 1))));
+    const tb = el('tbody');
+    for (const r of filas){
+      const tr = el('tr', {style:'height:' + altoFila(r) + 'px', 'data-r': r}, el('th', {class:'num'}, r));
+      for (const c of cols){
+        if (tapada.has(r + ',' + c)) continue;
+        const cel = ws.getCell(r, c), x = xs[XLSX.utils.encode_cell({r: r - 1, c: c - 1})];
+        let txt = x ? String(x.w != null ? x.w : (x.v ?? '')) : '';
+        if (!txt && cel.value != null && typeof cel.value !== 'object') txt = String(cel.value);
+        const st = [];
+        const f = cel.fill, fo = cel.font || {}, al = cel.alignment || {}, b = cel.border || {};
+        const fondo = tieneRelleno(f) ? colorDe(f.fgColor || f.bgColor, tema) : null;
+        st.push('background:' + (fondo || '#fff'));
+        const color = colorDe(fo.color, tema); if (color) st.push('color:' + color);
+        if (fo.bold) st.push('font-weight:700'); if (fo.italic) st.push('font-style:italic');
+        if (fo.underline) st.push('text-decoration:underline');
+        if (fo.size) st.push('font-size:' + (fo.size * 4 / 3 * z).toFixed(1) + 'px');
+        const num = x && x.t === 'n';
+        const h = al.horizontal === 'centerContinuous' ? 'center' : al.horizontal;
+        st.push('text-align:' + (h && h !== 'general' && h !== 'fill' && h !== 'justify' && h !== 'distributed' ? h : (num ? 'right' : 'left')));
+        st.push('vertical-align:' + (al.vertical === 'top' ? 'top' : al.vertical === 'middle' || al.vertical === 'center' ? 'middle' : 'bottom'));
+        if (al.wrapText) st.push('white-space:pre-wrap');
+        const sp = span[r + ',' + c];
+        const lado = (k, cc) => { const bb = cc && cc[k]; return bb && bb.style ? (GROSOR[bb.style] || '1px solid') + ' ' + (colorDe(bb.color, tema) || '#000') : null; };
+        const der = sp ? (ws.getCell(r, sp[3]).border || {}) : b, aba = sp ? (ws.getCell(sp[2], c).border || {}) : b;
+        const gris = lineas ? '1px solid #e2e2e2' : '1px solid transparent';
+        st.push('border-right:' + (lado('right', der) || gris), 'border-bottom:' + (lado('bottom', aba) || gris));
+        if (lado('left', b)) st.push('border-left:' + lado('left', b)); if (lado('top', b)) st.push('border-top:' + lado('top', b));
+        tr.append(el('td', {style: st.join(';'), 'data-c': c, rowspan: sp && sp[0] > 1 ? sp[0] : null, colspan: sp && sp[1] > 1 ? sp[1] : null}, txt));
+      }
+      tb.append(tr);
+    }
+    t.append(el('thead', null, cab), tb);
+    cuerpo.innerHTML = ''; cuerpo.append(t);
+    // Paneles inmovilizados: las primeras filas/columnas quedan fijas (como en Excel).
+    const izq = {}, ancho = {};
+    for (const th of cab.querySelectorAll('th.letra')) { izq[th.dataset.c] = th.offsetLeft; ancho[th.dataset.c] = th.offsetWidth; }
+    // Columnas fijas. Si no caben en la pantalla (p. ej. el celular), queda fija solo la más ancha (la del nombre),
+    // así igual se puede mover a la izquierda y a la derecha sin quitar lo inmovilizado.
+    let fijas = cols.filter(c => c <= fijasC);
+    const anchoFijas = fijas.reduce((a, c) => a + ancho[c], 0);
+    if (fijas.length > 1 && anchoFijas > cuerpo.clientWidth * 0.6)
+      fijas = [fijas.reduce((m, c) => ancho[c] > ancho[m] ? c : m, fijas[0])];
+    const izqFija = {}; let x0 = NUM; for (const c of fijas) { izqFija[c] = x0; x0 += ancho[c]; }
+    for (const th of cab.querySelectorAll('th.letra')) if (izqFija[th.dataset.c] != null) { th.style.left = izqFija[th.dataset.c] + 'px'; th.classList.add('fija-c'); }
+    for (const tr of tb.rows){
+      const r = +tr.dataset.r, fijaF = r <= fijasF;
+      if (fijaF){ tr.classList.add('fija-f'); for (const x of tr.cells) x.style.top = tr.offsetTop + 'px'; }
+      for (const td of tr.querySelectorAll('td')) if (izqFija[td.dataset.c] != null) { td.classList.add('fija-c'); td.style.left = izqFija[td.dataset.c] + 'px'; }
+    }
+    if (fijasF) for (const tr of tb.rows) if (+tr.dataset.r === fijasF) for (const x of tr.cells) x.classList.add('linea-f');
+  };
+  const zoom = f => { z = Math.min(2.5, Math.max(0.5, Math.round(z * f * 100) / 100)); try { localStorage.setItem('remu.zoomXls', z); } catch(e){}
+    const sx = cuerpo.scrollLeft, sy = cuerpo.scrollTop; pintar(); cuerpo.scrollLeft = sx * f; cuerpo.scrollTop = sy * f; };
+  abrirVisor(d, nombre + ' · solo lectura', cuerpo, zoom,
+    el('span', {class:'nav'}, botones, original ? el('a', {class:'btn', href: original, target:'_blank', rel:'noopener'}, '⬇ Excel') : null));
+  pintar();
 }
 
 function abrirVisor(d, sub, cuerpo, zoom, extra){
