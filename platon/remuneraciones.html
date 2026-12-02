@@ -75,6 +75,20 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 #hoja thead th.key{background:var(--mark-head);color:var(--mark-fg)}
 #hoja .key{background:var(--mark);color:var(--mark-fg)}
 #hoja td.l{text-align:left}
+/* Columna de nombres fija al moverse a la derecha (como en tu página) */
+#hoja{border-collapse:separate;border-spacing:0}
+#hoja th,#hoja td{border-width:0 1px 1px 0}
+#hoja tr:first-child th{border-top-width:1px}
+#hoja tr > :first-child{border-left-width:1px}
+#hoja .rut{white-space:nowrap;min-width:9.5em}
+#hoja .fix{position:sticky;left:0;z-index:2;background:var(--surface);min-width:11em;max-width:16em;white-space:normal;
+  text-align:left;font-weight:600;box-shadow:2px 0 0 var(--green)}
+#hoja th.fix{background:var(--head);z-index:3}
+@media (max-width:600px){
+  dialog{width:calc(100vw - 16px);max-height:calc(100vh - 24px)}
+  .dlg-body{max-height:calc(100vh - 140px)}
+  #hoja .fix{min-width:8.5em;max-width:10em}
+}
 .ro{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
 
 /* Contraseña para guardar (una vez por dispositivo) */
@@ -224,18 +238,19 @@ function openAsistencia(){
   var hdr = typeof a.hdr === 'number' ? a.hdr : 1;
   var tbl = el('table', {id:'hoja'});
   var th = el('thead');
-  var letras = el('tr', null, [el('th', {text:''})].concat(COLS.map(function(c, i){ return el('th', {cls: (i===IDX_V||i===IDX_AD)?'key':null, text:c}); })));
+  function cc(i){ return [(i===IDX_V||i===IDX_AD)?'key':'', i===IDX_NOM?'fix':'', i===IDX_RUT?'rut':''].join(' ').trim() || null; }
+  var letras = el('tr', null, [el('th', {text:''})].concat(COLS.map(function(c, i){ return el('th', {cls: cc(i), text:c}); })));
   th.appendChild(letras);
   [hdr, hdr+1].forEach(function(ri, k){
     var r = a.filas[ri]; if (!r) return;
-    th.appendChild(el('tr', {cls: k ? 'h2' : null}, [el('th', {text:''})].concat(r.map(function(v, i){ return el('th', {cls:(i===IDX_V||i===IDX_AD)?'key':null, text:String(v)}); }))));
+    th.appendChild(el('tr', {cls: k ? 'h2' : null}, [el('th', {text:''})].concat(r.map(function(v, i){ return el('th', {cls: cc(i), text:String(v)}); }))));
   });
   tbl.appendChild(th);
   var tb = el('tbody');
   a.filas.slice(hdr+2).forEach(function(r, n){
     tb.appendChild(el('tr', null, [el('th', {text:String(n+1)})].concat(r.map(function(v, i){
       var txt = typeof v === 'number' ? String(v).replace('.', ',') : String(v);
-      return el('td', {cls: ((i===IDX_V||i===IDX_AD)?'key ':'') + (typeof v === 'number' ? '' : 'l'), text:txt});
+      return el('td', {cls: [cc(i) || '', typeof v === 'number' ? '' : 'l'].join(' ').trim() || null, text:txt});
     }))));
   });
   tbl.appendChild(tb);
