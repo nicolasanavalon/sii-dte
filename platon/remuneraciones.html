@@ -29,7 +29,7 @@ h1{font-family:var(--display);font-size:26px;margin:2px 0 0;line-height:1.15}
 h2{font-family:var(--display);font-size:18px;margin:0}
 .nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .btn{font:inherit;font-size:13px;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--fg);
-  padding:7px 12px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px}
+  padding:7px 12px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;text-decoration:none}
 .btn:hover{border-color:var(--accent)}
 .btn.primary{background:var(--head);border-color:var(--head);color:#fff}
 .btn.icon{width:36px;justify-content:center;padding:0;font-size:18px}
@@ -95,6 +95,8 @@ table.edit td.name{padding:4px 6px}
 .hojas button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:6px;padding:5px 10px;cursor:pointer}
 .hojas button[aria-pressed="true"]{background:var(--head);border-color:var(--head);color:#fff}
 .visor-cuerpo{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 0 env(safe-area-inset-bottom,0px)}
+.visor-img{padding:12px;background:#e9e4d9}
+.visor-img img{display:block;max-width:none;height:auto;margin:0 0 12px;background:#fff;box-shadow:0 2px 10px rgba(16,24,32,.12)}
 table.hoja{border-collapse:collapse;min-width:0;width:auto;font-size:calc(12px * var(--z,1));background:#fff}
 table.hoja td,table.hoja th{border:1px solid #e3ded3;padding:calc(3px * var(--z,1)) calc(6px * var(--z,1));font-size:inherit;white-space:nowrap;text-align:left;vertical-align:middle;color:#101820}
 table.hoja td.n{text-align:right}
@@ -185,6 +187,7 @@ let MESESD = {};          // datos: { 'AAAA-MM': {mes, filas, propinaTotal, asis
 let actualizado = '';
 let mes = sumarMes(mesActual, -1);   // se abre en el mes que toca pagar (el anterior)
 let borrador = null;      // mes en edición (copia)
+let archivoNuevo = null;  // {mes, file}: Excel de asistencia recién subido, se guarda al apretar Guardar
 let avisos = [];
 
 function setStatus(t, err){ const s = $('#status'); s.textContent = t || ''; s.className = 'status' + (err ? ' err' : ''); }
@@ -230,7 +233,7 @@ function pasoAsistencia(reemplazar){
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && leerArchivo(e.dataTransfer.files[0]); });
   const anterior = MESESD[sumarMes(mes, -1)];
   return el('section', {class:'panel paso'},
-    el('h2', null, reemplazar ? 'Cargar de nuevo la asistencia' : 'Paso 1 · Asistencia del mes'),
+    el('h2', null, reemplazar ? 'Cargar asistencia' : 'Paso 1 · Asistencia del mes'),
     el('p', {class:'note'}, 'Desde la planilla de asistencia se llenan solos el ', el('b', null, 'Bono Responsabilidad'),
       ' (columna AD) y las ', el('b', null, 'Horas extras'), ' (columna V). Después completas el resto en la misma pantalla y aprietas ', el('b', null, 'Guardar'), '.',
       reemplazar ? ' Lo que ya escribiste (bonos, propina, anticipos, etc.) se mantiene.' : ''),
@@ -254,7 +257,7 @@ function vistaMes(d){
         (d.guardado ? ' · guardado ' + new Date(d.guardado).toLocaleDateString('es-CL') : '')),
       el('div', {class:'nav'},
         botonVer(d),
-        el('button', {class:'btn', onclick: () => { borrador = clonar(d); render(); $('#vista').prepend(pasoAsistencia(true)); }}, 'Cargar asistencia de nuevo'),
+        el('button', {class:'btn', onclick: () => { borrador = clonar(d); render(); $('#vista').prepend(pasoAsistencia(true)); }}, 'Cargar asistencia'),
         el('button', {class:'btn primary', onclick: () => { borrador = clonar(d); render(); }}, 'Editar'))),
     el('div', {class:'table-box'}, tabla));
 }
@@ -465,6 +468,7 @@ async function leerArchivo(file){
     if (!mejor.filas.length) { setStatus('No encontré trabajadores en ' + file.name + '. ¿Es la planilla de asistencia? Puedes llenarlo a mano con el link de abajo.', true); return; }
     avisos = mejor.avisos.slice();
     setStatus('');
+    archivoNuevo = {mes, file};
     empezar(mejor.filas, null, file.name, copiaHojas(wb, mejor));
   } catch(e){ setStatus('No pude leer el archivo: ' + e.message, true); }
 }
@@ -495,12 +499,54 @@ function copiaHojas(wb, mejor){
 }
 
 function botonVer(d){
-  const a = d.asistencia || {};
-  if (a.hojas && a.hojas.length) return el('button', {class:'btn', onclick: () => verAsistencia(d)}, '📄 Ver asistencia');
-  return el('button', {class:'btn', onclick: () => alert('No hay copia del archivo de este mes para verla. Usa "Cargar asistencia de nuevo" y guarda: desde ahí queda disponible.')}, '📄 Ver asistencia');
+  return el('button', {class:'btn', onclick: () => verAsistencia(d)}, '📄 Ver asistencia');
 }
 
-function verAsistencia(d){
+/* Ver asistencia: el Excel tal cual (imágenes de sus páginas, armadas en GitHub desde el archivo original).
+   Si todavía no están (archivo recién subido o mes antiguo), se muestra el contenido leído del archivo. */
+async function verAsistencia(d){
+  const a = d.asistencia || {};
+  const sinGuardar = borrador && archivoNuevo && archivoNuevo.mes === d.mes;
+  if (!sinGuardar){
+    setStatus('Abriendo el archivo…');
+    const ind = await bajar('asistencia/' + d.mes + '/indice.json', true).catch(() => null);
+    setStatus('');
+    if (ind && ind.paginas) return verImagenes(d, ind);
+  }
+  if (a.hojas && a.hojas.length) return verCopia(d, sinGuardar ? 'Vista previa del contenido. Al apretar Guardar se sube el Excel y queda para verlo tal cual.'
+    : subiendo ? 'El Excel se está subiendo; en un par de minutos se ve tal cual. Mientras, este es su contenido.'
+    : 'Este mes no tiene el Excel original guardado; este es su contenido. Para verlo tal cual: Cargar asistencia, sube el archivo y Guardar.');
+  alert('Este mes no tiene el archivo de asistencia guardado. Aprieta "Cargar asistencia", sube el Excel y Guardar.');
+}
+
+function verImagenes(d, ind){
+  const base = `https://raw.githubusercontent.com/${REPO}/${RAMA}/asistencia/${d.mes}/`, v = encodeURIComponent(ind.actualizado || '');
+  let z = 1; try { z = +localStorage.getItem('remu.zoomImg') || 1; } catch(e){}
+  const cuerpo = el('div', {class:'visor-cuerpo visor-img'});
+  for (let i = 1; i <= ind.paginas; i++) cuerpo.append(el('img', {src: base + 'p' + i + '.png?v=' + v, alt: 'Página ' + i + ' de la asistencia', style: 'width:' + (z * 100) + '%'}));
+  const zoom = f => { z = Math.min(4, Math.max(1, Math.round(z * f * 100) / 100)); try { localStorage.setItem('remu.zoomImg', z); } catch(e){}
+    for (const im of cuerpo.querySelectorAll('img')) im.style.width = (z * 100) + '%'; };
+  abrirVisor(d, ind.archivo + ' · solo lectura' + (ind.paginas_total > ind.paginas ? ' · se muestran ' + ind.paginas + ' de ' + ind.paginas_total + ' páginas' : ''), cuerpo, zoom,
+    el('a', {class:'btn', href: base + ind.original + '?v=' + v, target:'_blank', rel:'noopener'}, '⬇ Excel'));
+}
+
+function abrirVisor(d, sub, cuerpo, zoom, extra){
+  const cerrar = () => { v.remove(); document.removeEventListener('keydown', tecla); };
+  const tecla = e => { if (e.key === 'Escape') cerrar(); };
+  const v = el('div', {class:'visor', role:'dialog', 'aria-label':'Archivo de asistencia'},
+    el('div', {class:'visor-cab'},
+      el('div', null, el('b', null, 'Asistencia de ' + nombreMes(d.mes)), el('span', {class:'meta'}, sub)),
+      el('div', {class:'nav'}, extra || null,
+        el('button', {class:'btn icon', 'aria-label':'Achicar', onclick: () => zoom(1 / 1.25)}, '−'),
+        el('button', {class:'btn icon', 'aria-label':'Agrandar', onclick: () => zoom(1.25)}, '+'),
+        el('button', {class:'btn primary', onclick: cerrar}, 'Cerrar'))),
+    cuerpo);
+  document.addEventListener('keydown', tecla);
+  document.body.append(v);
+  return v;
+}
+
+function verCopia(d, nota){
   const a = d.asistencia, hojas = a.hojas;
   let actual = Math.max(0, hojas.findIndex(h => h.nombre === a.hoja));
   let z = 1; try { z = +localStorage.getItem('remu.zoom') || 1; } catch(e){}
@@ -529,19 +575,7 @@ function verAsistencia(d){
   };
   const zoom = f => { z = Math.min(2.2, Math.max(0.6, Math.round(z * f * 10) / 10)); try { localStorage.setItem('remu.zoom', z); } catch(e){}
     const t = cuerpo.querySelector('table'); if (t) t.style.setProperty('--z', z); };
-  const cerrar = () => { v.remove(); document.removeEventListener('keydown', tecla); };
-  const tecla = e => { if (e.key === 'Escape') cerrar(); };
-  const v = el('div', {class:'visor', role:'dialog', 'aria-label':'Archivo de asistencia'},
-    el('div', {class:'visor-cab'},
-      el('div', null, el('b', null, 'Asistencia de ' + nombreMes(d.mes)), el('span', {class:'meta'}, a.archivo + ' · solo lectura' +
-        (a.cols ? ' · resaltadas: horas extras (' + a.cols.hx + ') y Bono Responsabilidad (' + a.cols.res + ')' : ''))),
-      el('div', {class:'nav'}, botones,
-        el('button', {class:'btn icon', 'aria-label':'Achicar', onclick: () => zoom(1 / 1.15)}, '−'),
-        el('button', {class:'btn icon', 'aria-label':'Agrandar', onclick: () => zoom(1.15)}, '+'),
-        el('button', {class:'btn primary', onclick: cerrar}, 'Cerrar'))),
-    cuerpo);
-  document.addEventListener('keydown', tecla);
-  document.body.append(v);
+  abrirVisor(d, a.archivo + ' · ' + nota, cuerpo, zoom, botones);
   pintar();
 }
 
@@ -562,8 +596,12 @@ async function guardar(){
       delete limpio.asistencia.hojas; paquete = JSON.stringify(await cifrar(limpio));
       alert('El archivo de asistencia es muy grande para guardar una copia para verla. Se guardan igual los datos del mes.');
     }
+    const subir = archivoNuevo && archivoNuevo.mes === limpio.mes ? archivoNuevo : null;
+    if (subir) subir.antes = new Set((await corridas().catch(() => [])).map(x => x.id));
     await pedir({accion:'remu', paquete});
+    archivoNuevo = null;
     MESESD[limpio.mes] = limpio; borrador = null; avisos = []; render();
+    if (subir) subirArchivo(subir);
     esperarGuardado(nombreMes(limpio.mes)[0].toUpperCase() + nombreMes(limpio.mes).slice(1) + ' guardado.');
   } catch(e){ b.disabled = false; b.textContent = 'Guardar'; setStatus('No se pudo guardar: ' + e.message, true); }
 }
@@ -643,6 +681,50 @@ async function pedir(inputs){
     headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github+json'}, body: JSON.stringify({ref:'main', inputs})}).catch(() => null);
   if (!r || !r.ok) throw new Error(r ? 'GitHub respondió ' + r.status + '.' : 'sin conexión.');
 }
+/* Subida del Excel original por partes (GitHub acepta ~65.000 caracteres por pedido).
+   Cada parte espera a que termine la anterior en GitHub, para que no se pisen. */
+let subiendo = false;
+const dormir = ms => new Promise(ok => setTimeout(ok, ms));
+async function corridas(){
+  const r = await fetch(`https://api.github.com/repos/${ENVIO.repo || REPO}/actions/workflows/platon_horarios.yml/runs?per_page=6&t=${Date.now()}`,
+    {cache:'no-store', headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github+json'}});
+  if (!r.ok) throw new Error('GitHub respondió ' + r.status + '.');
+  return (await r.json()).workflow_runs || [];
+}
+async function esperarLibre(ids, maxMin){   // espera que terminen las corridas nuevas (o todas, si ids es null)
+  const t0 = Date.now();
+  while (Date.now() - t0 < maxMin * 60000){
+    await dormir(5000);
+    let rs; try { rs = await corridas(); } catch(e){ continue; }
+    const nuevas = ids ? rs.filter(x => !ids.has(x.id)) : rs;
+    if (ids && !nuevas.length) continue;
+    if (nuevas.every(x => x.status === 'completed')){
+      if (ids && nuevas.some(x => x.conclusion !== 'success')) throw new Error('GitHub no pudo guardar el archivo.');
+      return;
+    }
+  }
+  throw new Error('GitHub está tardando demasiado.');
+}
+async function subirArchivo({mes, file, antes}){
+  const TROZO = 44000, bytes = new Uint8Array(await file.arrayBuffer()), total = Math.ceil(bytes.length / TROZO);
+  if (total > 12) { setStatus('El Excel pesa más de 500 KB: no se puede guardar para verlo. Los datos del mes sí se guardaron.', true); return; }
+  subiendo = true;
+  try {
+    setStatus('Guardando… después se sube el Excel de asistencia.');
+    await esperarLibre(antes || null, 6);   // que termine de guardarse el mes
+    for (let k = 1; k <= total; k++){
+      setStatus('Subiendo el Excel de asistencia' + (total > 1 ? ' (parte ' + k + ' de ' + total + ')' : '') + '…');
+      const ids = new Set((await corridas()).map(x => x.id));
+      await pedir({accion:'remu_archivo', semana: mes, paquete: JSON.stringify({mes, nombre: file.name, parte: k, total,
+        b64: b64e(bytes.subarray((k - 1) * TROZO, k * TROZO))})});
+      if (k === total) setStatus('Preparando la vista del Excel (1 a 3 minutos)…');
+      await esperarLibre(ids, k === total ? 15 : 6);
+    }
+    setStatus('✓ Asistencia de ' + nombreMes(mes) + ' lista: aprieta "Ver asistencia".'); setTimeout(() => setStatus(''), 8000);
+  } catch(e){ setStatus('No se pudo subir el Excel de asistencia: ' + e.message + ' Los datos del mes sí se guardaron.', true); }
+  finally { subiendo = false; }
+}
+
 let espera = null;
 function esperarGuardado(listo){
   const antes = actualizado, t0 = Date.now();
@@ -653,10 +735,10 @@ function esperarGuardado(listo){
       const d = await bajar('remuneraciones-publico.json', true);
       if (d && (d.actualizado || '') !== antes){
         clearInterval(espera); espera = null; await cargar(); if (!borrador) render();
-        setStatus('✓ ' + listo); setTimeout(() => setStatus(''), 5000); return;
+        if (!subiendo) { setStatus('✓ ' + listo); setTimeout(() => { if (!subiendo) setStatus(''); }, 5000); } return;
       }
     } catch(e){}
-    if (Date.now() - t0 > 4*60*1000){ clearInterval(espera); espera = null; setStatus('No se confirmó el guardado. Vuelve a abrir en unos minutos para revisar.', true); }
+    if (Date.now() - t0 > 4*60*1000){ clearInterval(espera); espera = null; if (!subiendo) setStatus('No se confirmó el guardado. Vuelve a abrir en unos minutos para revisar.', true); }
   }, 8000);
 }
 document.addEventListener('visibilitychange', () => {

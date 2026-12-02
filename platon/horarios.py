@@ -18,7 +18,11 @@ Remuneraciones (página platon/remuneraciones.html) usan la misma rama y la mism
   - remuneraciones-publico.json: los meses sin cifrar, para verlos en la app sin contraseña.
   - accion remu: PAQUETE = un mes cifrado con la contraseña; se guarda o reemplaza ese mes.
   - platon/remu-semilla.json (sellado con la llave pública): meses iniciales; se agregan solo si faltan.
+  - accion remu_archivo: PAQUETE = una parte del Excel de asistencia, sin cifrar (se publica igual):
+    {"mes", "nombre", "parte", "total", "b64"}. Con todas las partes queda asistencia/<mes>/original.<ext>
+    y la marca "pendiente"; platon/asistencia_vista.py lo pasa a imágenes.
 """
+import base64
 import json
 import os
 import re
@@ -94,8 +98,38 @@ def remuneraciones(carpeta, clave, accion):
     print(f"Remuneraciones: {len(meses)} meses guardados.")
 
 
+EXT_ASIS = {".xlsx", ".xls", ".xlsm"}
+
+
+def remu_archivo(carpeta):
+    """Guarda una parte del Excel de asistencia; con la última, arma el archivo."""
+    p = json.loads(env("PAQUETE"))
+    mes, nombre = str(p.get("mes", "")), str(p.get("nombre", ""))[:120]
+    parte, total = int(p.get("parte", 0)), int(p.get("total", 0))
+    ext = Path(nombre).suffix.lower()
+    if not MES.match(mes) or ext not in EXT_ASIS or not (1 <= parte <= total <= 12):
+        sys.exit("Parte de asistencia inválida.")
+    datos = base64.b64decode(str(p.get("b64", "")), validate=True)
+    destino = carpeta / "asistencia" / mes
+    destino.mkdir(parents=True, exist_ok=True)
+    if parte == 1:   # archivo nuevo: se borra lo anterior de ese mes
+        for viejo in destino.iterdir():
+            viejo.unlink()
+    (destino / f"parte-{parte}-de-{total}.bin").write_bytes(datos)
+    partes = [destino / f"parte-{i}-de-{total}.bin" for i in range(1, total + 1)]
+    print(f"Asistencia {mes}: parte {parte} de {total}.")
+    if all(x.exists() for x in partes):
+        (destino / f"original{ext}").write_bytes(b"".join(x.read_bytes() for x in partes))
+        for x in partes:
+            x.unlink()
+        (destino / "pendiente").write_text(json.dumps({"nombre": nombre}, ensure_ascii=False))
+        print(f"Asistencia {mes}: archivo completo ({nombre}).")
+
+
 def main():
     carpeta, accion = Path(sys.argv[1]), sys.argv[2]
+    if accion == "remu_archivo":
+        return remu_archivo(carpeta)
     clave = env("CORREO_CLAVE")
     if not clave:
         sys.exit("Falta el secreto CORREO_CLAVE.")
