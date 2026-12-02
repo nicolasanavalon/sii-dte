@@ -64,7 +64,10 @@ def main():
                     for marca, nom, datos in EN_LINEA:        # imágenes dentro del texto
                         up = z.subir_adjunto(acc_id, nom, datos, en_linea=True)
                         if up.get("url"):
-                            fuentes[marca] = up["url"]
+                            # Probado: Zoho muestra la imagen con su dirección COMPLETA (https://mail.zoho…/zm/ImageSignature…)
+                            # y sin repetirla en la lista de adjuntos (así no aparece además como archivo adjunto).
+                            u = str(up["url"])
+                            fuentes[marca] = u if u.startswith("http") else z.base.rsplit("/api", 1)[0] + u
                     original = ""
                     if modo == "reenviar" and p.get("message_id") and p.get("carpeta"):
                         try:            # el correo original COMPLETO (con su propia cadena) para citarlo debajo
