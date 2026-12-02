@@ -8,27 +8,31 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Compras DTE">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#0f7a63">
+<meta name="theme-color" content="#f2efe8">
 <title>Registro de Compras DTE · Análisis</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   :root {
-    --paper: #f6f7f3; --panel: #fefffb; --ink: #17211c; --ink-soft: #4a5751; --ink-faint: #7c887f;
-    --line: #e2e6dd; --line-strong: #cdd3c7; --accent: #0f7a63; --accent-soft: #e2efe9; --accent-ink: #0b5647;
-    --amber: #b5751f; --amber-soft: #f4e9d4; --crit: #b8452f; --crit-soft: #f5ddd5;
+    /* Paleta de Flujo de caja */
+    --paper: #f2efe8; --panel: #fffdf8; --card: #ffffff; --ink: #101820; --ink-soft: #3c4550; --ink-faint: #68737d;
+    --line: #e7e1d6; --line-strong: #ded9cf; --accent: #0c7a53; --accent-soft: #d8efe4; --accent-ink: #0a6847;
+    --amber: #b5751f; --amber-soft: #fff8e9; --crit: #b3342b; --crit-soft: #fbe4df;
+    --head: #101820; --head-ink: #ffffff;
     --shadow: 0 1px 2px rgba(23,33,28,.05), 0 8px 24px rgba(23,33,28,.06);
     --radius: 10px;
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   }
   :root[data-theme="light"] {
-    --paper: #f6f7f3; --panel: #fefffb; --ink: #17211c; --ink-soft: #4a5751; --ink-faint: #7c887f;
-    --line: #e2e6dd; --line-strong: #cdd3c7; --accent: #0f7a63; --accent-soft: #e2efe9; --accent-ink: #0b5647;
-    --amber: #b5751f; --amber-soft: #f4e9d4; --crit: #b8452f; --crit-soft: #f5ddd5;
+    /* Paleta de Flujo de caja */
+    --paper: #f2efe8; --panel: #fffdf8; --card: #ffffff; --ink: #101820; --ink-soft: #3c4550; --ink-faint: #68737d;
+    --line: #e7e1d6; --line-strong: #ded9cf; --accent: #0c7a53; --accent-soft: #d8efe4; --accent-ink: #0a6847;
+    --amber: #b5751f; --amber-soft: #fff8e9; --crit: #b3342b; --crit-soft: #fbe4df;
+    --head: #101820; --head-ink: #ffffff;
     --shadow: 0 1px 2px rgba(23,33,28,.05), 0 8px 24px rgba(23,33,28,.06);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  body { margin: 0; background: radial-gradient(circle at 8% 0%,rgba(255,107,53,.12),transparent 26rem),radial-gradient(circle at 96% 20%,rgba(12,122,83,.11),transparent 30rem),var(--paper); background-attachment: fixed; min-height: 100vh; color: var(--ink); font-family: var(--sans); line-height: 1.45; -webkit-font-smoothing: antialiased; }
   h1, h2 { margin: 0; text-wrap: balance; }
 
   header.top { padding: 20px 28px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: var(--panel); }
@@ -89,9 +93,9 @@
   .btn:hover { background: var(--accent-ink); }
   .scroll { overflow-x: auto; max-height: 640px; overflow-y: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
-  thead th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 11px 16px; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); font-weight: 600; border-bottom: 1px solid var(--line-strong); cursor: pointer; white-space: nowrap; z-index: 1; }
+  thead th { position: sticky; top: 0; background: var(--head); text-align: left; padding: 11px 16px; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--head-ink); font-weight: 600; border-bottom: 1px solid var(--line-strong); cursor: pointer; white-space: nowrap; z-index: 1; }
   thead th.n { text-align: right; }
-  thead th .arrow { color: var(--accent); margin-left: 3px; }
+  thead th .arrow { color: #ffd69b; margin-left: 3px; }
   tbody td { padding: 10px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   tbody td.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
   tbody td.name { white-space: normal; min-width: 220px; max-width: 360px; }
