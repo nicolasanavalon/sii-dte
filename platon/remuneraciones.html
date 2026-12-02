@@ -117,12 +117,12 @@ table.edit td.name{padding:4px 6px}
 
   <section class="panel lock" id="lock" hidden>
     <form id="formClave">
-      <h2>Contraseña</h2>
-      <p class="note">Las remuneraciones se guardan cifradas. Ingresa la contraseña de siempre (la misma del correo y de Horarios). Se pide una sola vez en este dispositivo.</p>
+      <h2>Permiso para guardar</h2>
+      <p class="note">Para guardar, ingresa la contraseña de siempre (la misma del correo y de Horarios). Se pide una sola vez en este dispositivo.</p>
       <input type="password" id="clave" autocomplete="current-password" placeholder="Contraseña" required>
       <label><input type="checkbox" id="recordar" checked> Recordar en este dispositivo</label>
       <p class="err" id="errClave"></p>
-      <div class="nav"><button class="btn primary" type="submit">Continuar</button></div>
+      <div class="nav"><button class="btn primary" type="submit">Continuar</button><button class="btn" type="button" id="cancelClave">Cancelar</button></div>
     </form>
   </section>
 
@@ -468,13 +468,16 @@ async function guardar(){
   limpio.guardado = new Date().toISOString();
   const b = $('#guardar'); b.disabled = true; b.textContent = 'Guardando…';
   try {
+    await permiso();
     await pedir({accion:'remu', paquete: JSON.stringify(await cifrar(limpio))});
     MESESD[limpio.mes] = limpio; borrador = null; avisos = []; render();
     esperarGuardado(nombreMes(limpio.mes)[0].toUpperCase() + nombreMes(limpio.mes).slice(1) + ' guardado.');
   } catch(e){ b.disabled = false; b.textContent = 'Guardar'; setStatus('No se pudo guardar: ' + e.message, true); }
 }
 
-/* ---------- Datos (rama platon-datos del repo, archivo remuneraciones.json, cifrado) ---------- */
+/* ---------- Datos (rama platon-datos del repo) ----------
+   remuneraciones-publico.json → para ver, sin contraseña.
+   Guardar pide la contraseña una vez por dispositivo: descifra horarios.json, que trae la llave para pedir cambios. */
 const REPO = 'nicolasanavalon/sii-dte', RAMA = 'platon-datos';
 let CLAVE = null, ENVIO = null;
 const ls = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
@@ -507,36 +510,40 @@ async function bajar(archivo, opcional){
   return r.json();
 }
 async function cargar(){
-  const d = await bajar('remuneraciones.json', true);
+  const d = await bajar('remuneraciones-publico.json', true);
   if (!d) { actualizado = ''; return; }
   actualizado = d.actualizado || '';
-  const m = await descifrar(d.caja);
-  MESESD = m.meses || {};
+  MESESD = d.meses || {};
 }
-// La contraseña descifra horarios.json (trae la llave para guardar) y las remuneraciones.
 async function conClave(clave){
   CLAVE = clave;
   try { const d = await descifrar(await bajar('horarios.json')); ENVIO = d._envio || null; }
   catch(e){ CLAVE = null; ENVIO = null; throw e; }
 }
-async function entrar(){
+let esperandoClave = null;
+async function permiso(){
+  if (ENVIO && ENVIO.token) return;
   for (const k of ['platon_clave', 'correo_clave']){   // recordada aquí, en Horarios o en el correo
     const g = ls.get(k); if (!g) continue;
-    try { await conClave(g); return; } catch(e){ if (k === 'platon_clave' && /decrypt|operation/i.test(e.name + e.message)) ls.del(k); }
+    try { await conClave(g); if (ENVIO && ENVIO.token) return; } catch(e){ if (k === 'platon_clave' && /decrypt|operation/i.test(e.name + e.message)) ls.del(k); }
   }
-  setStatus('');
-  $('#lock').hidden = false; $('#clave').focus();
-  await new Promise(ok => {
-    $('#formClave').addEventListener('submit', async function f(ev){
-      ev.preventDefault(); const err = $('#errClave'); err.textContent = 'Revisando…';
-      try {
-        await conClave($('#clave').value);
-        if ($('#recordar').checked) ls.set('platon_clave', $('#clave').value);
-        err.textContent = ''; $('#lock').hidden = true; $('#formClave').removeEventListener('submit', f); ok();
-      } catch(e){ err.textContent = /decrypt|operation/i.test(e.name + e.message) ? 'Contraseña incorrecta.' : e.message; }
-    });
-  });
+  $('#lock').hidden = false; $('#errClave').textContent = ''; $('#clave').value = ''; $('#clave').focus();
+  $('#lock').scrollIntoView({block:'center'});
+  return new Promise((ok, mal) => { esperandoClave = {ok, mal}; });
 }
+$('#formClave').addEventListener('submit', async ev => {
+  ev.preventDefault(); const err = $('#errClave'); err.textContent = 'Revisando…';
+  try {
+    await conClave($('#clave').value);
+    if (!ENVIO || !ENVIO.token) throw new Error('El servidor no tiene la llave para guardar.');
+    if ($('#recordar').checked) ls.set('platon_clave', $('#clave').value);
+    err.textContent = ''; $('#lock').hidden = true;
+    const e = esperandoClave; esperandoClave = null; e && e.ok();
+  } catch(e){ err.textContent = /decrypt|operation/i.test(e.name + e.message) ? 'Contraseña incorrecta.' : e.message; }
+});
+$('#cancelClave').addEventListener('click', () => {
+  $('#lock').hidden = true; const e = esperandoClave; esperandoClave = null; e && e.mal(new Error('se canceló.'));
+});
 async function pedir(inputs){
   if (!ENVIO || !ENVIO.token) throw new Error('el servidor no tiene la llave para guardar.');
   const r = await fetch(`https://api.github.com/repos/${ENVIO.repo || REPO}/actions/workflows/platon_horarios.yml/dispatches`, {method:'POST',
@@ -550,7 +557,7 @@ function esperarGuardado(listo){
   clearInterval(espera);
   espera = setInterval(async () => {
     try {
-      const d = await bajar('remuneraciones.json', true);
+      const d = await bajar('remuneraciones-publico.json', true);
       if (d && (d.actualizado || '') !== antes){
         clearInterval(espera); espera = null; await cargar(); if (!borrador) render();
         setStatus('✓ ' + listo); setTimeout(() => setStatus(''), 5000); return;
@@ -560,13 +567,11 @@ function esperarGuardado(listo){
   }, 8000);
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !espera && !borrador && CLAVE) cargar().then(render).catch(() => {});
+  if (!document.hidden && !espera && !borrador) cargar().then(render).catch(() => {});
 });
 
 (async () => {
   try {
-    await entrar();
-    setStatus('Cargando…');
     await cargar();
     setStatus('');
     render();
