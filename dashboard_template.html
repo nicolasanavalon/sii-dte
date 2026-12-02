@@ -355,8 +355,32 @@
 <script>
 const RAW = /*__DATA__*/{};
 const IMG = /*__IMG__*/{};   // folio -> [webUrl de OneDrive, ...]
+const IMGV = /*__IMGV__*/{};  // folio -> [[copia liviana .jpg, ...], ...] (paralelo a IMG), para verlas dentro de la app Platón
 const ULTIMA_ACTUALIZACION = "__ULTIMA_ACTUALIZACION__";
 const RUT_EMISOR = "__RUT__";
+/* Dentro de la app Platón (computador): "Ver" abre la factura en el panel derecho, como pestaña. */
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest("a.verfac");
+  if (!a) return;
+  let visor = null;
+  try { visor = window.parent !== window && window.parent.platonVisor; } catch (_) {}
+  const f = a.dataset.folio, i = +a.dataset.i || 0, n = (IMG[f] || []).length;
+  const fac = { id: a.href, titulo: "N° " + f + (n > 1 ? " (" + (i + 1) + ")" : ""), detalle: a.dataset.razon || "",
+                imagenes: (IMGV[f] || [])[i] || [], enlace: a.href };
+  if (visor && visor.activo()) { e.preventDefault(); visor.abrir(fac); return; }
+  // iPhone/iPad con la app instalada: abrir en Safari de verdad (cada factura queda como pestaña).
+  let instalada = false;
+  try { instalada = !!(window.top.navigator.standalone || window.top.matchMedia("(display-mode: standalone)").matches); } catch (_) {}
+  if (!/iPhone|iPad|iPod/.test(navigator.userAgent) || !instalada) return;   // en Safari normal ya abre pestaña nueva
+  e.preventDefault();
+  const pagina = new URL("platon/factura.html", "https://nicolasanavalon.github.io/sii-dte/");
+  pagina.hash = new URLSearchParams({ t: fac.titulo, d: fac.detalle, o: fac.enlace, i: fac.imagenes.join("|") }).toString();
+  const destino = fac.imagenes.length ? pagina.href : fac.enlace;
+  // x-safari-https:// pide a iOS (17 o más) abrirlo en Safari; si no pasa nada, se abre como antes.
+  const respaldo = setTimeout(() => { if (document.visibilityState === "visible") window.open(destino, "_blank", "noopener"); }, 1500);
+  document.addEventListener("visibilitychange", () => clearTimeout(respaldo), { once: true });
+  try { window.top.location.href = destino.replace(/^https:/, "x-safari-https:"); } catch (_) { location.href = destino.replace(/^https:/, "x-safari-https:"); }
+});
 const SII_URL = "https://github.com/nicolasanavalon/sii-dte/actions/workflows/update.yml";
 const API_URL = "https://script.google.com/macros/s/AKfycby2RiC-sLbkTEiUyivIfxvWLNZLCBUcpuO_IL5aGB9mMzp1vrelUsKsNskkj5OmBt2N/exec";
 const API_OK = API_URL.indexOf("__API_") !== 0;
@@ -689,7 +713,7 @@ function renderTable(rows) {
       <td class="mono fac-fpago" data-id="${esc(id)}">${fpago}</td>
       <td>${(()=>{ const opts=["","Pagada","NC, Revisar","Revisada, pagar"]; const cur=f.estado||""; if(cur && !opts.includes(cur)) opts.push(cur); return '<select class="cell-input txt fac-estado" data-id="'+esc(id)+'">'+opts.map(o=>'<option value="'+esc(o)+'"'+(o===cur?' selected':'')+'>'+(o||'—')+'</option>').join('')+'</select>'; })()}</td>
       <td>${eb==="Aceptada" ? '<span class="eb-ok">Aceptada</span>' : ''}</td>
-      <td>${(IMG[r.folio]||[]).map((u,i)=>`<a class="verfac" href="${esc(u)}" target="_blank" rel="noopener">Ver${(IMG[r.folio]||[]).length>1?' '+(i+1):''}</a>`).join(' ')}</td>
+      <td>${(IMG[r.folio]||[]).map((u,i)=>`<a class="verfac" href="${esc(u)}" target="_blank" rel="noopener" data-folio="${esc(r.folio)}" data-i="${i}" data-razon="${esc(r.razon)}">Ver${(IMG[r.folio]||[]).length>1?' '+(i+1):''}</a>`).join(' ')}</td>
     </tr>`; }).join("");
 
   document.querySelectorAll("#tbody .fac-dias").forEach(inp=> inp.addEventListener("change", e=>{
