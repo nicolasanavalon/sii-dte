@@ -267,6 +267,8 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 @media (max-width:860px){ .compose-top .mic-r{display:inline-block} }
 .compose.soltar{outline:3px dashed var(--accent); outline-offset:4px; background:var(--accent-soft)}
 .link-btn{border:0; background:none; color:var(--accent); font:inherit; font-weight:600; cursor:pointer; padding:0; text-decoration:underline}
+.img-zoom{position:absolute; z-index:2; border:0; padding:0; margin:0; background:transparent; cursor:zoom-in; -webkit-tap-highlight-color:rgba(37,72,190,.15)}
+.img-zoom:hover{outline:2px solid var(--accent); outline-offset:2px; border-radius:2px}
 .cc-link{align-self:flex-start; border:0; background:none; color:var(--accent); font:inherit; font-size:13.5px; cursor:pointer; padding:0}
 .compose-top{display:none}
 .seguir-escribiendo{position:sticky; bottom:12px; align-self:center; box-shadow:0 6px 18px rgba(20,26,40,.25)}
@@ -896,13 +898,11 @@ function pintarCorreo(){
   if (fr) fr.addEventListener("load", () => { try { const d = fr.contentDocument; fr.style.height = Math.max(120, d.documentElement.scrollHeight, d.body.scrollHeight) + 2 + "px";
       d.querySelectorAll("a[href]").forEach(x => { x.target = "_blank"; x.rel = "noopener"; });
       // Imágenes dentro del correo (tablas pegadas, fotos): al tocarlas se abren en grande, con zoom.
-      d.querySelectorAll("img").forEach(im => {
-        if (im.closest("a[href]")) return;                                   // las de un enlace abren el enlace
-        const chica = () => (im.naturalWidth || im.width) < 60 || (im.naturalHeight || im.height) < 30;   // íconos, firmas, rastreadores
-        im.addEventListener("click", ev => { if (chica()) return; ev.preventDefault(); verImagenSuelta(im.currentSrc || im.src, im.alt); });
-        im.addEventListener("load", () => { if (!chica()) im.style.cursor = "zoom-in"; });
-        if (im.complete && !chica()) im.style.cursor = "zoom-in";
-      });
+      // El correo va en un recuadro aislado donde Safari no deja reaccionar a los toques, así que se ponen
+      // "botones invisibles" encima de cada imagen, en la página misma.
+      const marcar = () => capasImagenes(fr);
+      d.querySelectorAll("img").forEach(im => { if (!im.complete) im.addEventListener("load", () => { fr.style.height = Math.max(120, d.documentElement.scrollHeight, d.body.scrollHeight) + 2 + "px"; marcar(); }); });
+      marcar(); setTimeout(marcar, 600);
     } catch(e) { fr.style.height = "70vh"; } });
 }
 let adjAbierto = null, visor = {};   // visor: {ref, url, tipo, cargando, error}
@@ -1138,6 +1138,24 @@ function cargarPDFJS(){
     sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; ok(window.pdfjsLib); };
     sc.onerror = () => { _pdfjs = null; mal(new Error("No se pudo cargar el lector de PDF.")); }; document.head.appendChild(sc); });
 }
+function capasImagenes(fr){
+  try {
+    const hoja = fr.parentElement, d = fr.contentDocument; if (!hoja || !d) return;
+    hoja.style.position = "relative";
+    hoja.querySelectorAll(".img-zoom").forEach(x => x.remove());
+    for (const im of d.querySelectorAll("img")) {
+      if (im.closest("a[href]")) continue;                                        // las de un enlace abren el enlace
+      const r = im.getBoundingClientRect();
+      if (r.width < 60 || r.height < 30) continue;                                // íconos, firmas, rastreadores
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "img-zoom"; b.title = "Ver en grande"; b.setAttribute("aria-label", "Ver la imagen en grande");
+      Object.assign(b.style, {left: fr.offsetLeft + r.left + "px", top: fr.offsetTop + r.top + "px", width: r.width + "px", height: r.height + "px"});
+      b.addEventListener("click", () => verImagenSuelta(im.currentSrc || im.src, im.alt));
+      hoja.appendChild(b);
+    }
+  } catch(e) {}
+}
+addEventListener("resize", () => { const fr = $("#read iframe.correo-html"); if (fr) capasImagenes(fr); });
 function verImagenSuelta(src, nombre){
   if (!src) return;
   visor = {ref: "img-correo", url: src, tipo: "image/png", ver: true};
