@@ -177,7 +177,8 @@ class Gmail:
         return hechos
 
     # ------------------------------------------------------------- envío
-    def enviar(self, para, cc, asunto, texto, adjuntos=(), responde_a=None, referencias=None, html=None):
+    def enviar(self, para, cc, asunto, texto, adjuntos=(), responde_a=None, referencias=None, html=None, en_linea=()):
+        """en_linea: [(cid, nombre, bytes)] imágenes dentro del HTML (<img src="cid:...">)."""
         """adjuntos: [(nombre, bytes)]. responde_a: Message-ID del correo que se responde (queda en el mismo hilo)."""
         m = EmailMessage()
         m["From"], m["To"], m["Subject"] = self.correo, ", ".join(para), asunto
@@ -190,6 +191,11 @@ class Gmail:
         m.set_content(texto)
         if html:
             m.add_alternative(html, subtype="html")   # con el historial citado, como en Outlook o Gmail
+            if en_linea:
+                parte_html = m.get_payload()[-1]
+                for cid, nombre, datos in en_linea:
+                    sub = (nombre.rsplit(".", 1)[-1].lower().replace("jpg", "jpeg")) or "png"
+                    parte_html.add_related(datos, maintype="image", subtype=sub, cid=f"<{cid}>", filename=nombre)
         for nombre, datos in adjuntos:
             m.add_attachment(datos, maintype="application", subtype="octet-stream", filename=nombre)
         try:
