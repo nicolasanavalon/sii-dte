@@ -894,7 +894,16 @@ function pintarCorreo(){
   if (document.querySelector(".xls-img")) requestAnimationFrame(posicionarImagenes);
   const fr = $("#read iframe.correo-html");
   if (fr) fr.addEventListener("load", () => { try { const d = fr.contentDocument; fr.style.height = Math.max(120, d.documentElement.scrollHeight, d.body.scrollHeight) + 2 + "px";
-      d.querySelectorAll("a[href]").forEach(x => { x.target = "_blank"; x.rel = "noopener"; }); } catch(e) { fr.style.height = "70vh"; } });
+      d.querySelectorAll("a[href]").forEach(x => { x.target = "_blank"; x.rel = "noopener"; });
+      // Imágenes dentro del correo (tablas pegadas, fotos): al tocarlas se abren en grande, con zoom.
+      d.querySelectorAll("img").forEach(im => {
+        if (im.closest("a[href]")) return;                                   // las de un enlace abren el enlace
+        const chica = () => (im.naturalWidth || im.width) < 60 || (im.naturalHeight || im.height) < 30;   // íconos, firmas, rastreadores
+        im.addEventListener("click", ev => { if (chica()) return; ev.preventDefault(); verImagenSuelta(im.currentSrc || im.src, im.alt); });
+        im.addEventListener("load", () => { if (!chica()) im.style.cursor = "zoom-in"; });
+        if (im.complete && !chica()) im.style.cursor = "zoom-in";
+      });
+    } catch(e) { fr.style.height = "70vh"; } });
 }
 let adjAbierto = null, visor = {};   // visor: {ref, url, tipo, cargando, error}
 const MIME = {pdf:"application/pdf", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", gif:"image/gif", webp:"image/webp",
@@ -1128,6 +1137,11 @@ function cargarPDFJS(){
     sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
     sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; ok(window.pdfjsLib); };
     sc.onerror = () => { _pdfjs = null; mal(new Error("No se pudo cargar el lector de PDF.")); }; document.head.appendChild(sc); });
+}
+function verImagenSuelta(src, nombre){
+  if (!src) return;
+  visor = {ref: "img-correo", url: src, tipo: "image/png", ver: true};
+  abrirPantalla({nombre: (nombre && nombre.trim()) || "Imagen del correo"});
 }
 async function abrirPantalla(f){
   const esPdf = /\.pdf$/i.test(f.nombre) || visor.tipo === "application/pdf";
