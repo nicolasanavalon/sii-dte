@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       accion:
-        description: "iniciar | guardar | borrar | importar | remu | remu_archivo"
+        description: "iniciar | guardar | borrar | importar | remu"
         required: true
         default: iniciar
         type: string
@@ -38,7 +38,7 @@ concurrency:
 jobs:
   horarios:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
 
@@ -65,14 +65,6 @@ jobs:
           ACCION: ${{ inputs.accion || 'iniciar' }}
         run: python platon/horarios.py "$RUNNER_TEMP/datos" "$ACCION"
 
-      - name: Asistencia en .xls → .xlsx (para el visor de la app)
-        if: inputs.accion == 'remu_archivo'
-        run: |
-          if ls "$RUNNER_TEMP"/datos/asistencia/*/pendiente >/dev/null 2>&1; then
-            command -v soffice >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libreoffice-calc; }
-            python platon/asistencia_vista.py "$RUNNER_TEMP/datos"
-          fi
-
       - name: Guardar
         working-directory: ${{ runner.temp }}/datos
         env:
@@ -81,6 +73,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add horarios.json publico.json llave.json remuneraciones.json remuneraciones-publico.json
           git commit -q -m "Horarios: $ACCION $SEMANA" || { echo "Sin cambios"; exit 0; }
           git push -q origin HEAD:platon-datos

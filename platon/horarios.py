@@ -17,12 +17,13 @@ Remuneraciones (página platon/remuneraciones.html) usan la misma rama y la mism
   - remuneraciones.json: {"actualizado", "caja"}; caja = los meses, cifrados con la contraseña.
   - remuneraciones-publico.json: los meses sin cifrar, para verlos en la app sin contraseña.
   - accion remu: PAQUETE = un mes cifrado con la contraseña; se guarda o reemplaza ese mes.
-  - platon/remu-semilla.json (sellado con la llave pública): meses iniciales; se agregan solo si faltan.
-  - accion remu_archivo: PAQUETE = una parte del Excel de asistencia, sin cifrar (se publica igual):
-    {"mes", "nombre", "parte", "total", "b64"}. Con todas las partes queda asistencia/<mes>/original.<ext>
-    e indice.json (si es .xls, la marca "pendiente": platon/asistencia_vista.py lo pasa a .xlsx).
+  - platon/remu-semilla.json (sellado con la llave pública): datos iniciales; se agregan solo si faltan.
+  - accion remu con un "estado" (la planilla actual: trabajadores + asistencia, como la página de
+    Remuneraciones): se guarda en datos["estado"]. En la copia pública los RUT van tapados
+    (09.338.•••-•) y con una huella (ruth) para reconocer a cada trabajador; los RUT completos
+    quedan solo en la copia cifrada y se recuperan por esa huella al guardar.
 """
-import base64
+import hashlib
 import json
 import os
 import re
@@ -31,7 +32,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "correo"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cripto  # noqa: E402
 
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # noqa: E402
@@ -66,23 +66,83 @@ def mes_valido(m):
     return m
 
 
+def norm_rut(r):
+    return re.sub(r"[^0-9K]", "", str(r or "").upper())
+
+
+def huella(r):
+    n = norm_rut(r)
+    return hashlib.sha256(n.encode()).hexdigest()[:16] if n else ""
+
+
+def tapar(r):
+    r = str(r or "")
+    return r[:6] + re.sub(r"[0-9kK]", "•", r[6:]) if r else r
+
+
+def estado_valido(e):
+    if not isinstance(e, dict) or not isinstance(e.get("trabajadores"), list):
+        raise ValueError("La planilla no tiene trabajadores.")
+    return e
+
+
+def restaurar(nuevo, viejo):
+    """Los RUT tapados que vienen de la página se reemplazan por los completos guardados."""
+    viejo = viejo or {}
+    por_huella = {huella(t.get("rut")): t.get("rut") for t in viejo.get("trabajadores", []) if t.get("rut")}
+    for t in nuevo["trabajadores"]:
+        if "•" in str(t.get("rut", "")) and t.get("ruth") in por_huella:
+            t["rut"] = por_huella[t["ruth"]]
+        t.pop("ruth", None)
+    a, va = nuevo.get("asistencia") or {}, viejo.get("asistencia") or {}
+    if a.get("tapada") and va and a.get("archivo") == va.get("archivo") and a.get("cargado") == va.get("cargado"):
+        nuevo["asistencia"] = va   # misma asistencia: se mantiene la guardada (con RUT completos)
+    return nuevo
+
+
+def publico_estado(e):
+    if not e:
+        return None
+    e = json.loads(json.dumps(e))
+    for t in e.get("trabajadores", []):
+        t["ruth"] = huella(t.get("rut"))
+        t["rut"] = tapar(t.get("rut"))
+    a = e.get("asistencia")
+    if a and isinstance(a.get("filas"), list):
+        ini = int(a.get("hdr") or 0) + 2
+        for i, f in enumerate(a["filas"]):
+            if i >= ini and isinstance(f, list) and len(f) > 1:
+                f[1] = tapar(f[1])
+        a["tapada"] = True
+    return e
+
+
 def remuneraciones(carpeta, clave, accion):
     archivo = carpeta / "remuneraciones.json"
     datos = cripto.descifrar(json.loads(archivo.read_text())["caja"], clave) if archivo.exists() else {"meses": {}}
     meses = datos.setdefault("meses", {})
     cambio = not archivo.exists()
     if accion == "remu":
-        m = mes_valido(cripto.descifrar(json.loads(env("PAQUETE")), clave))
-        meses[m["mes"]] = m
+        obj = cripto.descifrar(json.loads(env("PAQUETE")), clave)
+        if isinstance(obj, dict) and "trabajadores" in obj:
+            datos["estado"] = restaurar(estado_valido(obj), datos.get("estado"))
+            print(f"Remuneraciones guardadas ({len(obj['trabajadores'])} trabajadores).")
+        else:
+            m = mes_valido(obj)
+            meses[m["mes"]] = m
+            print(f"Remuneraciones {m['mes']} guardadas ({len(m['filas'])} trabajadores).")
         cambio = True
-        print(f"Remuneraciones {m['mes']} guardadas ({len(m['filas'])} trabajadores).")
-    semilla = []
+    semilla = {}
     if SEMILLA_REMU.exists():
         try:
-            semilla = cripto.abrir_sello(json.loads(SEMILLA_REMU.read_text()), llave_importar(clave)).get("meses", [])
+            semilla = cripto.abrir_sello(json.loads(SEMILLA_REMU.read_text()), llave_importar(clave))
         except Exception as e:  # una semilla mala no debe impedir guardar horarios
             print(f"No pude abrir {SEMILLA_REMU.name}: {type(e).__name__}")
-    for m in semilla:
+    if semilla.get("estado") and not datos.get("estado"):
+        datos["estado"] = estado_valido(semilla["estado"])
+        cambio = True
+        print("Remuneraciones: planilla inicial importada.")
+    for m in semilla.get("meses", []):
         m = mes_valido(m)
         if m["mes"] not in meses:
             meses[m["mes"]] = m
@@ -95,46 +155,13 @@ def remuneraciones(carpeta, clave, accion):
     if cambio or not publico.exists():
         # Copia sin cifrar para VER sin contraseña (decisión del dueño, como en horarios). Guardar sí la pide.
         actualizado = json.loads(archivo.read_text())["actualizado"]
-        publico.write_text(json.dumps({"meses": meses, "actualizado": actualizado}, ensure_ascii=False))
+        publico.write_text(json.dumps({"meses": meses, "estado": publico_estado(datos.get("estado")),
+                                       "actualizado": actualizado}, ensure_ascii=False))
     print(f"Remuneraciones: {len(meses)} meses guardados.")
-
-
-EXT_ASIS = {".xlsx", ".xls", ".xlsm"}
-
-
-def remu_archivo(carpeta):
-    """Guarda una parte del Excel de asistencia; con la última, arma el archivo."""
-    p = json.loads(env("PAQUETE"))
-    mes, nombre = str(p.get("mes", "")), str(p.get("nombre", ""))[:120]
-    parte, total = int(p.get("parte", 0)), int(p.get("total", 0))
-    ext = Path(nombre).suffix.lower()
-    if not MES.match(mes) or ext not in EXT_ASIS or not (1 <= parte <= total <= 12):
-        sys.exit("Parte de asistencia inválida.")
-    datos = base64.b64decode(str(p.get("b64", "")), validate=True)
-    destino = carpeta / "asistencia" / mes
-    destino.mkdir(parents=True, exist_ok=True)
-    if parte == 1:   # archivo nuevo: se borra lo anterior de ese mes
-        for viejo in destino.iterdir():
-            viejo.unlink()
-    (destino / f"parte-{parte}-de-{total}.bin").write_bytes(datos)
-    partes = [destino / f"parte-{i}-de-{total}.bin" for i in range(1, total + 1)]
-    print(f"Asistencia {mes}: parte {parte} de {total}.")
-    if all(x.exists() for x in partes):
-        (destino / f"original{ext}").write_bytes(b"".join(x.read_bytes() for x in partes))
-        for x in partes:
-            x.unlink()
-        if ext == ".xlsx":   # el visor de la app lo abre tal cual
-            from asistencia_vista import indice
-            indice(destino, nombre, f"original{ext}", f"original{ext}")
-        else:                # .xls / .xlsm: asistencia_vista.py lo pasa a .xlsx
-            (destino / "pendiente").write_text(json.dumps({"nombre": nombre}, ensure_ascii=False))
-        print(f"Asistencia {mes}: archivo completo ({nombre}).")
 
 
 def main():
     carpeta, accion = Path(sys.argv[1]), sys.argv[2]
-    if accion == "remu_archivo":
-        return remu_archivo(carpeta)
     clave = env("CORREO_CLAVE")
     if not clave:
         sys.exit("Falta el secreto CORREO_CLAVE.")

@@ -7,920 +7,467 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600&display=swap">
 <style>
-/* Layout: encabezado con el mes y flechas; paso 1 (subir asistencia) o la planilla del mes (ver / editar) */
+/* Módulo Remuneraciones de la app Platón: la misma página "Remuneraciones Platón" (claude.ai), con los
+   colores de los demás módulos y los datos guardados en GitHub (rama platon-datos) en vez de en la página. */
+
+/* Layout: planilla centrada con barra de acciones; asistencia en un diálogo de solo lectura */
 :root{
-  /* Paleta de Flujo de caja (siempre clara) */
+  /* Paleta de Flujo de caja (igual que los demás módulos de la app; siempre clara) */
   --bg:#f2efe8; --surface:#fffdf8; --fg:#101820; --muted:#68737d; --line:#ded9cf;
-  --accent:#0c7a53; --accent-soft:#d8efe4; --no-bg:#b3342b; --no-fg:#ffffff; --si-bg:#d8efe4; --si-fg:#0a6847;
-  --total-bg:#eff6f2; --warn:#b3342b; --warn-soft:#fbe4df; --input:#ffffff; --head:#101820; --head-ink:#ffffff;
+  --accent:#101820; --accent-fg:#ffffff; --no-bg:#f6dcd8; --no-fg:#b3342b; --head-bg:#eff6f2;
+  --head:#101820; --head-ink:#ffffff; --mark:#fff8e9; --mark-head:#ffd69b; --mark-fg:#101820; --warn:#b3342b; --green:#0c7a53;
   --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,sans-serif;
   color-scheme:light;
 }
+html,body{margin:0}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0}
 body{background:radial-gradient(circle at 8% 0%,rgba(255,107,53,.12),transparent 26rem),radial-gradient(circle at 96% 20%,rgba(12,122,83,.11),transparent 30rem),var(--bg);background-attachment:fixed;min-height:100vh;color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.45}
 .wrap{max-width:1680px;margin:0 auto;padding-block:16px 40px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
-  display:flex;flex-direction:column;gap:16px}
-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px 16px}
-.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:600}
-h1{font-family:var(--display);font-size:26px;margin:2px 0 0;line-height:1.15}
-h2{font-family:var(--display);font-size:18px;margin:0}
-.nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.btn{font:inherit;font-size:13px;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--fg);
-  padding:7px 12px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;text-decoration:none}
+  display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--green);font-weight:600}
+h1{font-family:var(--display);font-size:28px;margin:4px 0 0;text-wrap:balance}
+.meta{color:var(--muted);font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:inherit;font-size:14px;font-weight:600;padding:8px 14px;border-radius:6px;border:1px solid var(--line);
+  background:var(--surface);color:var(--fg);cursor:pointer}
 .btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--head);border-color:var(--head);color:#fff}
-.btn.icon{width:36px;justify-content:center;padding:0;font-size:18px}
-.btn:disabled{opacity:.5;cursor:default}
-.mesSel{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--fg);
-  border-radius:8px;padding:6px 8px;min-height:36px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px}
-.paso{padding:18px;display:flex;flex-direction:column;gap:12px}
-.note{color:var(--muted);font-size:13px;margin:0;line-height:1.55;max-width:75ch}
-.note b{color:var(--fg);font-weight:600}
-.drop{border:2px dashed var(--line);border-radius:10px;padding:26px 16px;text-align:center;color:var(--muted);cursor:pointer;display:block}
-.drop:hover,.drop.over{border-color:var(--accent);color:var(--fg)}
-.drop input{display:none}
-.drop strong{display:block;color:var(--fg);font-size:15px;margin-bottom:4px}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.small{font-size:12px;padding:4px 8px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
 .status{font-size:13px;color:var(--muted)}
-.status.err{color:var(--warn)}
-.status:empty{display:none}
-.avisos{margin:0;padding:10px 12px 10px 28px;background:var(--warn-soft);color:var(--warn);border-radius:8px;font-size:12.5px}
-.barra{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
-.meta{color:var(--muted);font-size:12.5px}
-.table-box{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;-webkit-overflow-scrolling:touch}
-table{border-collapse:collapse;width:100%;min-width:900px;font-variant-numeric:tabular-nums}
+.status.warn{color:var(--warn)}
+.table-box{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+#tabla{min-width:900px}
 th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px}
-th:first-child{position:sticky;left:0;z-index:2}
-th{font-weight:600;font-size:12.5px;background:var(--head);color:var(--head-ink);text-align:center;vertical-align:middle;line-height:1.2}
-th small{display:block;font-weight:500;color:#c9d0d6;font-size:10.5px;margin-top:2px}
+th{font-weight:600;font-size:13px;background:var(--head);color:var(--head-ink);text-align:center;vertical-align:middle}
+#tabla td:first-child,#tabla th:first-child{position:sticky;left:0;z-index:1}
+#tabla td:first-child{background:var(--surface)}
+#tabla tr.total td:first-child{background:var(--head-bg)}
 td{text-align:center}
-td.name{text-align:left;font-weight:500;white-space:nowrap;position:sticky;left:0;background:var(--surface);z-index:1}
-tr.total td.name{background:var(--total-bg)}
-td.num{text-align:right;white-space:nowrap}
+td.name{text-align:left;font-weight:500;white-space:nowrap}
+td.num{text-align:right}
 td.no{background:var(--no-bg);color:var(--no-fg);font-weight:600}
 td.comment{text-align:left;min-width:180px}
-tr.total td{background:var(--total-bg);font-weight:700}
-/* Modo edición */
-table.edit td{padding:4px}
-table.edit td.name{padding:4px 6px}
-.in{font:inherit;font-size:16px;width:100%;min-width:0;border:1px solid var(--line);background:var(--input);color:var(--fg);
-  border-radius:6px;padding:6px 8px;text-align:right}
-.in.txt{text-align:left}
-.in.nombre{font-weight:500;min-width:150px}
-@media (max-width:560px){.in.nombre{width:128px;font-size:15px}}
-.in.pac{text-align:center;min-width:58px}
-.in.money{min-width:84px}
-.in.horas{min-width:54px}
-.in.com{min-width:150px}
-.sn{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--line);border-radius:6px;padding:6px 0;width:100%;min-width:46px;max-width:64px;cursor:pointer;
-  background:var(--si-bg);color:var(--si-fg)}
-.sn.no{background:var(--no-bg);color:var(--no-fg);border-color:var(--no-bg)}
-.del{font:inherit;border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;padding:4px 6px;margin-right:2px}
-.del:hover{color:var(--warn)}
-.fila-nombre{display:flex;align-items:center}
-.de-archivo{box-shadow:inset 0 -2px 0 var(--accent)}
-.leyenda{display:flex;gap:6px;align-items:center}
-.leyenda i{display:inline-block;width:18px;height:10px;border-bottom:2px solid var(--accent)}
-/* Contraseña */
-/* Visor de la asistencia (solo lectura) */
-.visor{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column}
-.visor-cab{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--surface);border-bottom:1px solid var(--line);
-  padding:10px max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px));padding-top:max(10px,env(safe-area-inset-top,0px))}
-.visor-cab b{font-size:14px}
-.visor-cab .btn{min-height:32px;padding:4px 10px;font-size:12.5px;white-space:nowrap;flex:none}
-.visor-cab .btn.icon{width:32px}
-.visor-cab .hojas{flex-wrap:nowrap;overflow-x:auto;max-width:100%}
-.visor-cab .hojas button{white-space:nowrap;padding:4px 9px}
-@media (max-width:700px){.visor-cab{gap:6px}.visor-cab > div:first-child{width:100%}.visor-cab .meta{font-size:11.5px}.visor-cab > .nav{width:100%;flex-wrap:nowrap}.visor-cab > .nav > .nav{flex:1;min-width:0;flex-wrap:nowrap}}
-.visor-cab .meta{display:block}
-.hojas{display:flex;gap:4px;flex-wrap:wrap}
-.hojas button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:6px;padding:5px 10px;cursor:pointer}
-.hojas button[aria-pressed="true"]{background:var(--head);border-color:var(--head);color:#fff}
-.visor-cuerpo{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 0 env(safe-area-inset-bottom,0px)}
-/* Visor de Excel */
-.xls-caja{background:#fff;overscroll-behavior:contain}
-table.xls{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;min-width:0;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#000;background:#fff}
-table.xls td{padding:0 3px;border:0;font-size:inherit;overflow:hidden;white-space:nowrap;text-overflow:clip;line-height:1.15;background-clip:padding-box;box-sizing:border-box}
-table.xls th{background:#f3f3f3;color:#555;font-weight:400;font-size:.95em;border:0;border-right:1px solid #d4d4d4;border-bottom:1px solid #d4d4d4;padding:0;text-align:center;position:sticky;z-index:3}
-table.xls thead th{top:0;z-index:4}
-table.xls th.num{left:0;text-align:center}
-table.xls th.esq{left:0;z-index:6}
-table.xls thead th.fija-c{z-index:5}
-table.xls tr.fija-f td,table.xls tr.fija-f th{position:sticky;z-index:2}
-table.xls tr.fija-f th.num{z-index:4}
-table.xls td.fija-c{position:sticky;z-index:2}
-table.xls tr.fija-f td.fija-c{z-index:3}
-table.xls td.linea-f,table.xls th.linea-f{box-shadow:inset 0 -2px 0 #9a9a9a}
-table.hoja{border-collapse:collapse;min-width:0;width:auto;font-size:calc(12px * var(--z,1));background:#fff}
-table.hoja td,table.hoja th{border:1px solid #e3ded3;padding:calc(3px * var(--z,1)) calc(6px * var(--z,1));font-size:inherit;white-space:nowrap;text-align:left;vertical-align:middle;color:#101820}
-table.hoja td.n{text-align:right}
-table.hoja thead th{position:sticky;top:0;z-index:2;background:#ece7dc;color:#68737d;font-weight:600;text-align:center;font-size:calc(11px * var(--z,1))}
-table.hoja tbody th{position:sticky;left:0;z-index:1;background:#ece7dc;color:#68737d;font-weight:600;text-align:right;font-size:calc(11px * var(--z,1))}
-table.hoja thead th:first-child{left:0;z-index:3}
-table.hoja .usada{background:#fff8e9}
-table.hoja thead th.usada{background:#ffd69b;color:#101820}
-.lock{padding:22px;display:flex;justify-content:center}
+tr.total td{background:var(--head-bg);font-weight:700}
+td input,td select{font:inherit;font-size:16px;width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid var(--line);
+  border-radius:4px;background:#fff;color:var(--fg)}
+td input.n{text-align:right;min-width:80px}
+td input.t{min-width:140px}
+.notes{color:var(--muted);font-size:13px;line-height:1.55;max-width:75ch;margin:0}
+.notes b{color:var(--fg);font-weight:600}
+.banner{background:var(--head-bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;
+  flex-direction:column;gap:10px;font-size:14px}
+.banner ul{margin:0;padding-left:18px;line-height:1.6}
+dialog{border:1px solid var(--line);border-radius:12px;padding:0;background:var(--surface);color:var(--fg);
+  width:min(1200px,calc(100vw - 32px));max-height:calc(100vh - 48px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.dlg-head h2{font-family:var(--display);font-size:18px;margin:0}
+.dlg-body{overflow:auto;max-height:calc(100vh - 150px)}
+#hoja{font-size:12px}
+#hoja th,#hoja td{font-size:12px;padding:5px 7px;white-space:nowrap}
+#hoja tr.h2 th{white-space:normal;min-width:90px;max-width:160px;font-weight:500;color:#d5dbe0;vertical-align:top;text-align:left}
+#hoja thead th.key{background:var(--mark-head);color:var(--mark-fg)}
+#hoja .key{background:var(--mark);color:var(--mark-fg)}
+#hoja td.l{text-align:left}
+.ro{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+
+/* Contraseña para guardar (una vez por dispositivo) */
+.lock{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;justify-content:center}
 .lock form{display:flex;flex-direction:column;gap:10px;max-width:340px;width:100%}
-.lock input[type=password]{font:inherit;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--fg)}
+.lock h2{font-family:var(--display);font-size:18px;margin:0}
+.lock input[type=password]{font:inherit;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--fg)}
 .lock label{font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
 .lock .err{color:var(--warn);font-size:12.5px;min-height:16px;margin:0}
 @media (max-width:560px){h1{font-size:22px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <div class="eyebrow">Platón · PT Marina</div>
-      <h1 id="titulo">Remuneraciones</h1>
-    </div>
-    <div class="nav">
-      <button class="btn icon" id="prev" aria-label="Mes anterior">‹</button>
-      <select class="mesSel" id="mesSel" aria-label="Mes"></select>
-      <button class="btn icon" id="next" aria-label="Mes siguiente">›</button>
-    </div>
-  </header>
-
-  <section class="panel lock" id="lock" hidden>
+<div class="wrap" style="padding-bottom:0">
+  <section class="lock" id="lock" hidden>
     <form id="formClave">
       <h2>Permiso para guardar</h2>
-      <p class="note">Para guardar, ingresa la contraseña de siempre (la misma del correo y de Horarios). Se pide una sola vez en este dispositivo.</p>
+      <p class="notes">Para guardar, ingresa la contraseña de siempre (la misma del correo y de Horarios). Se pide una sola vez en este dispositivo.</p>
       <input type="password" id="clave" autocomplete="current-password" placeholder="Contraseña" required>
       <label><input type="checkbox" id="recordar" checked> Recordar en este dispositivo</label>
       <p class="err" id="errClave"></p>
-      <div class="nav"><button class="btn primary" type="submit">Continuar</button><button class="btn" type="button" id="cancelClave">Cancelar</button></div>
+      <div class="actions"><button class="btn primary" type="submit">Continuar</button><button class="btn" type="button" id="cancelClave">Cancelar</button></div>
     </form>
   </section>
-
-  <div class="status" id="status">Cargando…</div>
-  <main id="vista"></main>
 </div>
-
+<div id="root"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 (function(){
-const $ = s => document.querySelector(s);
-const el = (tag, attrs, ...kids) => {
-  const e = document.createElement(tag);
-  if (attrs) for (const [k,v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'value') e.value = v; else e.setAttribute(k, v === true ? '' : v);
+var S = null;   // la planilla: se baja de GitHub (remuneraciones-publico.json)
+var mode = 'view';            // 'view' | 'edit'
+var draft = null;             // copia en edición
+var pending = null;           // resultado de una carga sin confirmar
+var statusMsg = '', statusWarn = false;
+var COLS = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z','AA','AB','AC','AD','AE'];
+var IDX_V = 21, IDX_AD = 29, IDX_RUT = 1, IDX_NOM = 3;
+
+function el(tag, attrs, kids){
+  var e = document.createElement(tag);
+  if (attrs) for (var k in attrs){
+    if (k === 'text') e.textContent = attrs[k];
+    else if (k === 'cls') e.className = attrs[k];
+    else if (k.slice(0,2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+    else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) e.setAttribute(k, attrs[k]);
   }
-  for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
+  (kids||[]).forEach(function(c){ if (c !== null && c !== undefined) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
   return e;
-};
-const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-const nombreMes = m => { const [y, mm] = m.split('-'); return MESES[+mm - 1] + ' ' + y; };
-const sumarMes = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(y, mm - 1 + d, 1); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0'); };
-const hoy = new Date();
-const mesActual = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0');
-const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-const pesos = n => n == null || n === '' || isNaN(n) ? '' : '$ ' + Math.round(n).toLocaleString('es-CL');
-const miles = n => n == null || n === '' || isNaN(n) ? '' : Math.round(n).toLocaleString('es-CL');
-const horasTxt = n => n == null || n === '' || isNaN(n) ? '' : Number(n).toLocaleString('es-CL', {minimumFractionDigits:2, maximumFractionDigits:2});
-// "100.000", "$ 2.895", "4,5" → número
-const aNum = t => { t = String(t ?? '').replace(/[$\s]/g, ''); if (!t) return null;
-  if (/,/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
-  const n = Number(t); return isNaN(n) ? null : n; };
-
-const COLS = [
-  {k:'bonoPac', t:'Bono Pac', tipo:'pac'},
-  {k:'bonoResp', t:'Bono<br>Responsabilidad', tipo:'sn', archivo:true},
-  {k:'bonoResultado', t:'Bono<br>Resultado', tipo:'sn'},
-  {k:'propina', t:'Propina', tipo:'money', suma:'propina'},
-  {k:'anticipos', t:'Anticipos', tipo:'money', suma:true},
-  {k:'descuentoCaja', t:'Descuento<br>Caja', tipo:'money', suma:true},
-  {k:'horasExtras', t:'Horas extras', tipo:'horas', suma:true, archivo:true},
-  {k:'aguinaldo', t:'Aguinaldo', tipo:'money', suma:true},
-  {k:'comentario', t:'Comentario', tipo:'com'},
-];
-
-let MESESD = {};          // datos: { 'AAAA-MM': {mes, filas, propinaTotal, asistencia, guardado} }
-let actualizado = '';
-let mes = sumarMes(mesActual, -1);   // se abre en el mes que toca pagar (el anterior)
-let borrador = null;      // mes en edición (copia)
-let archivoNuevo = null;  // {mes, file}: Excel de asistencia recién subido, se guarda al apretar Guardar
-let avisos = [];
-
-function setStatus(t, err){ const s = $('#status'); s.textContent = t || ''; s.className = 'status' + (err ? ' err' : ''); }
-
-/* ---------- Selector de mes ---------- */
-function pintarSelector(){
-  const s = $('#mesSel'); s.innerHTML = '';
-  const set = new Set(Object.keys(MESESD)); set.add(mes); set.add(sumarMes(mesActual, -1)); set.add(mesActual);
-  const lista = [...set].sort();
-  let m = sumarMes(lista[0], 0); const fin = lista[lista.length - 1]; const todos = [];
-  while (m <= fin){ todos.push(m); m = sumarMes(m, 1); }
-  for (const x of todos.reverse()) s.append(el('option', {value:x}, nombreMes(x)[0].toUpperCase() + nombreMes(x).slice(1) + (MESESD[x] ? '' : ' · sin datos')));
-  s.value = mes;
-  $('#next').disabled = mes >= mesActual;
 }
-$('#mesSel').addEventListener('change', e => irMes(e.target.value));
-$('#prev').addEventListener('click', () => irMes(sumarMes(mes, -1)));
-$('#next').addEventListener('click', () => irMes(sumarMes(mes, 1)));
-function irMes(m){
-  if (borrador && !confirm('Tienes cambios sin guardar en ' + nombreMes(borrador.mes) + '. ¿Descartarlos?')) { pintarSelector(); return; }
-  borrador = null; avisos = []; mes = m; render();
+function isNum(v){ return typeof v === 'number' && isFinite(v); }
+function clp(v){ return isNum(v) ? '$ ' + Math.round(v).toLocaleString('es-CL') : ''; }
+function miles(v){ return isNum(v) ? Math.round(v).toLocaleString('es-CL') : ''; }
+function horas(v){ return isNum(v) && v !== 0 ? v.toFixed(2).replace('.', ',') : ''; }
+function sum(list, key){ var s = 0, any = false; list.forEach(function(t){ if (isNum(t[key])) { s += t[key]; any = true; } }); return any ? s : null; }
+function normRut(r){ return String(r||'').toUpperCase().replace(/[^0-9K]/g,''); }
+function titleCase(s){ return String(s||'').toLowerCase().replace(/(^|\s)(\S)/g, function(m,a,b){ return a + b.toUpperCase(); }); }
+function parseNum(s){
+  s = String(s).trim(); if (!s) return null;
+  s = s.replace(/\$/g,'').replace(/\s/g,'');
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g,'').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,'');
+  var n = Number(s); return isFinite(n) ? n : null;
+}
+function setStatus(m, warn){ statusMsg = m; statusWarn = !!warn; render(); }
+
+/* ---------- guardar (en GitHub: rama platon-datos, como Horarios) ---------- */
+function save(newState, okMsg){
+  setStatus('Guardando…');
+  permiso().then(function(){ return cifrar(newState); }).then(function(caja){
+    return pedir({accion:'remu', paquete: JSON.stringify(caja)});
+  }).then(function(){
+    S = newState; mode = 'view'; draft = null; pending = null;
+    setStatus('Guardando… (tarda alrededor de un minuto; puedes seguir usando la app)');
+    esperarGuardado(okMsg);
+  }).catch(function(err){
+    setStatus('No se pudo guardar: ' + (err && err.message || 'vuelve a intentar.'), true);
+  });
 }
 
-/* ---------- Vistas ---------- */
-function render(){
-  pintarSelector();
-  $('#titulo').textContent = 'Remuneraciones ' + nombreMes(mes);
-  const v = $('#vista'); v.innerHTML = '';
-  if (borrador) return v.append(vistaEditar());
-  const d = MESESD[mes];
-  if (!d) return v.append(pasoAsistencia());
-  v.append(vistaMes(d));
-}
-
-function pasoAsistencia(reemplazar){
-  const input = el('input', {type:'file', accept:'.xls,.xlsx,.xlsm,.csv'});
-  const drop = el('label', {class:'drop'}, input,
-    el('strong', null, 'Sube el archivo de asistencia de ' + nombreMes(mes)),
-    'Toca aquí para elegirlo (Excel .xlsx o .xls)');
-  input.addEventListener('change', () => input.files[0] && leerArchivo(input.files[0]));
-  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
-  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && leerArchivo(e.dataTransfer.files[0]); });
-  const anterior = MESESD[sumarMes(mes, -1)];
-  return el('section', {class:'panel paso'},
-    el('h2', null, reemplazar ? 'Cargar asistencia' : 'Paso 1 · Asistencia del mes'),
-    el('p', {class:'note'}, 'Desde la planilla de asistencia se llenan solos el ', el('b', null, 'Bono Responsabilidad'),
-      ' (columna AD) y las ', el('b', null, 'Horas extras'), ' (columna V). Después completas el resto en la misma pantalla y aprietas ', el('b', null, 'Guardar'), '.',
-      reemplazar ? ' Lo que ya escribiste (bonos, propina, anticipos, etc.) se mantiene.' : ''),
-    drop,
-    reemplazar ? el('div', {class:'nav'}, el('button', {class:'btn', onclick: () => render()}, 'Cancelar')) :
-    el('p', {class:'note'}, '¿No tienes el archivo? ',
-      el('a', {href:'#', onclick: e => { e.preventDefault(); empezar(null, anterior); }}, 'Llenar a mano' + (anterior ? ' con los trabajadores de ' + nombreMes(anterior.mes) : '')), '.'));
-}
-
-function vistaMes(d){
-  const filas = d.filas || [];
-  const tabla = el('table', null, cabecera(),
-    el('tbody', null, filas.map(f => el('tr', null,
-      el('td', {class:'name'}, f.nombre),
-      COLS.map(c => celdaVer(c, f[c.k])))),
-      filaTotal(d, false)));
-  const a = d.asistencia || {};
-  return el('div', {style:'display:flex;flex-direction:column;gap:12px'},
-    el('div', {class:'barra'},
-      el('div', {class:'meta'}, filas.length + ' trabajadores · asistencia: ' + (a.archivo || 'no cargada') +
-        (d.guardado ? ' · guardado ' + new Date(d.guardado).toLocaleDateString('es-CL') : '')),
-      el('div', {class:'nav'},
-        botonVer(d),
-        el('button', {class:'btn', onclick: () => { borrador = clonar(d); render(); $('#vista').prepend(pasoAsistencia(true)); }}, 'Cargar asistencia'),
-        el('button', {class:'btn primary', onclick: () => { borrador = clonar(d); render(); }}, 'Editar'))),
-    el('div', {class:'table-box'}, tabla));
-}
-
-function cabecera(editar){
-  return el('thead', null, el('tr', null, el('th', null, editar ? 'Trabajador' : ''),
-    COLS.map(c => { const th = el('th'); th.innerHTML = c.t; if (editar && c.archivo) th.append(el('small', null, 'del archivo')); return th; })));
-}
-function celdaVer(c, v){
-  if (c.tipo === 'sn') return el('td', {class: v === 'NO' ? 'no' : ''}, v || '');
-  if (c.tipo === 'money') return el('td', {class:'num'}, pesos(v));
-  if (c.tipo === 'horas') return el('td', {class:'num'}, horasTxt(v));
-  if (c.tipo === 'com') return el('td', {class:'comment'}, v || '');
-  return el('td', null, v || '');
-}
-function total(d, k){ let s = 0, hay = false; for (const f of d.filas || []) { const n = Number(f[k]); if (f[k] != null && f[k] !== '' && !isNaN(n)) { s += n; hay = true; } } return hay ? s : null; }
-function totalPropina(d){ return d.propinaTotal != null && d.propinaTotal !== '' ? d.propinaTotal : total(d, 'propina'); }
-function filaTotal(d, editar){
-  return el('tr', {class:'total'}, el('td', {class:'name'}, 'TOTAL'),
-    COLS.map(c => {
-      if (c.k === 'propina'){
-        if (!editar) return el('td', {class:'num'}, miles(totalPropina(d)));
-        const i = el('input', {class:'in money', inputmode:'numeric', placeholder:'Propina del mes', value: miles(d.propinaTotal), 'aria-label':'Propina total del mes'});
-        i.addEventListener('change', () => { d.propinaTotal = aNum(i.value); i.value = miles(d.propinaTotal); });
-        return el('td', null, i);
-      }
-      if (!c.suma) return el('td');
-      const t = total(d, c.k);
-      return el('td', {class:'num', 'data-total': c.k}, c.tipo === 'horas' ? horasTxt(t) : pesos(t ?? (c.k === 'aguinaldo' ? null : null)));
-    }));
-}
-function refrescarTotales(d){
-  for (const td of document.querySelectorAll('[data-total]')){
-    const c = COLS.find(x => x.k === td.dataset.total), t = total(d, c.k);
-    td.textContent = c.tipo === 'horas' ? horasTxt(t) : pesos(t);
-  }
-}
-
-function vistaEditar(){
-  const d = borrador;
-  const tbody = el('tbody');
-  const pintarFilas = () => {
-    tbody.innerHTML = '';
-    d.filas.forEach((f, i) => tbody.append(filaEditar(d, f, i, pintarFilas)));
-    tbody.append(filaTotal(d, true));
-  };
-  pintarFilas();
-  const a = d.asistencia || {};
-  return el('div', {style:'display:flex;flex-direction:column;gap:12px'},
-    el('div', {class:'barra'},
-      el('div', null, el('h2', null, MESESD[d.mes] ? 'Editando ' + nombreMes(d.mes) : 'Paso 2 · Completa los datos'),
-        el('div', {class:'meta'}, 'Asistencia: ' + (a.archivo || 'sin archivo (a mano)'))),
-      el('div', {class:'nav'},
-        el('span', {class:'meta leyenda'}, el('i'), 'leído del archivo'),
-        botonVer(d),
-        el('button', {class:'btn', onclick: () => { if (confirm('¿Descartar los cambios?')) { borrador = null; avisos = []; render(); } }}, 'Cancelar'),
-        el('button', {class:'btn primary', id:'guardar', onclick: guardar}, 'Guardar'))),
-    avisos.length ? el('ul', {class:'avisos'}, avisos.map(t => el('li', null, t))) : null,
-    el('div', {class:'table-box'}, el('table', {class:'edit'}, cabecera(true), tbody)),
-    el('div', {class:'nav'},
-      el('button', {class:'btn', onclick: () => { d.filas.push(filaNueva('')); pintarFilas(); const ns = tbody.querySelectorAll('.nombre'); ns[ns.length - 1].focus(); }}, '+ Agregar trabajador')),
-    el('p', {class:'note'}, 'Montos en pesos, sin puntos o con puntos (100.000). Horas extras con coma (4,5). La propina del mes va en la fila TOTAL; si prefieres, también puedes escribirla por persona.'));
-}
-
-function filaEditar(d, f, i, repintar){
-  const marca = k => (f._archivo || []).includes(k) ? ' de-archivo' : '';
-  const nombre = el('input', {class:'in txt nombre', value: f.nombre, placeholder:'Nombre', 'aria-label':'Nombre'});
-  nombre.addEventListener('change', () => f.nombre = nombre.value.trim());
-  return el('tr', null,
-    el('td', {class:'name'}, el('div', {class:'fila-nombre'},
-      el('button', {class:'del', title:'Quitar', 'aria-label':'Quitar a ' + (f.nombre || 'este trabajador'),
-        onclick: () => { if (!f.nombre || confirm('¿Quitar a ' + f.nombre + ' de este mes?')) { d.filas.splice(i, 1); repintar(); } }}, '×'),
-      nombre)),
-    COLS.map(c => {
-      if (c.tipo === 'sn'){
-        const b = el('button', {class:'sn' + (f[c.k] === 'NO' ? ' no' : '') + marca(c.k), type:'button'}, f[c.k] || 'SI');
-        if (!f[c.k]) f[c.k] = 'SI';
-        b.addEventListener('click', () => { f[c.k] = f[c.k] === 'NO' ? 'SI' : 'NO'; b.textContent = f[c.k]; b.classList.toggle('no', f[c.k] === 'NO'); });
-        return el('td', null, b);
-      }
-      const num = c.tipo === 'money' || c.tipo === 'horas';
-      const fmt = v => c.tipo === 'money' ? miles(v) : c.tipo === 'horas' ? (v == null || v === '' ? '' : String(v).replace('.', ',')) : (v || '');
-      const i = el('input', {class:'in ' + (num ? '' : 'txt ') + c.tipo + marca(c.k), value: fmt(f[c.k]),
-        inputmode: c.tipo === 'money' ? 'numeric' : c.tipo === 'horas' ? 'decimal' : null, 'aria-label': c.t.replace('<br>', ' ')});
-      i.addEventListener('change', () => {
-        f[c.k] = num ? aNum(i.value) : i.value.trim();
-        if (num) i.value = fmt(f[c.k]);
-        refrescarTotales(d);
+/* ---------- cargar asistencia ---------- */
+function onFile(ev){
+  var f = ev.target.files && ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  if (!window.XLSX) { setStatus('No se pudo cargar el lector de Excel. Revisa tu conexión y vuelve a intentar.', true); return; }
+  var fr = new FileReader();
+  fr.onload = function(){
+    try {
+      var wb = XLSX.read(new Uint8Array(fr.result), {type:'array'});
+      var name = wb.SheetNames.indexOf('PLANILLA ASISTENCIA') >= 0 ? 'PLANILLA ASISTENCIA' : wb.SheetNames[0];
+      var raw = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:'', blankrows:false, raw:true});
+      var hdr = -1;
+      for (var i = 0; i < raw.length && i < 15; i++) if (String(raw[i][IDX_NOM]).toUpperCase().indexOf('NOMBRE') >= 0) { hdr = i; break; }
+      if (hdr < 0) throw new Error('formato');
+      var filas = [];
+      raw.forEach(function(r, i){
+        var row = []; for (var c = 0; c < 31; c++) row.push(r[c] === undefined ? '' : r[c]);
+        if (i <= hdr + 1 || String(row[IDX_NOM]).trim()) filas.push(row);
       });
-      return el('td', null, i);
-    }));
-}
-
-const clonar = o => JSON.parse(JSON.stringify(o));
-function filaNueva(nombre, previa){
-  return {nombre, bonoPac: previa ? previa.bonoPac || '100%' : '100%', bonoResp:'SI',
-    bonoResultado: previa ? previa.bonoResultado || 'NO' : 'NO', propina:null, anticipos:null, descuentoCaja:null,
-    horasExtras:null, aguinaldo:null, comentario:''};
-}
-
-/* Arma el borrador del mes. leidos = filas del archivo (o null = a mano). Si ya hay borrador (cargar de nuevo), se conserva lo escrito. */
-/* Misma persona aunque el archivo traiga el nombre completo: "Amelia Herrera" = "AMELIA DE LOURDES HERRERA VALLE". */
-const PARTICULAS = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'san']);
-const palabras = t => norm(t).split(' ').filter(w => w.length > 1 && !PARTICULAS.has(w));
-function mismaPersona(a, b){
-  const x = palabras(a), y = palabras(b); if (!x.length || !y.length) return false;
-  const [chico, grande] = x.length <= y.length ? [x, new Set(y)] : [y, new Set(x)];
-  return chico.length >= 2 ? chico.every(w => grande.has(w)) : norm(a) === norm(b);
-}
-// "AMELIA DE LOURDES HERRERA" → "Amelia de Lourdes Herrera"
-const tituloNombre = t => String(t).toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase())
-  .replace(/ (De|Del|La|Las|Los|Y)(?= )/g, m => m.toLowerCase());
-
-function empezar(leidos, plantilla, archivo, hojas){
-  const anterior = MESESD[sumarMes(mes, -1)];
-  const previa = nombre => (anterior ? anterior.filas : []).find(f => mismaPersona(f.nombre, nombre));
-  const base = borrador || {mes, filas:[], propinaTotal:null, asistencia:null};
-  if (leidos){
-    const filas = [];
-    for (const l of leidos){
-      const ya = base.filas.find(f => mismaPersona(f.nombre, l.nombre)), pr = previa(l.nombre);
-      const f = ya ? clonar(ya) : filaNueva(pr ? pr.nombre : tituloNombre(l.nombre), pr);
-      f._archivo = [];
-      if (l.bonoResp) { f.bonoResp = l.bonoResp; f._archivo.push('bonoResp'); }
-      f.horasExtras = l.horasExtras; if (l.horasExtras != null) f._archivo.push('horasExtras');
-      filas.push(f);
+      prepare(f.name, filas, hdr);
+    } catch(e) {
+      setStatus('No pude leer ese archivo. Debe ser la planilla de asistencia con la hoja "PLANILLA ASISTENCIA".', true);
     }
-    // Quienes estaban en el mes pero no salen en el archivo se mantienen (con aviso).
-    for (const f of base.filas) if (!leidos.some(l => mismaPersona(l.nombre, f.nombre))) {
-      filas.push(f); avisos.push(f.nombre + ' no aparece en el archivo de asistencia; se mantuvo en la lista.');
-    }
-    base.filas = filas;
-    base.asistencia = {archivo, cargado: new Date().toISOString(), ...(hojas || {})};
-  } else if (!base.filas.length) {
-    base.filas = plantilla ? plantilla.filas.map(f => filaNueva(f.nombre, f)) : [filaNueva('')];
-  }
-  borrador = base; render();
-}
-
-/* ---------- Lectura del archivo de asistencia ----------
-   Nombres: la columna con el título "Nombre del trabajador" (o la que más nombres tenga).
-   Siempre: columna V = horas extras, columna AD = Bono Responsabilidad. */
-const COL_V = 21, COL_AD = 29;
-function txtCelda(c){ return c == null || c.v == null ? '' : String(c.w != null && c.t !== 'n' ? c.w : c.v).trim(); }
-function horasDe(c){
-  if (!c || c.v == null || c.v === '') return null;
-  const w = String(c.w ?? '');
-  if (c.t === 'n'){
-    if (/:/.test(w) || (c.z && /h/i.test(String(c.z)))) return Math.round(c.v * 24 * 100) / 100;   // formato hora de Excel
-    return Math.round(c.v * 100) / 100;
-  }
-  const m = String(c.v).trim().match(/^(\d+):(\d{2})/);
-  if (m) return Math.round((+m[1] + +m[2] / 60) * 100) / 100;
-  return aNum(c.v);
-}
-function snDe(c){
-  if (!c || c.v == null || c.v === '') return null;
-  if (c.t === 'n') return c.v > 0 ? 'SI' : 'NO';
-  const t = norm(c.v);
-  if (/^(si|s|x|ok|1|yes|✓)$/.test(t) || t.startsWith('si ')) return 'SI';
-  if (/^(no|n|0|-)$/.test(t) || t.startsWith('no ')) return 'NO';
-  return null;
-}
-const pareceNombre = t => /^[a-záéíóúñü' .-]{3,}$/i.test(t) && /[a-z]{2,}.*\s+[a-z]{2,}/i.test(norm(t)) &&
-  !/^(total|nombre|trabajador|colaborador|empleado|cargo|rut|fecha|dia|semana|mes|observaci)/i.test(norm(t));
-
-function leerHoja(ws){
-  if (!ws || !ws['!ref']) return {filas:[], avisos:[]};
-  const rg = XLSX.utils.decode_range(ws['!ref']);
-  const at = (r, c) => ws[XLSX.utils.encode_cell({r, c})];
-  let hdr = -1, cNom = -1; const cHx = COL_V, cRes = COL_AD;
-  for (let r = rg.s.r; r <= Math.min(rg.e.r, rg.s.r + 25) && hdr < 0; r++){
-    for (let c = rg.s.c; c <= rg.e.c; c++){
-      const t = norm(txtCelda(at(r, c)));
-      if (/^(nombre|trabajador|colaborador|empleado|funcionario)/.test(t) && cNom < 0) { cNom = c; hdr = r; }
-    }
-  }
-  if (cNom < 0){   // sin títulos: la columna con más nombres entre A y F
-    let mejor = 0;
-    for (let c = rg.s.c; c <= Math.min(rg.e.c, 5); c++){
-      let n = 0; for (let r = rg.s.r; r <= rg.e.r; r++) if (pareceNombre(txtCelda(at(r, c)))) n++;
-      if (n > mejor) { mejor = n; cNom = c; }
-    }
-  }
-  if (cNom < 0) return {filas:[], avisos:[]};
-  const por = new Map(), orden = [];
-  for (let r = (hdr >= 0 ? hdr + 1 : rg.s.r); r <= rg.e.r; r++){
-    const nombre = txtCelda(at(r, cNom)).replace(/\s+/g, ' ');
-    if (!pareceNombre(nombre)) continue;
-    const hx = horasDe(at(r, cHx)), res = snDe(at(r, cRes));
-    const k = norm(nombre);
-    if (!por.has(k)) { por.set(k, {nombre, horasExtras:null, bonoResp:null}); orden.push(k); }
-    const p = por.get(k);
-    if (hx != null) p.horasExtras = Math.round(((p.horasExtras || 0) + hx) * 100) / 100;   // si sale en varias filas, se suman
-    if (res) p.bonoResp = p.bonoResp === 'NO' ? 'NO' : res;
-  }
-  const filas = orden.map(k => por.get(k));
-  const av = [];
-  const letra = c => XLSX.utils.encode_col(c);
-  if (filas.length && filas.every(f => f.horasExtras == null && !f.bonoResp))
-    av.push('No encontré horas extras (columna ' + letra(cHx) + ') ni Bono Responsabilidad (columna ' + letra(cRes) + '). Revisa el archivo o complétalos a mano.');
-  else {
-    const sinRes = filas.filter(f => !f.bonoResp).map(f => f.nombre);
-    if (sinRes.length) av.push('Sin Bono Responsabilidad en el archivo (quedó en SI, revísalo): ' + sinRes.join(', ') + '.');
-  }
-  return {filas, avisos: av, cols: {hx: letra(cHx), res: letra(cRes)}};
-}
-
-async function leerArchivo(file){
-  setStatus('Leyendo ' + file.name + '…');
-  try {
-    const wb = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:false, cellNF:true});
-    let mejor = {filas:[]};
-    for (const n of wb.SheetNames){ const r = leerHoja(wb.Sheets[n]); if (r.filas.length > mejor.filas.length) { mejor = r; mejor.hoja = n; } }
-    if (!mejor.filas.length) { setStatus('No encontré trabajadores en ' + file.name + '. ¿Es la planilla de asistencia? Puedes llenarlo a mano con el link de abajo.', true); return; }
-    avisos = mejor.avisos.slice();
-    setStatus('');
-    archivoNuevo = {mes, file};
-    empezar(mejor.filas, null, file.name, copiaHojas(wb, mejor));
-  } catch(e){ setStatus('No pude leer el archivo: ' + e.message, true); }
-}
-
-/* ---------- Copia del archivo de asistencia para verla (solo lectura) ----------
-   Se guarda el contenido de cada hoja (texto tal como se ve en Excel) y las celdas combinadas. */
-function copiaHojas(wb, mejor){
-  const hojas = [];
-  for (const n of wb.SheetNames){
-    const ws = wb.Sheets[n]; if (!ws || !ws['!ref']) continue;
-    const rg = XLSX.utils.decode_range(ws['!ref']);
-    rg.e.r = Math.min(rg.e.r, rg.s.r + 299); rg.e.c = Math.min(rg.e.c, rg.s.c + 79);   // tope: 300 filas x 80 columnas
-    let filas = [];
-    for (let r = rg.s.r; r <= rg.e.r; r++){
-      const fila = [];
-      for (let c = rg.s.c; c <= rg.e.c; c++){ const x = ws[XLSX.utils.encode_cell({r, c})]; fila.push(x == null ? '' : String(x.w != null ? x.w : (x.v ?? '')).trim()); }
-      filas.push(fila);
-    }
-    while (filas.length && filas[filas.length - 1].every(v => !v)) filas.pop();
-    let ancho = 0; for (const f of filas) for (let i = f.length - 1; i >= 0; i--) if (f[i]) { ancho = Math.max(ancho, i + 1); break; }
-    filas = filas.map(f => { f = f.slice(0, ancho); while (f.length && !f[f.length - 1]) f.pop(); return f; });
-    if (!filas.length) continue;
-    const comb = (ws['!merges'] || []).map(m => [m.s.r - rg.s.r, m.s.c - rg.s.c, m.e.r - rg.s.r, m.e.c - rg.s.c])
-      .filter(m => m[0] >= 0 && m[1] >= 0 && m[0] < filas.length && m[1] < ancho);
-    hojas.push({nombre: n, r0: rg.s.r, c0: rg.s.c, ancho, filas, comb});
-  }
-  return {hojas, hoja: mejor.hoja, cols: mejor.cols};
-}
-
-function botonVer(d){
-  return el('button', {class:'btn', onclick: () => verAsistencia(d)}, '📄 Ver asistencia');
-}
-
-/* ---------- Ver asistencia: visor de Excel dentro de la app ----------
-   Abre el mismo Excel que se subió (guardado en platon-datos/asistencia/<mes>/) y lo dibuja como en Excel:
-   anchos de columna, alto de filas, colores, bordes, letras, celdas combinadas, hojas y paneles
-   inmovilizados (quedan fijos al moverse). Solo lectura. Usa ExcelJS (estilos) + SheetJS (texto con formato). */
-let EXCELJS = null;
-function cargarExcelJS(){
-  return EXCELJS || (EXCELJS = new Promise((ok, mal) => {
-    const sc = document.createElement('script');
-    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
-    sc.onload = () => ok(window.ExcelJS); sc.onerror = () => { EXCELJS = null; mal(new Error('no se pudo cargar el visor de Excel.')); };
-    document.head.append(sc);
-  }));
-}
-
-async function verAsistencia(d){
-  const a = d.asistencia || {};
-  const sinGuardar = borrador && archivoNuevo && archivoNuevo.mes === d.mes;
-  setStatus('Abriendo el archivo…');
-  try {
-    let buf, nombre, original = null;
-    if (sinGuardar){ buf = await archivoNuevo.file.arrayBuffer(); nombre = archivoNuevo.file.name; }
-    else {
-      const ind = await bajar('asistencia/' + d.mes + '/indice.json', true).catch(() => null);
-      if (!ind || !ind.vista){
-        setStatus('');
-        if (subiendo) return alert('El Excel se está subiendo. Espera a que diga "Asistencia lista" y vuelve a apretar Ver asistencia.');
-        return alert('Este mes no tiene el Excel de asistencia guardado. Aprieta "Cargar asistencia", sube el archivo y Guardar.');
-      }
-      const base = `https://raw.githubusercontent.com/${REPO}/${RAMA}/asistencia/${d.mes}/`, v = '?v=' + encodeURIComponent(ind.actualizado || '');
-      const r = await fetch(base + ind.vista + v);
-      if (!r.ok) throw new Error('No pude bajar el Excel (' + r.status + ').');
-      buf = await r.arrayBuffer(); nombre = ind.archivo; original = base + ind.original + v;
-    }
-    const ExcelJS = await cargarExcelJS();
-    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-    const xwb = XLSX.read(buf, {type:'array', cellNF:true});
-    setStatus('');
-    visorExcel(d, wb, xwb, nombre, original, a.hoja);
-  } catch(e){
-    setStatus('');
-    if (a.hojas && a.hojas.length) return verCopia(d, 'No pude abrir el Excel con su formato (' + e.message + '); este es su contenido.');
-    alert('No pude abrir el Excel: ' + e.message);
-  }
-}
-
-/* Colores de Excel: argb, tema (con tinte) o índice. */
-const INDEXADOS = ['000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF','000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF',
-  '800000','008000','000080','808000','800080','008080','C0C0C0','808080','9999FF','993366','FFFFCC','CCFFFF','660066','FF8080','0066CC','CCCCFF',
-  '000080','FF00FF','FFFF00','00FFFF','800080','800000','008080','0000FF','00CCFF','CCFFFF','CCFFCC','FFFF99','99CCFF','FF99CC','CC99FF','FFCC99',
-  '3366FF','33CCCC','99CC00','FFCC00','FF9900','FF6600','666699','969696','003366','339966','003300','333300','993300','993366','333399','333333'];
-function temaDe(wb){
-  const xml = (wb._themes && Object.values(wb._themes)[0]) || '';
-  const def = {lt1:'FFFFFF', dk1:'000000', lt2:'E7E6E6', dk2:'44546A', accent1:'4472C4', accent2:'ED7D31', accent3:'A5A5A5', accent4:'FFC000', accent5:'5B9BD5', accent6:'70AD47'};
-  for (const k of Object.keys(def)){
-    const m = xml.match(new RegExp('<a:' + k + '>[\\s\\S]*?(?:srgbClr val|lastClr)="([0-9A-Fa-f]{6})"'));
-    if (m) def[k] = m[1].toUpperCase();
-  }
-  return [def.lt1, def.dk1, def.lt2, def.dk2, def.accent1, def.accent2, def.accent3, def.accent4, def.accent5, def.accent6];
-}
-function tinte(hex, t){
-  const c = [0, 2, 4].map(i => parseInt(hex.substr(i, 2), 16)).map(v => Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t));
-  return c.map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
-}
-function colorDe(c, tema){
-  if (!c) return null;
-  let h = null;
-  if (c.argb) h = String(c.argb).slice(-6);
-  else if (c.theme != null) h = tema[c.theme] || null;
-  else if (c.indexed != null) h = c.indexed === 64 ? null : INDEXADOS[c.indexed] || null;
-  if (!h) return null;
-  if (c.tint) h = tinte(h, c.tint);
-  return '#' + h;
-}
-const GROSOR = {thin:'1px solid', hair:'1px solid', medium:'2px solid', thick:'3px solid', double:'3px double', dotted:'1px dotted', dashed:'1px dashed',
-  mediumDashed:'2px dashed', dashDot:'1px dashed', mediumDashDot:'2px dashed', dashDotDot:'1px dotted', mediumDashDotDot:'2px dotted', slantDashDot:'2px dashed'};
-const tieneBorde = b => b && ['top','left','bottom','right'].some(k => b[k] && b[k].style);
-const tieneRelleno = f => f && f.type === 'pattern' && f.pattern && f.pattern !== 'none';
-
-function visorExcel(d, wb, xwb, nombre, original, hojaUsada){
-  const tema = temaDe(wb);
-  const hojas = wb.worksheets.filter(w => w.state !== 'hidden' && w.state !== 'veryHidden');
-  let actual = Math.max(0, hojas.findIndex(w => w.name === hojaUsada));
-  let z = 1; try { z = +localStorage.getItem('remu.zoomXls') || 1; } catch(e){}
-  const cuerpo = el('div', {class:'visor-cuerpo xls-caja'});
-  const botones = el('div', {class:'hojas'});
-
-  const pintar = () => {
-    const ws = hojas[actual], xs = xwb.Sheets[ws.name] || {};
-    botones.innerHTML = '';
-    if (hojas.length > 1) hojas.forEach((w, i) => botones.append(el('button', {'aria-pressed': String(i === actual), onclick: () => { actual = i; pintar(); }}, w.name)));
-    // Hasta dónde hay algo (valor, relleno o borde)
-    let maxR = 0, maxC = 0;
-    ws.eachRow({includeEmpty:false}, (row, r) => row.eachCell({includeEmpty:false}, (c, k) => {
-      if ((c.value != null && c.value !== '') || tieneRelleno(c.fill) || tieneBorde(c.border)) { if (r > maxR) maxR = r; if (k > maxC) maxC = k; }
-    }));
-    maxR = Math.min(maxR, 400); maxC = Math.min(maxC, 80);
-    const vista = (ws.views && ws.views[0]) || {};
-    const fijasF = vista.state === 'frozen' ? (vista.ySplit || 0) : 0, fijasC = vista.state === 'frozen' ? (vista.xSplit || 0) : 0;
-    const lineas = vista.showGridLines !== false;
-    const cols = [], filas = [];
-    for (let c = 1; c <= maxC; c++) if (!ws.getColumn(c).hidden) cols.push(c);
-    for (let r = 1; r <= maxR; r++) if (!ws.getRow(r).hidden) filas.push(r);
-    const anchoCol = c => { const w = ws.getColumn(c).width || ws.properties.defaultColWidth || 8.43; return Math.round((w * 7 + 5) * z); };
-    const altoFila = r => Math.round(((ws.getRow(r).height || ws.properties.defaultRowHeight || 15) * 4 / 3) * z);
-    // Celdas combinadas
-    const tapada = new Set(), span = {};
-    for (const rango of (ws.model.merges || [])){
-      const g = XLSX.utils.decode_range(rango), r1 = g.s.r + 1, c1 = g.s.c + 1, r2 = g.e.r + 1, c2 = g.e.c + 1;
-      span[r1 + ',' + c1] = [filas.filter(r => r >= r1 && r <= r2).length, cols.filter(c => c >= c1 && c <= c2).length, r2, c2];
-      for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) tapada.add(r + ',' + c);
-    }
-    const NUM = Math.round(40 * z), CAB = Math.round(22 * z);
-    const t = el('table', {class:'xls', style:'font-size:' + (11 * z) + 'px'});
-    t.append(el('colgroup', null, el('col', {style:'width:' + NUM + 'px'}), cols.map(c => el('col', {style:'width:' + anchoCol(c) + 'px'}))));
-    const cab = el('tr', {style:'height:' + CAB + 'px'}, el('th', {class:'esq'}), cols.map(c => el('th', {class:'letra', 'data-c': c}, XLSX.utils.encode_col(c - 1))));
-    const tb = el('tbody');
-    for (const r of filas){
-      const tr = el('tr', {style:'height:' + altoFila(r) + 'px', 'data-r': r}, el('th', {class:'num'}, r));
-      for (const c of cols){
-        if (tapada.has(r + ',' + c)) continue;
-        const cel = ws.getCell(r, c), x = xs[XLSX.utils.encode_cell({r: r - 1, c: c - 1})];
-        let txt = x ? String(x.w != null ? x.w : (x.v ?? '')) : '';
-        if (!txt && cel.value != null && typeof cel.value !== 'object') txt = String(cel.value);
-        const st = [];
-        const f = cel.fill, fo = cel.font || {}, al = cel.alignment || {}, b = cel.border || {};
-        const fondo = tieneRelleno(f) ? colorDe(f.fgColor || f.bgColor, tema) : null;
-        st.push('background:' + (fondo || '#fff'));
-        const color = colorDe(fo.color, tema); if (color) st.push('color:' + color);
-        if (fo.bold) st.push('font-weight:700'); if (fo.italic) st.push('font-style:italic');
-        if (fo.underline) st.push('text-decoration:underline');
-        if (fo.size) st.push('font-size:' + (fo.size * 4 / 3 * z).toFixed(1) + 'px');
-        const num = x && x.t === 'n';
-        const h = al.horizontal === 'centerContinuous' ? 'center' : al.horizontal;
-        st.push('text-align:' + (h && h !== 'general' && h !== 'fill' && h !== 'justify' && h !== 'distributed' ? h : (num ? 'right' : 'left')));
-        st.push('vertical-align:' + (al.vertical === 'top' ? 'top' : al.vertical === 'middle' || al.vertical === 'center' ? 'middle' : 'bottom'));
-        if (al.wrapText) st.push('white-space:pre-wrap');
-        const sp = span[r + ',' + c];
-        const lado = (k, cc) => { const bb = cc && cc[k]; return bb && bb.style ? (GROSOR[bb.style] || '1px solid') + ' ' + (colorDe(bb.color, tema) || '#000') : null; };
-        const der = sp ? (ws.getCell(r, sp[3]).border || {}) : b, aba = sp ? (ws.getCell(sp[2], c).border || {}) : b;
-        const gris = lineas ? '1px solid #e2e2e2' : '1px solid transparent';
-        st.push('border-right:' + (lado('right', der) || gris), 'border-bottom:' + (lado('bottom', aba) || gris));
-        if (lado('left', b)) st.push('border-left:' + lado('left', b)); if (lado('top', b)) st.push('border-top:' + lado('top', b));
-        tr.append(el('td', {style: st.join(';'), 'data-c': c, rowspan: sp && sp[0] > 1 ? sp[0] : null, colspan: sp && sp[1] > 1 ? sp[1] : null}, txt));
-      }
-      tb.append(tr);
-    }
-    t.append(el('thead', null, cab), tb);
-    cuerpo.innerHTML = ''; cuerpo.append(t);
-    // Paneles inmovilizados: las primeras filas/columnas quedan fijas (como en Excel).
-    const izq = {}, ancho = {};
-    for (const th of cab.querySelectorAll('th.letra')) { izq[th.dataset.c] = th.offsetLeft; ancho[th.dataset.c] = th.offsetWidth; }
-    // Columnas fijas. Si no caben en la pantalla (p. ej. el celular), queda fija solo la más ancha (la del nombre),
-    // así igual se puede mover a la izquierda y a la derecha sin quitar lo inmovilizado.
-    let fijas = cols.filter(c => c <= fijasC);
-    const anchoFijas = fijas.reduce((a, c) => a + ancho[c], 0);
-    if (fijas.length > 1 && anchoFijas > cuerpo.clientWidth * 0.6)
-      fijas = [fijas.reduce((m, c) => ancho[c] > ancho[m] ? c : m, fijas[0])];
-    const izqFija = {}; let x0 = NUM; for (const c of fijas) { izqFija[c] = x0; x0 += ancho[c]; }
-    for (const th of cab.querySelectorAll('th.letra')) if (izqFija[th.dataset.c] != null) { th.style.left = izqFija[th.dataset.c] + 'px'; th.classList.add('fija-c'); }
-    for (const tr of tb.rows){
-      const r = +tr.dataset.r, fijaF = r <= fijasF;
-      if (fijaF){ tr.classList.add('fija-f'); for (const x of tr.cells) x.style.top = tr.offsetTop + 'px'; }
-      for (const td of tr.querySelectorAll('td')) if (izqFija[td.dataset.c] != null) { td.classList.add('fija-c'); td.style.left = izqFija[td.dataset.c] + 'px'; }
-    }
-    if (fijasF) for (const tr of tb.rows) if (+tr.dataset.r === fijasF) for (const x of tr.cells) x.classList.add('linea-f');
   };
-  const zoom = f => { z = Math.min(2.5, Math.max(0.5, Math.round(z * f * 100) / 100)); try { localStorage.setItem('remu.zoomXls', z); } catch(e){}
-    const sx = cuerpo.scrollLeft, sy = cuerpo.scrollTop; pintar(); cuerpo.scrollLeft = sx * f; cuerpo.scrollTop = sy * f; };
-  abrirVisor(d, nombre + ' · solo lectura', cuerpo, zoom,
-    el('span', {class:'nav'}, botones, original ? el('a', {class:'btn', href: original, target:'_blank', rel:'noopener'}, '⬇ Excel') : null));
-  pintar();
+  fr.readAsArrayBuffer(f);
 }
-
-function abrirVisor(d, sub, cuerpo, zoom, extra){
-  const cerrar = () => { v.remove(); document.removeEventListener('keydown', tecla); };
-  const tecla = e => { if (e.key === 'Escape') cerrar(); };
-  const v = el('div', {class:'visor', role:'dialog', 'aria-label':'Archivo de asistencia'},
-    el('div', {class:'visor-cab'},
-      el('div', null, el('b', null, 'Asistencia de ' + nombreMes(d.mes)), el('span', {class:'meta'}, sub)),
-      el('div', {class:'nav'}, extra || null,
-        el('button', {class:'btn icon', 'aria-label':'Achicar', onclick: () => zoom(1 / 1.25)}, '−'),
-        el('button', {class:'btn icon', 'aria-label':'Agrandar', onclick: () => zoom(1.25)}, '+'),
-        el('button', {class:'btn primary', onclick: cerrar}, 'Cerrar'))),
-    cuerpo);
-  document.addEventListener('keydown', tecla);
-  document.body.append(v);
-  return v;
+function prepare(fileName, filas, hdr){
+  // Huella de cada RUT del archivo (para reconocer a quienes ya están, aunque aquí se vean tapados).
+  var ruts = filas.slice(hdr + 2).map(function(r){ return normRut(r[IDX_RUT]); }).filter(Boolean);
+  Promise.all(ruts.map(huella)).then(function(hs){
+    var huellas = {}; ruts.forEach(function(r, i){ huellas[r] = hs[i]; });
+    prepare2(fileName, filas, hdr, huellas);
+  });
 }
-
-function verCopia(d, nota){
-  const a = d.asistencia, hojas = a.hojas;
-  let actual = Math.max(0, hojas.findIndex(h => h.nombre === a.hoja));
-  let z = 1; try { z = +localStorage.getItem('remu.zoom') || 1; } catch(e){}
-  const cuerpo = el('div', {class:'visor-cuerpo'});
-  const botones = el('div', {class:'hojas'});
-  const pintar = () => {
-    const h = hojas[actual], usadas = h.nombre === a.hoja && a.cols ? [a.cols.hx, a.cols.res] : [];
-    botones.innerHTML = '';
-    if (hojas.length > 1) hojas.forEach((x, i) => botones.append(el('button', {'aria-pressed': String(i === actual), onclick: () => { actual = i; pintar(); }}, x.nombre)));
-    const tapado = new Set(), span = {};
-    for (const [r1, c1, r2, c2] of h.comb){
-      span[r1 + ',' + c1] = [r2 - r1 + 1, c2 - c1 + 1];
-      for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) tapado.add(r + ',' + c);
+function prepare2(fileName, filas, hdr, huellas){
+  var start = hdr + 2;
+  var trab = JSON.parse(JSON.stringify(S.trabajadores));
+  var cambios = [], nuevos = [], sinAsis = [];
+  var vistos = {};
+  filas.slice(start).forEach(function(r){
+    var rut = normRut(r[IDX_RUT]); var nom = String(r[IDX_NOM]).trim();
+    var resp = String(r[IDX_AD]).trim().toUpperCase();
+    var hx = typeof r[IDX_V] === 'number' ? r[IDX_V] : parseNum(r[IDX_V]);
+    var t = trab.filter(function(x){ return rut && (normRut(x.rut) === rut || (x.ruth && x.ruth === huellas[rut])); })[0];
+    if (!t) {
+      t = {rut:String(r[IDX_RUT]), nombre:titleCase(nom), pac:'', resp:'', resultado:'', propina:null, anticipo:null, desc:null, horas:null, aguinaldo:null, comentario:''};
+      trab.push(t); nuevos.push(t.nombre);
     }
-    const letras = Array.from({length: h.ancho}, (_, c) => XLSX.utils.encode_col(h.c0 + c));
-    const t = el('table', {class:'hoja', style:'--z:' + z},
-      el('thead', null, el('tr', null, el('th'), letras.map(L => el('th', {class: usadas.includes(L) ? 'usada' : null}, L)))),
-      el('tbody', null, h.filas.map((f, r) => el('tr', null, el('th', null, h.r0 + r + 1),
-        letras.map((L, c) => {
-          if (tapado.has(r + ',' + c)) return null;
-          const v = f[c] || '', sp = span[r + ',' + c];
-          return el('td', {class: (usadas.includes(L) ? 'usada ' : '') + (/^[-$\d.,:%\s]+$/.test(v) && /\d/.test(v) ? 'n' : ''),
-            rowspan: sp && sp[0] > 1 ? sp[0] : null, colspan: sp && sp[1] > 1 ? sp[1] : null}, v);
-        })))));
-    cuerpo.innerHTML = ''; cuerpo.append(t);
-  };
-  const zoom = f => { z = Math.min(2.2, Math.max(0.6, Math.round(z * f * 10) / 10)); try { localStorage.setItem('remu.zoom', z); } catch(e){}
-    const t = cuerpo.querySelector('table'); if (t) t.style.setProperty('--z', z); };
-  abrirVisor(d, a.archivo + ' · ' + nota, cuerpo, zoom, botones);
-  pintar();
+    vistos[t.ruth || normRut(t.rut)] = true; if (!t.ruth) t.ruth = huellas[rut];
+    var antes = t.resp + '|' + t.horas;
+    t.resp = resp === 'SI' || resp === 'SÍ' ? 'SI' : (resp === 'NO' ? 'NO' : resp);
+    t.horas = hx ? hx : null;
+    if (antes !== t.resp + '|' + t.horas) cambios.push(t.nombre);
+  });
+  trab.forEach(function(t){ if (!vistos[t.ruth || normRut(t.rut)]) sinAsis.push(t.nombre); });
+  var ns = JSON.parse(JSON.stringify(S));
+  ns.trabajadores = trab;
+  ns.asistencia = {archivo:fileName, cargado:new Date().toISOString().slice(0,10), filas:filas, hdr:hdr};
+  pending = {state:ns, cambios:cambios, nuevos:nuevos, sinAsis:sinAsis};
+  mode = 'view'; draft = null; statusMsg = '';
+  render();
 }
 
-/* ---------- Guardar ---------- */
-async function guardar(){
-  const d = borrador;
-  if (document.activeElement) document.activeElement.blur();   // aplica el último campo escrito
-  d.filas = d.filas.filter(f => f.nombre || COLS.some(c => c.tipo !== 'sn' && c.tipo !== 'pac' && f[c.k] != null && f[c.k] !== ''));
-  if (d.filas.some(f => !f.nombre)) { alert('Falta el nombre de un trabajador.'); return; }
-  if (!d.filas.length) { alert('No hay trabajadores.'); return; }
-  const limpio = clonar(d); for (const f of limpio.filas) delete f._archivo;
-  limpio.guardado = new Date().toISOString();
-  const b = $('#guardar'); b.disabled = true; b.textContent = 'Guardando…';
-  try {
-    await permiso();
-    let paquete = JSON.stringify(await cifrar(limpio));
-    if (paquete.length > 63000 && limpio.asistencia && limpio.asistencia.hojas){   // GitHub acepta hasta ~65.000 caracteres
-      delete limpio.asistencia.hojas; paquete = JSON.stringify(await cifrar(limpio));
-      alert('El archivo de asistencia es muy grande para guardar una copia para verla. Se guardan igual los datos del mes.');
-    }
-    const subir = archivoNuevo && archivoNuevo.mes === limpio.mes ? archivoNuevo : null;
-    if (subir) subir.antes = new Set((await corridas().catch(() => [])).map(x => x.id));
-    await pedir({accion:'remu', paquete});
-    archivoNuevo = null;
-    MESESD[limpio.mes] = limpio; borrador = null; avisos = []; render();
-    if (subir) subirArchivo(subir);
-    esperarGuardado(nombreMes(limpio.mes)[0].toUpperCase() + nombreMes(limpio.mes).slice(1) + ' guardado.');
-  } catch(e){ b.disabled = false; b.textContent = 'Guardar'; setStatus('No se pudo guardar: ' + e.message, true); }
+/* ---------- ver asistencia ---------- */
+function openAsistencia(){
+  var a = S.asistencia, dlg = document.getElementById('dlg');
+  var body = dlg.querySelector('.dlg-body'); body.textContent = '';
+  if (!a || !a.filas || !a.filas.length) { body.appendChild(el('p', {cls:'notes', style:'padding:16px', text:'Todavía no hay una asistencia cargada.'})); dlg.showModal(); return; }
+  var hdr = typeof a.hdr === 'number' ? a.hdr : 1;
+  var tbl = el('table', {id:'hoja'});
+  var th = el('thead');
+  var letras = el('tr', null, [el('th', {text:''})].concat(COLS.map(function(c, i){ return el('th', {cls: (i===IDX_V||i===IDX_AD)?'key':null, text:c}); })));
+  th.appendChild(letras);
+  [hdr, hdr+1].forEach(function(ri, k){
+    var r = a.filas[ri]; if (!r) return;
+    th.appendChild(el('tr', {cls: k ? 'h2' : null}, [el('th', {text:''})].concat(r.map(function(v, i){ return el('th', {cls:(i===IDX_V||i===IDX_AD)?'key':null, text:String(v)}); }))));
+  });
+  tbl.appendChild(th);
+  var tb = el('tbody');
+  a.filas.slice(hdr+2).forEach(function(r, n){
+    tb.appendChild(el('tr', null, [el('th', {text:String(n+1)})].concat(r.map(function(v, i){
+      var txt = typeof v === 'number' ? String(v).replace('.', ',') : String(v);
+      return el('td', {cls: ((i===IDX_V||i===IDX_AD)?'key ':'') + (typeof v === 'number' ? '' : 'l'), text:txt});
+    }))));
+  });
+  tbl.appendChild(tb);
+  body.appendChild(tbl);
+  dlg.querySelector('.dlg-file').textContent = a.archivo + ' · cargado ' + a.cargado;
+  dlg.showModal();
 }
 
-/* ---------- Datos (rama platon-datos del repo) ----------
-   remuneraciones-publico.json → para ver, sin contraseña.
+/* ---------- tabla ---------- */
+var FIELDS = [
+  ['pac','text'],['resp','sel'],['resultado','sel'],['propina','num'],['anticipo','num'],['desc','num'],['horas','hrs'],['aguinaldo','num'],['comentario','text']
+];
+function cellView(t, f){
+  var k = f[0], v = t[k];
+  if (k === 'resp' || k === 'resultado') return el('td', {cls: v === 'NO' ? 'no' : null, text: v || ''});
+  if (k === 'pac') return el('td', {text: v || ''});
+  if (k === 'comentario') return el('td', {cls:'comment', text: v || ''});
+  if (k === 'horas') return el('td', {cls:'num', text: horas(v)});
+  return el('td', {cls:'num', text: clp(v)});
+}
+function cellEdit(t, f, i){
+  var k = f[0], v = t[k], id = 'c-' + i + '-' + k, inp;
+  if (f[1] === 'sel') {
+    inp = el('select', {id:id, 'aria-label':k}, ['', 'SI', 'NO'].map(function(o){ var op = el('option', {value:o, text:o || '—'}); if (o === (v||'')) op.selected = true; return op; }));
+    inp.addEventListener('change', function(){ t[k] = inp.value; });
+  } else if (f[1] === 'text') {
+    inp = el('input', {id:id, cls:'t', type:'text', value: v || ''});
+    inp.addEventListener('input', function(){ t[k] = inp.value; });
+  } else {
+    inp = el('input', {id:id, cls:'n', type:'text', inputmode:'decimal', value: isNum(v) ? (f[1]==='hrs' ? String(v).replace('.', ',') : String(v)) : ''});
+    inp.addEventListener('input', function(){ t[k] = parseNum(inp.value); });
+  }
+  return el('td', null, [inp]);
+}
+function buildTable(){
+  var st = mode === 'edit' ? draft : S;
+  var heads = ['','Bono Pac','Bono Responsabilidad','Bono Resultado','Propina','Anticipos','Descuento Caja','Horas extras','Aguinaldo','Comentario'];
+  if (mode === 'edit') heads.push('');
+  var tbl = el('table', {id:'tabla'}, [el('thead', null, [el('tr', null, heads.map(function(h){ return el('th', {text:h}); }))])]);
+  var tb = el('tbody');
+  st.trabajadores.forEach(function(t, i){
+    var first;
+    if (mode === 'edit') {
+      var ni = el('input', {id:'c-' + i + '-nombre', cls:'t', type:'text', value:t.nombre});
+      ni.addEventListener('input', function(){ t.nombre = ni.value; });
+      first = el('td', null, [ni]);
+    } else first = el('td', {cls:'name', text:t.nombre});
+    var cells = [first].concat(FIELDS.map(function(f){ return mode === 'edit' ? cellEdit(t, f, i) : cellView(t, f); }));
+    if (mode === 'edit') cells.push(el('td', null, [el('button', {cls:'btn small', type:'button', 'aria-label':'Quitar ' + t.nombre, text:'Quitar', onclick:function(){ draft.trabajadores.splice(i,1); render(); }})]));
+    tb.appendChild(el('tr', null, cells));
+  });
+  var pt;
+  if (mode === 'edit') {
+    var pin = el('input', {id:'c-propina-total', cls:'n', type:'text', inputmode:'decimal', value: isNum(st.propinaTotal) ? String(st.propinaTotal) : ''});
+    pin.addEventListener('input', function(){ draft.propinaTotal = parseNum(pin.value); });
+    pt = el('td', null, [pin]);
+  } else pt = el('td', {cls:'num', text: miles(st.propinaTotal)});
+  var tot = [el('td', {cls:'name', text:'TOTAL'}), el('td'), el('td'), el('td'), pt, el('td'), el('td'),
+    el('td', {cls:'num', text: mode === 'edit' ? '' : (isNum(sum(st.trabajadores,'horas')) ? sum(st.trabajadores,'horas').toFixed(2).replace('.', ',') : '')}),
+    el('td', {cls:'num', text: mode === 'edit' ? '' : clp(sum(st.trabajadores,'aguinaldo'))}), el('td')];
+  if (mode === 'edit') tot.push(el('td'));
+  tb.appendChild(el('tr', {cls:'total'}, tot));
+  tbl.appendChild(tb);
+  return tbl;
+}
+
+function render(){
+  var root = document.getElementById('root'); root.textContent = '';
+  if (!S) { root.appendChild(el('div', {cls:'wrap'}, [el('div', {cls:'status' + (statusWarn ? ' warn' : ''), text: statusMsg || 'Cargando…'})])); return; }
+  var st = mode === 'edit' ? draft : S;
+  var fileIn = el('input', {type:'file', id:'file-asis', accept:'.xls,.xlsx', hidden:'hidden', onchange:onFile});
+  var actions = el('div', {cls:'actions'});
+  if (mode === 'edit') {
+    actions.appendChild(el('button', {cls:'btn', type:'button', text:'Agregar trabajador', onclick:function(){ draft.trabajadores.push({rut:'', nombre:'', pac:'', resp:'', resultado:'', propina:null, anticipo:null, desc:null, horas:null, aguinaldo:null, comentario:''}); render(); }}));
+    actions.appendChild(el('button', {cls:'btn', type:'button', text:'Cancelar', onclick:function(){ mode = 'view'; draft = null; statusMsg = ''; render(); }}));
+    actions.appendChild(el('button', {cls:'btn primary', type:'button', text:'Guardar cambios', onclick:function(){ save(draft, 'Cambios guardados.'); }}));
+  } else {
+    actions.appendChild(fileIn);
+    actions.appendChild(el('button', {cls:'btn', type:'button', text:'Cargar asistencia', onclick:function(){ document.getElementById('file-asis').click(); }}));
+    actions.appendChild(el('button', {cls:'btn', type:'button', text:'Ver asistencia', onclick:openAsistencia}));
+    actions.appendChild(el('button', {cls:'btn primary', type:'button', text:'Editar tabla', onclick:function(){ draft = JSON.parse(JSON.stringify(S)); pending = null; mode = 'edit'; statusMsg = ''; render(); }}));
+  }
+  var titleBox;
+  if (mode === 'edit') {
+    var mi = el('input', {id:'c-mes', type:'text', value:st.mes, 'aria-label':'Mes', style:'font:inherit;font-size:20px;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg)'});
+    mi.addEventListener('input', function(){ draft.mes = mi.value; });
+    titleBox = el('div', null, [el('div', {cls:'eyebrow', text:'Platón · PT Marina'}), el('h1', null, ['Remuneraciones ', mi])]);
+  } else titleBox = el('div', null, [el('div', {cls:'eyebrow', text:'Platón · PT Marina'}), el('h1', {text:'Remuneraciones ' + st.mes})]);
+
+  var wrap = el('div', {cls:'wrap'}, [
+    el('header', null, [titleBox, actions]),
+    statusMsg ? el('div', {cls:'status' + (statusWarn ? ' warn' : ''), role:'status', text:statusMsg}) : null
+  ]);
+
+  if (pending) {
+    var items = [];
+    items.push(el('li', {text:'Archivo: ' + pending.state.asistencia.archivo}));
+    items.push(el('li', {text: pending.cambios.length ? 'Cambian Bono Responsabilidad u Horas extras de: ' + pending.cambios.join(', ') : 'Bono Responsabilidad y Horas extras quedan igual.'}));
+    if (pending.nuevos.length) items.push(el('li', {text:'Trabajadores nuevos (sus otros datos quedan en blanco): ' + pending.nuevos.join(', ')}));
+    if (pending.sinAsis.length) items.push(el('li', {text:'En la tabla pero no en el archivo: ' + pending.sinAsis.join(', ')}));
+    wrap.appendChild(el('div', {cls:'banner', role:'region', 'aria-label':'Asistencia por confirmar'}, [
+      el('b', {text:'Asistencia leída. ¿Aplicar a la tabla?'}),
+      el('ul', null, items),
+      el('div', {cls:'actions'}, [
+        el('button', {cls:'btn', type:'button', text:'Descartar', onclick:function(){ pending = null; render(); }}),
+        el('button', {cls:'btn primary', type:'button', text:'Aplicar y guardar', onclick:function(){ save(pending.state, 'Asistencia cargada y tabla actualizada.'); }})
+      ])
+    ]));
+  }
+
+  wrap.appendChild(el('div', {cls:'table-box'}, [buildTable()]));
+  var a = S.asistencia;
+  wrap.appendChild(el('p', {cls:'notes'}, [
+    el('b', {text:'Desde la asistencia:'}), ' Bono Responsabilidad (columna AD) y Horas extras (columna V). ',
+    el('b', {text:'Entregado por ti:'}), ' Bono Pac, Bono Resultado, Propina, Anticipos, Descuento Caja, Aguinaldo y Comentario.',
+    a ? ' Asistencia actual: ' + a.archivo + ' (cargada ' + a.cargado + ').' : ''
+  ]));
+
+  var dlg = el('dialog', {id:'dlg', 'aria-label':'Asistencia'}, [
+    el('div', {cls:'dlg-head'}, [
+      el('div', null, [el('h2', {text:'Asistencia'}), el('div', {cls:'meta dlg-file'})]),
+      el('div', {cls:'actions'}, [el('span', {cls:'ro', text:'Solo lectura · columnas V y AD destacadas'}),
+        el('button', {cls:'btn', type:'button', text:'Cerrar', onclick:function(){ document.getElementById('dlg').close(); }})])
+    ]),
+    el('div', {cls:'dlg-body'})
+  ]);
+  wrap.appendChild(dlg);
+  root.appendChild(wrap);
+}
+
+/* ---------- datos (rama platon-datos del repo) ----------
+   remuneraciones-publico.json → para ver, sin contraseña (RUT tapados).
    Guardar pide la contraseña una vez por dispositivo: descifra horarios.json, que trae la llave para pedir cambios. */
-const REPO = 'nicolasanavalon/sii-dte', RAMA = 'platon-datos';
-let CLAVE = null, ENVIO = null;
-const ls = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
-             set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
-             del(k){ try { localStorage.removeItem(k); } catch(e){} } };
-const b64d = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
-const b64e = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); };
+var REPO = 'nicolasanavalon/sii-dte', RAMA = 'platon-datos';
+var CLAVE = null, ENVIO = null, actualizado = '';
+var ls = { get:function(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+           set:function(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+           del:function(k){ try { localStorage.removeItem(k); } catch(e){} } };
+function b64d(t){ return Uint8Array.from(atob(t), function(c){ return c.charCodeAt(0); }); }
+function b64e(u){ var t = ''; for (var i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t); }
+function huella(rut){
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(rut)).then(function(h){
+    return Array.from(new Uint8Array(h)).map(function(b){ return b.toString(16).padStart(2, '0'); }).join('').slice(0, 16);
+  });
+}
 async function llave(salt, iter, uso){
-  const pw = await crypto.subtle.importKey('raw', new TextEncoder().encode(CLAVE), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, pw, {name:'AES-GCM', length:256}, false, [uso]);
+  var pw = await crypto.subtle.importKey('raw', new TextEncoder().encode(CLAVE), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt:salt, iterations:iter, hash:'SHA-256'}, pw, {name:'AES-GCM', length:256}, false, [uso]);
 }
 async function descifrar(caja){
-  const k = await llave(b64d(caja.salt), caja.iter || 250000, 'decrypt');
-  const gz = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64d(caja.iv)}, k, b64d(caja.ct));
+  var k = await llave(b64d(caja.salt), caja.iter || 250000, 'decrypt');
+  var gz = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64d(caja.iv)}, k, b64d(caja.ct));
   return JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
 }
 async function cifrar(obj){
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const gz = new Uint8Array(await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await llave(salt, 250000, 'encrypt'), gz));
+  var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  var gz = new Uint8Array(await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  var ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, await llave(salt, 250000, 'encrypt'), gz));
   return {v:1, iter:250000, salt:b64e(salt), iv:b64e(iv), ct:b64e(ct)};
 }
 async function bajar(archivo, opcional){
-  let r = null;
-  if (ENVIO && ENVIO.token) r = await fetch(`https://api.github.com/repos/${REPO}/contents/${archivo}?ref=${RAMA}&t=${Date.now()}`,
-    {cache:'no-store', headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github.raw'}}).catch(() => null);
-  if (!r || !r.ok) r = await fetch(`https://raw.githubusercontent.com/${REPO}/${RAMA}/${archivo}?t=${Date.now()}`, {cache:'no-store'});
+  var r = null;
+  if (ENVIO && ENVIO.token) r = await fetch('https://api.github.com/repos/' + REPO + '/contents/' + archivo + '?ref=' + RAMA + '&t=' + Date.now(),
+    {cache:'no-store', headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github.raw'}}).catch(function(){ return null; });
+  if (!r || !r.ok) r = await fetch('https://raw.githubusercontent.com/' + REPO + '/' + RAMA + '/' + archivo + '?t=' + Date.now(), {cache:'no-store'});
   if (r.status === 404 && opcional) return null;
   if (!r.ok) throw new Error('No pude bajar los datos (' + r.status + ').');
   return r.json();
 }
 async function cargar(){
-  const d = await bajar('remuneraciones-publico.json', true);
-  if (!d) { actualizado = ''; return; }
+  var d = await bajar('remuneraciones-publico.json', true);
+  if (!d || !d.estado) throw new Error('Las remuneraciones todavía no están listas en el servidor. Vuelve a abrir en unos minutos.');
   actualizado = d.actualizado || '';
-  MESESD = d.meses || {};
+  S = d.estado;
 }
 async function conClave(clave){
   CLAVE = clave;
-  try { const d = await descifrar(await bajar('horarios.json')); ENVIO = d._envio || null; }
+  try { var d = await descifrar(await bajar('horarios.json')); ENVIO = d._envio || null; }
   catch(e){ CLAVE = null; ENVIO = null; throw e; }
 }
-let esperandoClave = null;
+var esperandoClave = null;
 async function permiso(){
   if (ENVIO && ENVIO.token) return;
-  for (const k of ['platon_clave', 'correo_clave']){   // recordada aquí, en Horarios o en el correo
-    const g = ls.get(k); if (!g) continue;
+  for (var k of ['platon_clave', 'correo_clave']){   // recordada aquí, en Horarios o en el correo
+    var g = ls.get(k); if (!g) continue;
     try { await conClave(g); if (ENVIO && ENVIO.token) return; } catch(e){ if (k === 'platon_clave' && /decrypt|operation/i.test(e.name + e.message)) ls.del(k); }
   }
-  $('#lock').hidden = false; $('#errClave').textContent = ''; $('#clave').value = ''; $('#clave').focus();
-  $('#lock').scrollIntoView({block:'center'});
-  return new Promise((ok, mal) => { esperandoClave = {ok, mal}; });
+  var lock = document.getElementById('lock');
+  lock.hidden = false; document.getElementById('errClave').textContent = ''; document.getElementById('clave').value = '';
+  document.getElementById('clave').focus(); lock.scrollIntoView({block:'center'});
+  return new Promise(function(ok, mal){ esperandoClave = {ok:ok, mal:mal}; });
 }
-$('#formClave').addEventListener('submit', async ev => {
-  ev.preventDefault(); const err = $('#errClave'); err.textContent = 'Revisando…';
+document.getElementById('formClave').addEventListener('submit', async function(ev){
+  ev.preventDefault(); var err = document.getElementById('errClave'); err.textContent = 'Revisando…';
   try {
-    await conClave($('#clave').value);
+    await conClave(document.getElementById('clave').value);
     if (!ENVIO || !ENVIO.token) throw new Error('El servidor no tiene la llave para guardar.');
-    if ($('#recordar').checked) ls.set('platon_clave', $('#clave').value);
-    err.textContent = ''; $('#lock').hidden = true;
-    const e = esperandoClave; esperandoClave = null; e && e.ok();
+    if (document.getElementById('recordar').checked) ls.set('platon_clave', document.getElementById('clave').value);
+    err.textContent = ''; document.getElementById('lock').hidden = true;
+    var e = esperandoClave; esperandoClave = null; e && e.ok();
   } catch(e){ err.textContent = /decrypt|operation/i.test(e.name + e.message) ? 'Contraseña incorrecta.' : e.message; }
 });
-$('#cancelClave').addEventListener('click', () => {
-  $('#lock').hidden = true; const e = esperandoClave; esperandoClave = null; e && e.mal(new Error('se canceló.'));
+document.getElementById('cancelClave').addEventListener('click', function(){
+  document.getElementById('lock').hidden = true; var e = esperandoClave; esperandoClave = null; e && e.mal(new Error('se canceló.'));
 });
 async function pedir(inputs){
   if (!ENVIO || !ENVIO.token) throw new Error('el servidor no tiene la llave para guardar.');
-  const r = await fetch(`https://api.github.com/repos/${ENVIO.repo || REPO}/actions/workflows/platon_horarios.yml/dispatches`, {method:'POST',
-    headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github+json'}, body: JSON.stringify({ref:'main', inputs})}).catch(() => null);
+  var r = await fetch('https://api.github.com/repos/' + (ENVIO.repo || REPO) + '/actions/workflows/platon_horarios.yml/dispatches', {method:'POST',
+    headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github+json'}, body: JSON.stringify({ref:'main', inputs:inputs})}).catch(function(){ return null; });
   if (!r || !r.ok) throw new Error(r ? 'GitHub respondió ' + r.status + '.' : 'sin conexión.');
 }
-/* Subida del Excel original por partes (GitHub acepta ~65.000 caracteres por pedido).
-   Cada parte espera a que termine la anterior en GitHub, para que no se pisen. */
-let subiendo = false;
-const dormir = ms => new Promise(ok => setTimeout(ok, ms));
-async function corridas(){
-  const r = await fetch(`https://api.github.com/repos/${ENVIO.repo || REPO}/actions/workflows/platon_horarios.yml/runs?per_page=6&t=${Date.now()}`,
-    {cache:'no-store', headers:{Authorization:'Bearer ' + ENVIO.token, Accept:'application/vnd.github+json'}});
-  if (!r.ok) throw new Error('GitHub respondió ' + r.status + '.');
-  return (await r.json()).workflow_runs || [];
-}
-async function esperarLibre(ids, maxMin){   // espera que terminen las corridas nuevas (o todas, si ids es null)
-  const t0 = Date.now();
-  while (Date.now() - t0 < maxMin * 60000){
-    await dormir(5000);
-    let rs; try { rs = await corridas(); } catch(e){ continue; }
-    const nuevas = ids ? rs.filter(x => !ids.has(x.id)) : rs;
-    if (ids && !nuevas.length) continue;
-    if (nuevas.every(x => x.status === 'completed')){
-      if (ids && nuevas.some(x => x.conclusion !== 'success')) throw new Error('GitHub no pudo guardar el archivo.');
-      return;
-    }
-  }
-  throw new Error('GitHub está tardando demasiado.');
-}
-async function subirArchivo({mes, file, antes}){
-  const TROZO = 44000, bytes = new Uint8Array(await file.arrayBuffer()), total = Math.ceil(bytes.length / TROZO);
-  if (total > 12) { setStatus('El Excel pesa más de 500 KB: no se puede guardar para verlo. Los datos del mes sí se guardaron.', true); return; }
-  subiendo = true;
-  try {
-    setStatus('Guardando… después se sube el Excel de asistencia.');
-    await esperarLibre(antes || null, 6);   // que termine de guardarse el mes
-    for (let k = 1; k <= total; k++){
-      setStatus('Subiendo el Excel de asistencia' + (total > 1 ? ' (parte ' + k + ' de ' + total + ')' : '') + '…');
-      const ids = new Set((await corridas()).map(x => x.id));
-      await pedir({accion:'remu_archivo', semana: mes, paquete: JSON.stringify({mes, nombre: file.name, parte: k, total,
-        b64: b64e(bytes.subarray((k - 1) * TROZO, k * TROZO))})});
-      if (k === total) setStatus('Preparando la vista del Excel (1 a 3 minutos)…');
-      await esperarLibre(ids, k === total ? 15 : 6);
-    }
-    setStatus('✓ Asistencia de ' + nombreMes(mes) + ' lista: aprieta "Ver asistencia".'); setTimeout(() => setStatus(''), 8000);
-  } catch(e){ setStatus('No se pudo subir el Excel de asistencia: ' + e.message + ' Los datos del mes sí se guardaron.', true); }
-  finally { subiendo = false; }
-}
-
-let espera = null;
+var espera = null;
 function esperarGuardado(listo){
-  const antes = actualizado, t0 = Date.now();
-  setStatus('Guardando… (tarda alrededor de un minuto; puedes seguir usando la app)');
+  var antes = actualizado, t0 = Date.now();
   clearInterval(espera);
-  espera = setInterval(async () => {
+  espera = setInterval(async function(){
     try {
-      const d = await bajar('remuneraciones-publico.json', true);
-      if (d && (d.actualizado || '') !== antes){
-        clearInterval(espera); espera = null; await cargar(); if (!borrador) render();
-        if (!subiendo) { setStatus('✓ ' + listo); setTimeout(() => { if (!subiendo) setStatus(''); }, 5000); } return;
+      var d = await bajar('remuneraciones-publico.json', true);
+      if (d && d.estado && (d.actualizado || '') !== antes){
+        clearInterval(espera); espera = null; actualizado = d.actualizado || '';
+        if (mode !== 'edit' && !pending) S = d.estado;
+        setStatus('✓ ' + listo); setTimeout(function(){ if (statusMsg === '✓ ' + listo) setStatus(''); }, 5000); return;
       }
     } catch(e){}
-    if (Date.now() - t0 > 4*60*1000){ clearInterval(espera); espera = null; if (!subiendo) setStatus('No se confirmó el guardado. Vuelve a abrir en unos minutos para revisar.', true); }
+    if (Date.now() - t0 > 4*60*1000){ clearInterval(espera); espera = null; setStatus('No se confirmó el guardado. Vuelve a abrir en unos minutos para revisar.', true); }
   }, 8000);
 }
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !espera && !borrador) cargar().then(render).catch(() => {});
+document.addEventListener('visibilitychange', function(){
+  if (!document.hidden && !espera && mode !== 'edit' && !pending) cargar().then(render).catch(function(){});
 });
-
-(async () => {
-  try {
-    await cargar();
-    setStatus('');
-    render();
-  } catch(e){ setStatus(e.message, true); }
-})();
+render();
+cargar().then(function(){ statusMsg = ''; render(); }).catch(function(e){ setStatus(e.message, true); });
 })();
 </script>
 </body>
