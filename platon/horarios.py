@@ -14,8 +14,8 @@ Uso (lo corre .github/workflows/platon_horarios.yml):
   SEMANA (borrar: fecha AAAA-MM-DD de inicio de la semana).
 
 Remuneraciones (página platon/remuneraciones.html) usan la misma rama y la misma llave:
-  - remuneraciones.json: {"actualizado", "caja"}; caja = los meses, cifrados con la contraseña
-    (no hay copia sin cifrar: son montos de cada trabajador).
+  - remuneraciones.json: {"actualizado", "caja"}; caja = los meses, cifrados con la contraseña.
+  - remuneraciones-publico.json: los meses sin cifrar, para verlos en la app sin contraseña.
   - accion remu: PAQUETE = un mes cifrado con la contraseña; se guarda o reemplaza ese mes.
   - platon/remu-semilla.json (sellado con la llave pública): meses iniciales; se agregan solo si faltan.
 """
@@ -83,9 +83,14 @@ def remuneraciones(carpeta, clave, accion):
             meses[m["mes"]] = m
             cambio = True
             print(f"Remuneraciones {m['mes']} importadas.")
+    publico = carpeta / "remuneraciones-publico.json"
     if cambio:
         actualizado = datetime.now(timezone.utc).isoformat(timespec="seconds")
         archivo.write_text(json.dumps({"actualizado": actualizado, "caja": cripto.cifrar(datos, clave)}))
+    if cambio or not publico.exists():
+        # Copia sin cifrar para VER sin contraseña (decisión del dueño, como en horarios). Guardar sí la pide.
+        actualizado = json.loads(archivo.read_text())["actualizado"]
+        publico.write_text(json.dumps({"meses": meses, "actualizado": actualizado}, ensure_ascii=False))
     print(f"Remuneraciones: {len(meses)} meses guardados.")
 
 
