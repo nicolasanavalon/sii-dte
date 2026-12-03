@@ -1199,6 +1199,9 @@ def recoger_suscripciones(estado, clave):
             p = cripto.descifrar(json.loads(z.read("trozo.txt").decode()), clave)
             if p.get("modo") == "traer":
                 cambio = bool(traer_pedidos(estado, [str(x) for x in p.get("ids", [])])) or cambio
+            if p.get("modo") == "cargar_ot" and p.get("id"):
+                cargar_ot_taller(estado, p)
+                cambio = True
             if p.get("modo") == "buscar" and p.get("q") and p.get("id"):
                 buscar_en_casillas(estado, str(p["q"])[:200], str(p["id"])[:40])
                 cambio = True
@@ -1515,6 +1518,47 @@ def avanzar_historial(estado, hasta, max_paginas=8):
                            "cc": G._dec(h["Cc"]), "s": G._dec(h["Subject"]), "r": "", "j": 0, "th": th})
             pos += 300
         k["todos"] = "fin" if pos >= len(uids) else pos
+
+
+TALLER_URL = "https://script.google.com/macros/s/AKfycbwAACl5LecQlRplOQqxINxjcPsoppWspspEyBN3xmsr2o7lrzMFhc6-1m-qydVLUrgP/exec"
+
+
+def cargar_ot_taller(estado, p):
+    """OT leída en la página (filas ya armadas) -> se agrega a Producción del taller Gary sin repetir ni borrar nada.
+    Se usa cuando el celular no alcanza a hacerlo solo (red lenta)."""
+    import unicodedata
+
+    def n(t):
+        t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().upper()
+        return re.sub(r"\s+", "", t)
+    res = {"ot": str(p.get("ot") or ""), "t": int(time.time() * 1000)}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(TALLER_URL, headers={"Cache-Control": "no-cache"}), timeout=90) as r:
+            doc = json.load(r)
+        ya = {n(x.get("producto")) + "|" + n(x.get("medida")) for x in doc.get("rows", []) if str(x.get("ot")) == res["ot"]}
+        seq, ops = int(doc.get("seq") or 1), []
+        for row in p.get("filas") or []:
+            if not isinstance(row, dict) or n(row.get("producto")) + "|" + n(row.get("medida")) in ya:
+                continue
+            seq += 1
+            limpio = {k: row.get(k) for k in ("uid", "ot", "cliente", "comuna", "fCom", "foto", "producto", "medida", "tela", "cant",
+                                               "obs", "etapa", "sinOC", "sublimacion", "aplicada", "entregada")}
+            ops.append({"op": "addRow", "seq": seq, "row": limpio})
+        res["ya"] = len(p.get("filas") or []) - len(ops)
+        if ops:
+            req = urllib.request.Request(TALLER_URL, data=json.dumps({"_patch": True, "ops": ops}).encode(), method="POST",
+                                         headers={"Content-Type": "text/plain;charset=utf-8"})
+            with urllib.request.urlopen(req, timeout=90) as r:
+                r.read()
+        res["agregadas"] = len(ops)
+        print(f"Taller: OT cargada ({len(ops)} fila(s) nuevas, {res['ya']} ya estaban).")
+    except Exception as e:
+        res["error"] = str(e)[:200]
+        print(f"::warning::Taller: no pude cargar una OT: {str(e)[:200]}")
+    c = estado.setdefault("ot_cargas", {})
+    c[str(p["id"])[:40]] = res
+    for k in sorted(c, key=lambda k: c[k]["t"])[:-10]:
+        c.pop(k)
 
 
 def buscar_en_casillas(estado, q, pid):
