@@ -270,6 +270,9 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .img-zoom{position:absolute; z-index:2; border:0; padding:0; margin:0; background:transparent; cursor:zoom-in; -webkit-tap-highlight-color:rgba(37,72,190,.15)}
 .img-zoom:hover{outline:2px solid var(--accent); outline-offset:2px; border-radius:2px}
 .zip-todos{align-self:flex-start; margin-top:-4px}
+.sele-bar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; background:var(--accent-soft); border-bottom:1px solid var(--line); font-size:14px; position:sticky; top:0; z-index:3}
+.sel-check{background:var(--panel)!important; border:2px solid var(--line); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700}
+.sel-check.on{background:var(--accent)!important; border-color:var(--accent)}
 .cc-link{align-self:flex-start; border:0; background:none; color:var(--accent); font:inherit; font-size:13.5px; cursor:pointer; padding:0}
 .compose-top{display:none}
 .seguir-escribiendo{position:sticky; bottom:12px; align-self:center; box-shadow:0 6px 18px rgba(20,26,40,.25)}
@@ -409,7 +412,7 @@ textarea{font:inherit}
       <div class="chips" id="filtros"></div>
     </div>
     <div class="split" id="split">
-      <div class="list"><div class="count" id="count"></div><div class="rows" id="rows"></div></div>
+      <div class="list"><div class="count" id="count"></div><div class="sele-bar" id="seleBar" hidden></div><div class="rows" id="rows"></div></div>
       <article class="read" id="read"></article>
     </div>
   </section>
@@ -587,6 +590,7 @@ function pintarFiltros(){
     : [["todos","Todos"],["noleidos",`No leídos${nNoLeidos ? " (" + nNoLeidos + ")" : ""}`],["estrella",`⭐<span class="pc"> Destacados</span>${nEst ? " (" + nEst + ")" : ""}`],["adjuntos","Con adjuntos"]];
   if (!fs.some(([k]) => k === filtro)) filtro = "todos";
   let h = fs.map(([k,t]) => `<button class="chip" data-f="${k}" aria-pressed="${filtro === k}">${t}</button>`).join("");
+  h += `<button class="chip" data-sele aria-pressed="${!!SELE}">${SELE ? "✕ Terminar selección" : "☑ Seleccionar"}</button>`;
   $("#filtros").innerHTML = h;
   $("#casillas").hidden = CUENTAS.length < 2;
   $("#seg").innerHTML = [["", "Todas"], ...CUENTAS.map(c => [c, etiqueta(c)])]
@@ -765,12 +769,43 @@ function fragmento(m, terms){
   return resaltar((m.analisis || {}).resumen || m.vista_previa || "", terms);
 }
 
+/* ---------- seleccionar varios correos (marcar leídos / no leídos / destacar de una vez) ---------- */
+let SELE = null;     // Set de ids mientras se está seleccionando
+function pintarSele(){
+  const b = $("#seleBar"); if (!b) return;
+  b.hidden = !SELE;
+  if (!SELE) return;
+  const n = SELE.size;
+  b.innerHTML = `<span><b>${n}</b> seleccionado${n === 1 ? "" : "s"}</span>
+    <button class="chip" data-selea="todos">Seleccionar todos (${Math.min(visibles().length, limite)})</button>
+    ${n ? `<button class="chip" data-selea="ninguno">Quitar selección</button>
+    <button class="btn" data-selea="leidos">✓ Marcar como leídos</button>
+    <button class="btn sec" data-selea="noleidos">✉️ No leídos</button>
+    <button class="btn sec" data-selea="estrella">☆ Destacar</button>` : `<span class="muted small">Toca los correos que quieres marcar.</span>`}`;
+}
+function accionSele(a){
+  if (!SELE) return;
+  if (a === "todos") { for (const m of visibles().slice(0, limite)) if (!m.local) SELE.add(m.id); }
+  else if (a === "ninguno") SELE.clear();
+  else {
+    const ids = [...SELE].filter(id => MSGS.some(m => m.id === id));
+    if (!ids.length) { aviso("Elige al menos un correo de la bandeja.", "", 4000); return; }
+    if (a === "leidos") ids.forEach(marcarLeido);
+    else if (a === "noleidos") ids.forEach(marcarNoLeido);
+    else if (a === "estrella") ids.filter(id => !esEstrella(id)).forEach(alternarEstrella);
+    const txt = {leidos: "marcados como leídos", noleidos: "marcados como no leídos", estrella: "destacados"}[a];
+    aviso(`✓ ${ids.length} correo${ids.length === 1 ? "" : "s"} ${txt} (también en Zoho/Gmail en unos segundos).`, "bien", 5000);
+    SELE = null;
+  }
+  pintarFiltros(); pintarLista();
+}
 function fila(m, terms = []){
   const quien = m.enviado ? "Para: " + (m.para[0] || "") : (m.de_nombre || m.de);
   const n = (HILOS[m.hilo] || []).length;
   const dir = m.enviado ? (m.para[0] || "") : m.de;
   return `<button class="row${noLeido(m) ? " nl" : ""}${terms.length ? " con-busqueda" : ""}${m.hist ? " hist" : ""}" data-m="${esc(m.id)}" aria-current="${abierto === m.id}">
-    <span class="avatar mini" style="--h:${tono(dir)}" aria-hidden="true">${esc(iniciales(m.enviado ? dir : (m.de_nombre || m.de)))}</span>
+    ${SELE ? `<span class="avatar mini sel-check${SELE.has(m.id) ? " on" : ""}" aria-hidden="true">${SELE.has(m.id) ? "✓" : ""}</span>`
+      : `<span class="avatar mini" style="--h:${tono(dir)}" aria-hidden="true">${esc(iniciales(m.enviado ? dir : (m.de_nombre || m.de)))}</span>`}
     <div class="r1"><span class="who">${resaltar(quien, terms)}</span><span class="when">${fmtL(m.fecha)}</span>${m.local ? "" : estrellaBtn(m.id)}</div>
     <div class="subj"><span class="subj-t">${resaltar(m.asunto, terms)}</span>${m.archivos.length ? '<span class="clip" aria-label="con adjuntos">📎</span>' : ""}</div>
     <div class="snip">${fragmento(m, terms)}</div>
@@ -795,7 +830,7 @@ function restaurarVista(){
   if (busca) cargarHistorial();
 }
 function pintarLista(){
-  guardarVista();
+  guardarVista(); pintarSele();
   const terms = terminos(), ms = visibles();
   const nh = ms.filter(m => m.hist).length;
   const rc = busca ? resultadoCompleto() : null;
@@ -2202,7 +2237,7 @@ function irA(v){
   if (v === "preguntar") { pintarCtx(); $("#qAsk").focus(); }
 }
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo],[data-zipall]");
+  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo],[data-zipall],[data-sele],[data-selea]");
   if (!t) return;
   if (t.dataset.adj !== undefined) { const i = +t.dataset.adj; leerBorrador(); adjAbierto = adjAbierto === i ? null : i; pintarCorreo(); return; }
   if (t.dataset.ver !== undefined || t.dataset.bajar !== undefined) { const mm = MSGS.find(x => x.id === abierto); if (mm) abrirAdjunto(mm, +(t.dataset.ver ?? t.dataset.bajar), t.dataset.ver !== undefined); return; }
@@ -2214,6 +2249,8 @@ document.addEventListener("click", ev => {
   if ("cerraravance" in t.dataset) { $("#panelAvance").hidden = true; return; }
   if ("od" in t.dataset) { accionOD(t.dataset.od, t); return; }
   if ("buscartodo" in t.dataset) { buscarTodo(); return; }
+  if ("sele" in t.dataset) { SELE = SELE ? null : new Set(); if (SELE) { abierto = null; pintarCorreo(); } pintarFiltros(); pintarLista(); return; }
+  if (t.dataset.selea) { accionSele(t.dataset.selea); return; }
   if ("zipall" in t.dataset) { const mz = MSGS.find(x => x.id === abierto); if (mz) zipTodos(mz); return; }
   if (t.dataset.estrella) { ev.preventDefault(); ev.stopPropagation(); alternarEstrella(t.dataset.estrella); return; }
   if ("subirod" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (!mo) return; t.disabled = true;
@@ -2254,6 +2291,7 @@ document.addEventListener("click", ev => {
     return;
   }
   if (t.dataset.v) irA(t.dataset.v);
+  else if (t.dataset.m && SELE) { const id = t.dataset.m; SELE.has(id) ? SELE.delete(id) : SELE.add(id); pintarLista(); }
   else if (t.dataset.m) { abierto = t.dataset.m; adjAbierto = null; verTexto = false; marcarLeido(abierto); pintarFiltros(); pintarLista(); pintarCorreo(); if (innerWidth <= 860) scrollTo(0, 0); }
   else if (t.dataset.f) { filtro = t.dataset.f; limite = 150; pintarFiltros(); pintarLista(); }
   else if ("cu" in t.dataset) { cuentaSel = t.dataset.cu; limite = 150; abierto = null; pintarFiltros(); pintarLista(); pintarCorreo(); irA("correos"); }
