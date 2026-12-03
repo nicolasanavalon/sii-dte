@@ -1171,7 +1171,11 @@ function panelAdjunto(m, i, terms){
    Se usa la misma API de la app del taller: cada fila va como "addRow" (no reemplaza ni borra nada de lo que hay). */
 const TALLER_URL = "https://script.google.com/macros/s/AKfycbwAACl5LecQlRplOQqxINxjcPsoppWspspEyBN3xmsr2o7lrzMFhc6-1m-qydVLUrgP/exec";
 const TALLER_APP = "https://nicolasanavalon.github.io/taller-gary/";
-const adjuntosOT = m => (m.archivos || []).filter(f => f.ref && /\.xls[xm]?$/i.test(f.nombre) && /\bot\b|^ot|ot[\s_-]*\d{3,5}/i.test(f.nombre));
+// Candidatos: SOLO planillas Excel (los PDF, fotos u otros archivos del correo nunca se suben). Se muestra el botón si el
+// correo o el archivo hablan de una OT; después se lee cada Excel y se usa solo el que de verdad es una orden de trabajo.
+const esOTtxt = t => /\bot\b|^ot|ot[\s_-]*\d{3,5}|orden de trabajo/i.test(String(t || ""));
+const adjuntosOT = m => { const xl = (m.archivos || []).filter(f => f.ref && /\.xls[xm]?$/i.test(f.nombre));
+  return xl.some(f => esOTtxt(f.nombre)) || esOTtxt(m.asunto) ? xl : []; };
 let OTC = null;   // {estado, ot, cliente, comuna, fCom, filas:[{..., usar, existe}], existentes, seq, error}
 const nOT = t => String(t == null ? "" : t).normalize("NFKD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 const oracion = t => { t = String(t || "").trim().toLowerCase(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
@@ -1238,29 +1242,42 @@ function leerOT(XLSX, buf, nombre){
     }
   }
   for (const f of filas) f.obs = [f.tela, ...f.extra, ...notas.map(n => n.toLowerCase())].filter(Boolean).join("; ").replace(/^./, c => c.toUpperCase());
-  return {ot, cliente, comuna, fCom, filas};
+  // ¿Es de verdad una OT? Debe tener la tabla de productos y el rótulo REMITENTE (o número de OT).
+  const esOT = hr >= 0 && filas.length > 0 && (!!cliente || !!ot) && F.some(r => r.some(v => nOT(v) === "REMITENTE"));
+  return {ot, cliente, comuna, fCom, filas, esOT};
 }
 async function cargarOT(m){
   const lista = adjuntosOT(m); if (!lista.length) return;
   OTC = {estado: "Leyendo la OT…"}; pintarOT();
   try {
     const XLSX = await cargarXLSX();
-    const f = lista[lista.length - 1];                       // si hay varias (p. ej. "corregida"), la última
-    const datos = leerOT(XLSX, new Uint8Array(await (await archivo(f)).arrayBuffer()), f.nombre);
-    if (!datos.filas.length) throw new Error("No encontré filas de productos en la planilla (¿es una OT?).");
-    OTC = {...datos, estado: "Revisando lo que ya está en el taller…", archivo: f.nombre};
+    // Se lee cada Excel del correo y se quedan solo los que son una OT (nóminas, cotizaciones u otras planillas se ignoran).
+    const ots = [];
+    for (const f of lista) {
+      try { const d = leerOT(XLSX, new Uint8Array(await (await archivo(f)).arrayBuffer()), f.nombre); if (d.esOT) ots.push({...d, archivo: f.nombre}); } catch(e) {}
+    }
+    if (!ots.length) throw new Error("Ninguna planilla de este correo tiene el formato de una OT (REMITENTE y tabla BANDERA · MEDIDA · CANTIDAD). No se sube nada.");
+    // Si vienen varias OT, se elige; por defecto la "corregida" o la última.
+    const pref = ots.findIndex(x => /corregid/i.test(x.archivo));
+    OTC = {...ots[pref >= 0 ? pref : ots.length - 1], opciones: ots, ignorados: lista.length - ots.length, estado: "Revisando lo que ya está en el taller…"};
     pintarOT();
-    const r = await fetch(TALLER_URL, {cache: "no-store"});
-    if (!r.ok) throw new Error("No pude leer el taller (HTTP " + r.status + ").");
-    const doc = await r.json();
-    const ya = (doc.rows || []).filter(x => String(x.ot) === String(OTC.ot));
-    OTC.seq = doc.seq || 1; OTC.existentes = ya.length;
-    const clave = x => nOT(x.producto) + "|" + nOT(x.medida).replace(/\s/g, "");
-    const hay = new Set(ya.map(clave));
-    for (const x of OTC.filas) { x.existe = hay.has(clave(x)); x.usar = !x.existe; }
+    await revisarTaller();
     OTC.estado = "";
   } catch(e) { OTC = {...(OTC || {}), estado: "", error: e.message}; }
   pintarOT();
+}
+let DOC_TALLER = null;
+async function revisarTaller(){
+  if (!DOC_TALLER || Date.now() - DOC_TALLER.t > 60000) {
+    const r = await fetch(TALLER_URL, {cache: "no-store"});
+    if (!r.ok) throw new Error("No pude leer el taller (HTTP " + r.status + ").");
+    DOC_TALLER = {t: Date.now(), doc: await r.json()};
+  }
+  const doc = DOC_TALLER.doc, ya = (doc.rows || []).filter(x => String(x.ot) === String(OTC.ot));
+  OTC.seq = doc.seq || 1; OTC.existentes = ya.length;
+  const clave = x => nOT(x.producto) + "|" + nOT(x.medida).replace(/\s/g, "");
+  const hay = new Set(ya.map(clave));
+  for (const x of OTC.filas) { x.existe = hay.has(clave(x)); x.usar = !x.existe; }
 }
 function pintarOT(){
   let cap = document.getElementById("otCapa");
@@ -1271,6 +1288,9 @@ function pintarOT(){
     <div class="ot-cab"><b>🧵 Cargar OT${o.ot ? " " + esc(o.ot) : ""} al taller</b><button class="chip" data-ot="cerrar" aria-label="Cerrar">✕</button></div>
     ${o.estado ? `<p class="muted">⏳ ${esc(o.estado)}</p>` : ""}
     ${o.error ? `<p style="color:var(--alta)">${esc(o.error)}</p>` : ""}
+    ${o.archivo ? `<p class="small muted" style="margin:0">📄 Planilla: <b>${esc(o.archivo)}</b>${o.ignorados ? ` · ${o.ignorados} otra(s) planilla(s) del correo no son una OT y no se usan` : ""}. Los demás archivos del correo (PDF, fotos…) no se suben.</p>` : ""}
+    ${(o.opciones || []).length > 1 ? `<label class="small">Este correo trae ${o.opciones.length} OT; elige cuál cargar:
+      <select data-otsel>${o.opciones.map((x, i) => `<option value="${i}" ${x.archivo === o.archivo ? "selected" : ""}>OT ${esc(x.ot)} · ${esc(x.archivo)}</option>`).join("")}</select></label>` : ""}
     ${o.filas ? `<div class="ot-datos">
         <label>OT <input data-otc="ot" value="${esc(o.ot)}"></label>
         <label>Cliente <input data-otc="cliente" value="${esc(o.cliente)}"></label>
@@ -1294,7 +1314,12 @@ document.addEventListener("input", ev => {
   if (t.dataset.otc) OTC[t.dataset.otc] = t.value;
   if (t.dataset.otf) { const [i, k] = t.dataset.otf.split("|"); OTC.filas[+i][k] = t.value; }
 });
-document.addEventListener("change", ev => {
+document.addEventListener("change", async ev => {
+  if (OTC && ev.target.dataset && ev.target.dataset.otsel !== undefined) {
+    const elegido = OTC.opciones[+ev.target.value]; if (!elegido) return;
+    OTC = {...elegido, opciones: OTC.opciones, ignorados: OTC.ignorados, estado: "Revisando lo que ya está en el taller…"}; pintarOT();
+    try { await revisarTaller(); } catch(e) { OTC.error = e.message; } OTC.estado = ""; pintarOT(); return;
+  }
   if (!OTC || !ev.target.dataset || ev.target.dataset.otu === undefined) return;
   OTC.filas[+ev.target.dataset.otu].usar = ev.target.checked; pintarOT();
 });
@@ -1315,6 +1340,7 @@ async function accionOT(a){
     const r = await fetch(TALLER_URL, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({_patch: true, ops})});
     if (!r.ok) throw new Error("HTTP " + r.status);
     await r.json().catch(() => ({}));
+    DOC_TALLER = null;
     OTC = {listo: filas.length, ot: OTC.ot};
     aviso(`🧵 OT ${esc(OTC.ot)}: ${filas.length} fila(s) agregadas al taller.`, "bien", 6000);
   } catch(e) { OTC.estado = ""; OTC.error = "No se pudo agregar: " + e.message + ". Intenta de nuevo."; }
