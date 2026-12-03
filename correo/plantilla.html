@@ -1261,10 +1261,35 @@ async function cargarOT(m){
     await subirOT(ots[0]);
   } catch(e) { aviso("No se pudo cargar la OT: " + esc(e.message), "mal", 8000); }
 }
+const conTope = (url, opts, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, {...opts, signal: c.signal}).finally(() => clearTimeout(t)); };
+// Filas listas para el taller (mismo formato que la app del taller).
+const filaTaller = (o, x) => ({uid: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ot: String(o.ot).trim(), cliente: o.cliente,
+  comuna: o.comuna, fCom: o.fCom, foto: "", producto: x.producto, medida: x.medida, tela: x.tela, cant: (+String(x.cant).replace(",", ".") || x.cant),
+  obs: x.obs, etapa: "", sinOC: false, sublimacion: false, aplicada: false, entregada: false});
+// Si el celular no alcanza (red lenta), la OT se manda al vigilante del correo, que la agrega desde el servidor.
+async function subirOTServidor(o){
+  const id = "ot" + Math.random().toString(36).slice(2, 9);
+  aviso(`🧵 Cargando OT ${esc(o.ot)} al taller desde el servidor… (unos segundos)`, "", 0);
+  await pedidoOD({ modo: "cargar_ot", id, ot: o.ot, filas: o.filas.map(x => filaTaller(o, x)) });
+  const fin = Date.now() + 4 * 60000;
+  while (Date.now() < fin) {
+    await new Promise(r => setTimeout(r, 8000));
+    buscando = false; await revisarZoho(false);
+    const r = (D.ot_cargas || {})[id];
+    if (r) {
+      if (r.error) aviso(`No se pudo cargar la OT ${esc(o.ot)}: ${esc(r.error)}`, "mal", 9000);
+      else aviso(r.agregadas ? `🧵 OT ${esc(o.ot)} cargada: ${r.agregadas} fila${r.agregadas === 1 ? "" : "s"} agregada${r.agregadas === 1 ? "" : "s"} al taller${r.ya ? ` (${r.ya} ya estaba${r.ya === 1 ? "" : "n"})` : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`
+        : `🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada).`, r.agregadas ? "bien" : "", 9000);
+      return;
+    }
+  }
+  aviso(`La OT ${esc(o.ot)} sigue en camino; revisa el taller en un rato.`, "", 8000);
+}
 async function subirOT(o){
   OTC = {...o, estado: "Agregando al taller…"}; pintarOT();
   aviso(`🧵 Cargando OT ${esc(o.ot)} al taller…`, "", 0);
-  await revisarTaller();
+  try { await revisarTaller(); }
+  catch(e) { OTC = null; pintarOT(); try { await subirOTServidor(o); } catch(e2) { aviso("No se pudo cargar la OT: " + esc(e2.message), "mal", 8000); } return; }
   const nuevas = OTC.filas.filter(x => x.usar);
   if (!nuevas.length) { OTC = null; pintarOT(); aviso(`🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada).`, "", 7000); return; }
   await accionOT("agregar");
@@ -1272,7 +1297,7 @@ async function subirOT(o){
 let DOC_TALLER = null;
 async function revisarTaller(){
   if (!DOC_TALLER || Date.now() - DOC_TALLER.t > 60000) {
-    const r = await fetch(TALLER_URL, {cache: "no-store"});
+    const r = await conTope(TALLER_URL, {cache: "no-store"}, 25000);     // máximo 25 s; si no, lo hace el servidor
     if (!r.ok) throw new Error("No pude leer el taller (HTTP " + r.status + ").");
     DOC_TALLER = {t: Date.now(), doc: await r.json()};
   }
@@ -1321,12 +1346,9 @@ async function accionOT(a){
   if (!filas.length || !String(OTC.ot).trim()) { aviso("Falta el número de OT o no hay filas marcadas.", "mal", 5000); return; }
   OTC.estado = "Agregando al taller…"; pintarOT();
   let seq = OTC.seq || 1;
-  const ops = filas.map(x => { seq++; return {op: "addRow", seq, row: {
-    uid: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ot: String(OTC.ot).trim(), cliente: OTC.cliente, comuna: OTC.comuna, fCom: OTC.fCom,
-    foto: "", producto: x.producto, medida: x.medida, tela: x.tela, cant: (+String(x.cant).replace(",", ".") || x.cant), obs: x.obs, etapa: "",
-    sinOC: false, sublimacion: false, aplicada: false, entregada: false}}; });
+  const ops = filas.map(x => { seq++; return {op: "addRow", seq, row: filaTaller(OTC, x)}; });
   try {
-    const r = await fetch(TALLER_URL, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({_patch: true, ops})});
+    const r = await conTope(TALLER_URL, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({_patch: true, ops})}, 30000);
     if (!r.ok) throw new Error("HTTP " + r.status);
     await r.json().catch(() => ({}));
     DOC_TALLER = null;
@@ -1334,7 +1356,11 @@ async function accionOT(a){
     OTC = null; pintarOT();
     aviso(`🧵 OT ${esc(ot)} cargada: ${filas.length} fila${filas.length === 1 ? "" : "s"} agregada${filas.length === 1 ? "" : "s"} al taller${ya ? ` (${ya} ya estaba${ya === 1 ? "" : "n"})` : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`, "bien", 9000);
     return;
-  } catch(e) { OTC.estado = ""; OTC.error = "No se pudo agregar la OT: " + e.message + ". Intenta de nuevo."; }
+  } catch(e) {
+    const o = {...OTC, filas}; OTC = null; pintarOT();
+    try { await subirOTServidor(o); } catch(e2) { aviso("No se pudo cargar la OT: " + esc(e2.message), "mal", 8000); }
+    return;
+  }
   pintarOT();
 }
 
