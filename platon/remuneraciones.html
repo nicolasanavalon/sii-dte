@@ -54,6 +54,16 @@ td.num{text-align:right}
 td.no{background:var(--no-bg);color:var(--no-fg);font-weight:600}
 td.comment{text-align:left;min-width:180px}
 tr.total td{background:var(--head-bg);font-weight:700}
+/* Liquidaciones (mes actual y, debajo, el anterior para comparar) */
+.liq h2{font-family:var(--display);font-size:20px;margin:6px 0 8px}
+.liq h2 small{font-family:var(--body);font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
+.liq table{min-width:900px}
+.liq td:first-child,.liq th:first-child{position:sticky;left:0;z-index:1}
+.liq td:first-child{background:var(--surface);text-align:left;font-weight:500;white-space:nowrap}
+.liq tr.total td:first-child{background:var(--head-bg)}
+.liq td.liquido{font-weight:700;color:var(--green)}
+.liq .vacio{color:var(--muted);font-size:13px;padding:14px;text-align:center}
+.liq.anterior h2{color:var(--muted)}
 td input,td select{font:inherit;font-size:16px;width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid var(--line);
   border-radius:4px;background:#fff;color:var(--fg)}
 td input.n{text-align:right;min-width:80px}
@@ -285,6 +295,67 @@ function cellEdit(t, f, i){
   }
   return el('td', null, [inp]);
 }
+/* ---------- liquidaciones (de la contadora), por mes ---------- */
+var LIQ = [['base','Sueldo Base'],['resp','Bono Responsabilidad'],['cumpl','Bono Cumplimiento'],['pac','Bono PAC'],
+  ['propinas','Propinas'],['anticipos','Anticipos'],['desc','Descuentos Caja'],['liquido','Sueldo Líquido']];
+var MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+function mesAnterior(m){
+  var x = String(m || '').trim().toLowerCase().match(/^([a-záéíóú]+)\s+(\d{4})$/); if (!x) return '';
+  var i = MESES.indexOf(x[1]); if (i < 0) return '';
+  return i ? MESES[i-1] + ' ' + x[2] : 'diciembre ' + (Number(x[2]) - 1);
+}
+function liqDe(st, mes){
+  st.liquidaciones = st.liquidaciones || {};
+  return st.liquidaciones[mes] = st.liquidaciones[mes] || [];
+}
+function buildLiq(st, mes, anterior){
+  var edit = mode === 'edit';
+  var filas = edit ? liqDe(st, mes) : ((st.liquidaciones || {})[mes] || []);
+  var titulo = el('h2', null, [anterior ? 'Mes anterior' : 'Liquidaciones', el('small', {text: mes})]);
+  var box = el('section', {cls:'liq' + (anterior ? ' anterior' : '')}, [titulo]);
+  if (!filas.length && !edit) {
+    box.appendChild(el('div', {cls:'table-box'}, [el('div', {cls:'vacio', text: anterior ? 'Sin liquidaciones de ' + mes + '.' : 'Todavía no hay liquidaciones de ' + mes + '.'})]));
+    return box;
+  }
+  var heads = ['Nombre'].concat(LIQ.map(function(c){ return c[1]; }));
+  if (edit) heads.push('');
+  var tbl = el('table', null, [el('thead', null, [el('tr', null, heads.map(function(t){ return el('th', {text:t}); }))])]);
+  var tb = el('tbody'), id = (anterior ? 'la' : 'lm');
+  filas.forEach(function(f, i){
+    var cells;
+    if (edit) {
+      var ni = el('input', {id:id + '-' + i + '-nombre', cls:'t', type:'text', value:f.nombre || '', 'aria-label':'Nombre'});
+      ni.addEventListener('input', function(){ f.nombre = ni.value; });
+      cells = [el('td', null, [ni])].concat(LIQ.map(function(c){
+        var inp = el('input', {id:id + '-' + i + '-' + c[0], cls:'n', type:'text', inputmode:'decimal', value: isNum(f[c[0]]) ? String(f[c[0]]) : '', 'aria-label':c[1]});
+        inp.addEventListener('input', function(){ f[c[0]] = parseNum(inp.value); });
+        return el('td', null, [inp]);
+      }));
+      cells.push(el('td', null, [el('button', {cls:'btn small', type:'button', text:'Quitar', onclick:function(){ filas.splice(i, 1); render(); }})]));
+    } else {
+      cells = [el('td', {text:f.nombre || ''})].concat(LIQ.map(function(c){
+        return el('td', {cls:'num' + (c[0] === 'liquido' ? ' liquido' : ''), text: isNum(f[c[0]]) && f[c[0]] !== 0 ? miles(f[c[0]]) : '—'});
+      }));
+    }
+    tb.appendChild(el('tr', null, cells));
+  });
+  if (!edit) {
+    tb.appendChild(el('tr', {cls:'total'}, [el('td', {text:'TOTAL'})].concat(LIQ.map(function(c){
+      var s = sum(filas, c[0]); return el('td', {cls:'num', text: isNum(s) && s !== 0 ? miles(s) : '—'});
+    }))));
+  }
+  tbl.appendChild(tb);
+  box.appendChild(el('div', {cls:'table-box'}, [tbl]));
+  if (edit) {
+    box.appendChild(el('div', {cls:'actions', style:'margin-top:8px'}, [
+      el('button', {cls:'btn', type:'button', text:'Agregar fila', onclick:function(){ filas.push({nombre:''}); render(); }}),
+      !filas.length ? el('button', {cls:'btn', type:'button', text:'Usar nombres de la tabla', onclick:function(){
+        st.trabajadores.forEach(function(t){ filas.push({nombre:t.nombre}); }); render(); }}) : null
+    ]));
+  }
+  return box;
+}
+
 function buildTable(){
   var st = mode === 'edit' ? draft : S;
   var heads = ['','Bono Pac','Bono Responsabilidad','Bono Resultado','Propina','Anticipos','Descuento Caja','Horas extras','Aguinaldo','Comentario'];
@@ -368,6 +439,8 @@ function render(){
     el('b', {text:'Entregado por ti:'}), ' Bono Pac, Bono Resultado, Propina, Anticipos, Descuento Caja, Aguinaldo y Comentario.',
     a ? ' Asistencia actual: ' + a.archivo + ' (cargada ' + a.cargado + ').' : ''
   ]));
+  wrap.appendChild(buildLiq(st, st.mes, false));
+  if (mesAnterior(st.mes)) wrap.appendChild(buildLiq(st, mesAnterior(st.mes), true));
 
   var dlg = el('dialog', {id:'dlg', 'aria-label':'Asistencia'}, [
     el('div', {cls:'dlg-head'}, [
