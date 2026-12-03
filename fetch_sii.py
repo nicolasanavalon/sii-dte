@@ -420,8 +420,10 @@ def copiar_facturas(img):
                 continue
             try:
                 iid, nombre = _OD["items"][u]
-                req = urllib.request.Request("https://graph.microsoft.com/v1.0/me/drive/items/%s/content" % iid,
-                                             headers={"Authorization": "Bearer " + at})
+                # OneDrive responde con un desvío a un link de descarga ya autorizado; la llave va solo en la
+                # primera petición (si se reenvía al link de descarga, OneDrive responde 401 Unauthorized).
+                req = urllib.request.Request("https://graph.microsoft.com/v1.0/me/drive/items/%s/content" % iid)
+                req.add_unredirected_header("Authorization", "Bearer " + at)
                 datos = urllib.request.urlopen(req, timeout=120).read()
                 base = hashlib.sha256(u.encode()).hexdigest()[:20]
                 indice[u] = _a_jpgs(datos, nombre, base, carpeta)
