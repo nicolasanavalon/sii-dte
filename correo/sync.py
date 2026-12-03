@@ -1545,6 +1545,11 @@ def cargar_ot_taller(estado, p):
                                                "obs", "etapa", "sinOC", "sublimacion", "aplicada", "entregada")}
             ops.append({"op": "addRow", "seq": seq, "row": limpio})
         res["ya"] = len(p.get("filas") or []) - len(ops)
+        if ya and ops and not p.get("forzar"):
+            # La OT ya tiene filas y esta planilla trae otras distintas (¿OT corregida?): no se agrega nada, se avisa.
+            res["revisar"] = (f"En el taller ya hay {len(ya)} fila(s) de la OT {res['ot']} y esta planilla trae filas distintas. "
+                              "Puede ser una OT corregida: revisa qué hay que cambiar en el taller antes de agregar.")
+            ops = []
         if ops:
             req = urllib.request.Request(TALLER_URL, data=json.dumps({"_patch": True, "ops": ops}).encode(), method="POST",
                                          headers={"Content-Type": "text/plain;charset=utf-8"})

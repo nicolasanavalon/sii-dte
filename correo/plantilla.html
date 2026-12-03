@@ -1223,7 +1223,7 @@ function leerOT(XLSX, buf, nombre){
     if (ib >= 0 && im >= 0) { hr = r; col = {prod: ib, med: im, cant: fila.indexOf("CANTIDAD"), tela: fila.indexOf("TELA"),
       faz: fila.findIndex(x => /^D\s*\/\s*FAZ|DOBLE FAZ/.test(x)), apli: fila.indexOf("APLICADO")}; }
   }
-  const filas = [], notas = [];
+  const filas = [], notas = [], problemas = [];
   if (hr >= 0) {
     for (let r = hr + 1; r < F.length; r++) {
       const fila = F[r], med = String(fila[col.med] || "").trim(), cant = col.cant >= 0 ? String(fila[col.cant] || "").trim() : "";
@@ -1237,14 +1237,31 @@ function leerOT(XLSX, buf, nombre){
         filas.push({producto: oracion(prod), medida: med.toUpperCase().replace(/\s*X\s*/i, " X "), tela: titulo(tela), cant: +String(cant).replace(",", ".") || cant || 1, extra});
       } else {
         const t = fila.map(v => String(v || "").trim()).filter(Boolean).join(" ");
-        if (t && !/^PEDIR IMAGEN$/i.test(t)) notas.push(oracion(t));
+        // Fila numerada ("3.-") con producto pero sin medida ni cantidad: es un producto incompleto, no una nota.
+        const numerada = fila.slice(0, Math.max(1, col.prod + 1)).some(v => /^\d+\s*[.\-)]+/.test(String(v || "").trim()));
+        if (prod && numerada) problemas.push(`El producto «${oracion(prod)}» no tiene medida ni cantidad.`);
+        else if (t && !/^PEDIR IMAGEN$/i.test(t)) notas.push(oracion(t));
       }
     }
   }
   for (const f of filas) f.obs = [f.tela, ...f.extra, ...notas.map(n => n.toLowerCase())].filter(Boolean).join("; ").replace(/^./, c => c.toUpperCase());
+  // Revisión: si algo falta o no calza, NO se carga y se avisa qué revisar.
+  if (!ot) problemas.push("No encontré el número de la OT.");
+  if (!cliente) problemas.push("No encontré el cliente (REMITENTE).");
+  if (!comuna) problemas.push("No encontré la comuna (CIUDAD).");
+  if (!fCom) problemas.push("No pude calcular la fecha de compromiso (revisa FECHA y ENTREGA).");
+  else { const d = new Date(fCom + "T12:00"), hoy = new Date(); if (d < new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 60) || d > new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate()))
+    problemas.push(`La fecha de compromiso (${fCom.split("-").reverse().join("-")}) se ve rara.`); }
+  filas.forEach((f, i) => {
+    const q = `Fila ${i + 1} («${f.producto}»)`;
+    if (!f.medida) problemas.push(`${q}: no tiene medida.`);
+    else if (!/\d/.test(f.medida)) problemas.push(`${q}: la medida «${f.medida}» no parece una medida.`);
+    if (!(typeof f.cant === "number" && f.cant > 0)) problemas.push(`${q}: la cantidad «${f.cant}» no es un número.`);
+    if (!f.tela) problemas.push(`${q}: no tiene tela.`);
+  });
   // ¿Es de verdad una OT? Debe tener la tabla de productos y el rótulo REMITENTE (o número de OT).
   const esOT = hr >= 0 && filas.length > 0 && (!!cliente || !!ot) && F.some(r => r.some(v => nOT(v) === "REMITENTE"));
-  return {ot, cliente, comuna, fCom, filas, esOT};
+  return {ot, cliente, comuna, fCom, filas, esOT, problemas};
 }
 // Un toque: lee la planilla de la OT y agrega sus filas al taller (sin preguntar). Solo pregunta si el correo trae
 // más de una OT. Las filas que ya están (misma OT + producto + medida) no se repiten; nunca se borra ni cambia nada.
@@ -1267,16 +1284,17 @@ const filaTaller = (o, x) => ({uid: "r" + Date.now().toString(36) + Math.random(
   comuna: o.comuna, fCom: o.fCom, foto: "", producto: x.producto, medida: x.medida, tela: x.tela, cant: (+String(x.cant).replace(",", ".") || x.cant),
   obs: x.obs, etapa: "", sinOC: false, sublimacion: false, aplicada: false, entregada: false});
 // Si el celular no alcanza (red lenta), la OT se manda al vigilante del correo, que la agrega desde el servidor.
-async function subirOTServidor(o){
+async function subirOTServidor(o, forzar){
   const id = "ot" + Math.random().toString(36).slice(2, 9);
   aviso(`🧵 Cargando OT ${esc(o.ot)} al taller desde el servidor… (unos segundos)`, "", 0);
-  await pedidoOD({ modo: "cargar_ot", id, ot: o.ot, filas: o.filas.map(x => filaTaller(o, x)) });
+  await pedidoOD({ modo: "cargar_ot", id, ot: o.ot, forzar: !!forzar, filas: o.filas.map(x => filaTaller(o, x)) });
   const fin = Date.now() + 4 * 60000;
   while (Date.now() < fin) {
     await new Promise(r => setTimeout(r, 8000));
     buscando = false; await revisarZoho(false);
     const r = (D.ot_cargas || {})[id];
     if (r) {
+      if (r.revisar) { avisarRevision(o, [r.revisar], true); return; }
       if (r.error) aviso(`No se pudo cargar la OT ${esc(o.ot)}: ${esc(r.error)}`, "mal", 9000);
       else aviso(r.agregadas ? `🧵 OT ${esc(o.ot)} cargada: ${r.agregadas} fila${r.agregadas === 1 ? "" : "s"} agregada${r.agregadas === 1 ? "" : "s"} al taller${r.ya ? ` (${r.ya} ya estaba${r.ya === 1 ? "" : "n"})` : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`
         : `🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada).`, r.agregadas ? "bien" : "", 9000);
@@ -1285,12 +1303,21 @@ async function subirOTServidor(o){
   }
   aviso(`La OT ${esc(o.ot)} sigue en camino; revisa el taller en un rato.`, "", 8000);
 }
-async function subirOT(o){
+function avisarRevision(o, problemas, forzable){
+  OTC = {revisar: problemas, ot: o.ot, archivo: o.archivo, forzar: forzable ? o : null}; pintarOT(); aviso("", "", 1);
+}
+async function subirOT(o, forzar){
+  if (!forzar && (o.problemas || []).length) { avisarRevision(o, o.problemas, true); return; }
   OTC = {...o, estado: "Agregando al taller…"}; pintarOT();
   aviso(`🧵 Cargando OT ${esc(o.ot)} al taller…`, "", 0);
   try { await revisarTaller(); }
-  catch(e) { OTC = null; pintarOT(); try { await subirOTServidor(o); } catch(e2) { aviso("No se pudo cargar la OT: " + esc(e2.message), "mal", 8000); } return; }
+  catch(e) { OTC = null; pintarOT(); try { await subirOTServidor(o, forzar); } catch(e2) { aviso("No se pudo cargar la OT: " + esc(e2.message), "mal", 8000); } return; }
   const nuevas = OTC.filas.filter(x => x.usar);
+  if (!forzar && OTC.existentes && nuevas.length) {
+    const lista = nuevas.map(x => `«${x.producto}» ${x.medida}`).join(", ");
+    avisarRevision(o, [`En el taller ya hay ${OTC.existentes} fila(s) de la OT ${o.ot} y esta planilla trae filas distintas (${lista}). Puede ser una OT corregida: revisa qué hay que cambiar en el taller antes de agregar.`], true);
+    return;
+  }
   if (!nuevas.length) { OTC = null; pintarOT(); aviso(`🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada).`, "", 7000); return; }
   await accionOT("agregar");
 }
@@ -1309,12 +1336,16 @@ async function revisarTaller(){
 }
 function pintarOT(){
   let cap = document.getElementById("otCapa");
-  if (!OTC || OTC.estado || (!OTC.elegir && !OTC.error)) { if (cap) cap.remove(); return; }
+  if (!OTC || OTC.estado || (!OTC.elegir && !OTC.error && !OTC.revisar)) { if (cap) cap.remove(); return; }
   if (!cap) { cap = document.createElement("div"); cap.id = "otCapa"; cap.className = "ot-capa"; document.body.appendChild(cap); }
   const o = OTC;
   cap.innerHTML = `<div class="ot-caja" role="dialog" aria-label="Cargar OT al taller">
     <div class="ot-cab"><b>🧵 Cargar OT al taller</b><button class="chip" data-ot="cerrar" aria-label="Cerrar">✕</button></div>
     ${o.error ? `<p style="color:var(--alta);margin:0">${esc(o.error)}</p>` : ""}
+    ${o.revisar ? `<p style="margin:0"><b>⚠️ Ojo: no cargué la OT ${esc(o.ot || "")}</b>${o.archivo ? ` <span class="muted small">(${esc(o.archivo)})</span>` : ""}. Hay que revisar:</p>
+      <ul style="margin:0;padding-left:20px;line-height:1.55">${o.revisar.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <p class="small muted" style="margin:0">No se agregó nada al taller. Puedes corregirlo en la app del taller, pedírselo a Claude, o cargarla igual si está bien.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-ot="cerrar">Entendido</button>${o.forzar ? '<button class="btn sec" data-ot="forzar">Cargar igual</button>' : ""}</div>` : ""}
     ${o.elegir ? `<p style="margin:0">Este correo trae <b>${o.elegir.length}</b> OT. ¿Cuál cargo?</p>
       ${o.elegir.map((x, i) => `<button class="btn sec" data-ot="elegir:${i}" style="justify-content:flex-start;text-align:left">OT ${esc(x.ot)} · ${esc(x.cliente)} <span class="muted small">(${esc(x.archivo)} · ${x.filas.length} fila${x.filas.length === 1 ? "" : "s"})</span></button>`).join("")}
       <button class="btn" data-ot="todas">Cargar todas</button>` : ""}
@@ -1339,6 +1370,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest && ev.tar
 async function accionOT(a){
   if (!OTC) return;
   if (a === "cerrar") { OTC = null; pintarOT(); return; }
+  if (a === "forzar") { const x = OTC.forzar; if (!x) return; try { await subirOT(x, true); } catch(e) { aviso("No se pudo cargar la OT: " + esc(e.message), "mal", 8000); } return; }
   if (a.startsWith("elegir:")) { const x = OTC.elegir[+a.slice(7)]; try { await subirOT(x); } catch(e) { aviso("No se pudo cargar la OT: " + esc(e.message), "mal", 8000); } return; }
   if (a === "todas") { const xs = OTC.elegir; for (const x of xs) { try { await subirOT(x); } catch(e) { aviso("No se pudo cargar la OT " + esc(x.ot) + ": " + esc(e.message), "mal", 8000); } } return; }
   if (a !== "agregar") return;
