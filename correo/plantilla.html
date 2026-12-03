@@ -273,6 +273,16 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .sele-bar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; background:var(--accent-soft); border-bottom:1px solid var(--line); font-size:14px; position:sticky; top:0; z-index:3}
 .sel-check{background:var(--panel)!important; border:2px solid var(--line); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700}
 .sel-check.on{background:var(--accent)!important; border-color:var(--accent)}
+.ot-capa{position:fixed; inset:0; z-index:80; background:rgba(20,26,40,.45); display:flex; align-items:center; justify-content:center; padding:12px}
+.ot-caja{background:var(--panel); border-radius:14px; width:min(960px,100%); max-height:calc(100dvh - 24px); overflow:auto; padding:16px; display:flex; flex-direction:column; gap:12px; box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.ot-cab{display:flex; justify-content:space-between; align-items:center; font-size:17px}
+.ot-datos{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px}
+.ot-datos label{display:flex; flex-direction:column; gap:3px; font-size:12.5px; color:var(--muted)}
+.ot-caja input:not([type=checkbox]){font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); width:100%; box-sizing:border-box}
+.ot-tabla{overflow-x:auto} .ot-tabla table{border-collapse:collapse; width:100%; min-width:640px}
+.ot-tabla th{font-size:12px; color:var(--muted); text-align:left; padding:4px} .ot-tabla td{padding:3px 4px}
+.ot-tabla tr.ya td{opacity:.6}
+.ot-pie{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap}
 .cc-link{align-self:flex-start; border:0; background:none; color:var(--accent); font:inherit; font-size:13.5px; cursor:pointer; padding:0}
 .compose-top{display:none}
 .seguir-escribiendo{position:sticky; bottom:12px; align-self:center; box-shadow:0 6px 18px rgba(20,26,40,.25)}
@@ -910,7 +920,7 @@ function pintarCorreo(){
   const nombre = m.de_nombre || m.de, conHtml = !!m.html && !verTexto;
   $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button>
       <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ Responder a todos</button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button>${!m.enviado && !m.local ? '<button class="btn sec" data-noleido>✉️ Marcar como no leído</button>' : ""}
-      <button class="btn sec" data-askthread="${esc(m.hilo)}">💬 Preguntar</button>${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}</div></div>
+      <button class="btn sec" data-askthread="${esc(m.hilo)}">💬 Preguntar</button>${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 Cargar OT al taller</button>' : ""}</div></div>
     <h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
     <div class="remite">
       <span class="avatar" style="--h:${tono(m.de)}">${esc(iniciales(nombre))}</span>
@@ -1155,6 +1165,160 @@ function panelAdjunto(m, i, terms){
     ${v.cargando ? `<p class="small muted">Abriendo el archivo…</p>` : ""}${v.error ? `<p class="small" style="color:var(--alta)">${esc(v.error)}</p>` : ""}
     <details open><summary class="small muted">Texto leído del archivo (lo que usa la IA)</summary>
       <pre>${legible ? resaltar(f.texto, terms) : "No se encontró texto en este archivo."}</pre></details></div>`;
+}
+
+/* ---------- OT del taller Gary: el Excel de la orden de trabajo se lee y se agregan sus filas a "Producción" ----------
+   Se usa la misma API de la app del taller: cada fila va como "addRow" (no reemplaza ni borra nada de lo que hay). */
+const TALLER_URL = "https://script.google.com/macros/s/AKfycbwAACl5LecQlRplOQqxINxjcPsoppWspspEyBN3xmsr2o7lrzMFhc6-1m-qydVLUrgP/exec";
+const TALLER_APP = "https://nicolasanavalon.github.io/taller-gary/";
+const adjuntosOT = m => (m.archivos || []).filter(f => f.ref && /\.xls[xm]?$/i.test(f.nombre) && /\bot\b|^ot|ot[\s_-]*\d{3,5}/i.test(f.nombre));
+let OTC = null;   // {estado, ot, cliente, comuna, fCom, filas:[{..., usar, existe}], existentes, seq, error}
+const nOT = t => String(t == null ? "" : t).normalize("NFKD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+const oracion = t => { t = String(t || "").trim().toLowerCase(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
+const titulo = t => String(t || "").trim().toLowerCase().replace(/(^|[\s(\/-])(\p{L})/gu, (a, b, c) => b + c.toUpperCase())
+  .replace(/(?!^)\b(De|Del|Y|E|En|Para)\b/g, w => w.toLowerCase());
+function fechaDe(v){
+  if (v instanceof Date && !isNaN(v)) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+  if (typeof v === "number" && v > 30000 && v < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + v * 864e5); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); }
+  const m = String(v || "").match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);
+  if (m) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[2] - 1, +m[1]); }
+  return null;
+}
+const iso = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
+function sumarDias(d, n, habiles){ const r = new Date(d); let k = 0; while (k < n) { r.setDate(r.getDate() + 1); if (!habiles || (r.getDay() !== 0 && r.getDay() !== 6)) k++; } return r; }
+// Lee la planilla de la OT (formato de Gary: rótulos REMITENTE / CIUDAD / FECHA / ENTREGA y tabla BANDERA · MEDIDA · CANTIDAD · TELA).
+function leerOT(XLSX, buf, nombre){
+  const wb = XLSX.read(buf, {type: "array", cellDates: true});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const F = XLSX.utils.sheet_to_json(ws, {header: 1, defval: "", raw: true, blankrows: true});
+  const txt = v => v instanceof Date ? v : String(v == null ? "" : v).trim();
+  const vacio = v => !(v instanceof Date) && String(v == null ? "" : v).trim() === "";
+  const buscar = (rot, abajo) => {
+    for (let r = 0; r < F.length; r++) for (let c = 0; c < F[r].length; c++) if (nOT(F[r][c]) === rot) {
+      if (!abajo) { for (let k = c + 1; k < F[r].length; k++) if (!vacio(F[r][k])) return txt(F[r][k]); }
+      for (let rr = r + 1; rr < Math.min(F.length, r + 4); rr++) {      // valor debajo (celdas combinadas: misma columna o la siguiente con algo)
+        for (const k of [c, c - 1, c + 1]) if (k >= 0 && !vacio(F[rr][k])) return txt(F[rr][k]);
+      }
+    }
+    return "";
+  };
+  let ot = "";
+  for (let r = 0; r < Math.min(4, F.length) && !ot; r++) for (const v of F[r]) { const s = String(v).trim(); if (/^\d{3,5}$/.test(s)) { ot = s; break; } }
+  if (!ot) ot = ((nombre || "").match(/(\d{3,5})/) || [])[1] || "";
+  const cliente = titulo(buscar("REMITENTE")), comuna = titulo(buscar("CIUDAD"));
+  const fecha = fechaDe(buscar("FECHA", true)), entrega = buscar("ENTREGA", true);
+  let fCom = "";
+  const fe = fechaDe(entrega);
+  if (fe) fCom = iso(fe);
+  else if (fecha) { const m = String(entrega).match(/(\d+)/); if (m) fCom = iso(sumarDias(fecha, +m[1], /HAB/i.test(String(entrega)))); else fCom = iso(fecha); }
+  // Tabla de productos
+  let hr = -1, col = {};
+  for (let r = 0; r < F.length && hr < 0; r++) {
+    const fila = F[r].map(nOT);
+    const ib = fila.findIndex(x => x === "BANDERA" || x === "PRODUCTO" || x === "DESCRIPCION"), im = fila.indexOf("MEDIDA");
+    if (ib >= 0 && im >= 0) { hr = r; col = {prod: ib, med: im, cant: fila.indexOf("CANTIDAD"), tela: fila.indexOf("TELA"),
+      faz: fila.findIndex(x => /^D\s*\/\s*FAZ|DOBLE FAZ/.test(x)), apli: fila.indexOf("APLICADO")}; }
+  }
+  const filas = [], notas = [];
+  if (hr >= 0) {
+    for (let r = hr + 1; r < F.length; r++) {
+      const fila = F[r], med = String(fila[col.med] || "").trim(), cant = col.cant >= 0 ? String(fila[col.cant] || "").trim() : "";
+      let prod = "";
+      for (let k = Math.max(0, col.prod - 1); k < col.med; k++) { const v = String(fila[k] || "").trim(); if (v && !/^\d+\s*[.\-)]*\s*-?$/.test(v)) { prod = v; break; } }
+      if (prod && (med || cant)) {
+        const tela = col.tela >= 0 ? String(fila[col.tela] || "").trim() : "";
+        const extra = [];
+        if (col.faz >= 0 && String(fila[col.faz] || "").trim()) extra.push("doble faz");
+        if (col.apli >= 0 && String(fila[col.apli] || "").trim()) extra.push("aplicado: " + String(fila[col.apli]).trim().toLowerCase());
+        filas.push({producto: oracion(prod), medida: med.toUpperCase().replace(/\s*X\s*/i, " X "), tela: titulo(tela), cant: +String(cant).replace(",", ".") || cant || 1, extra});
+      } else {
+        const t = fila.map(v => String(v || "").trim()).filter(Boolean).join(" ");
+        if (t && !/^PEDIR IMAGEN$/i.test(t)) notas.push(oracion(t));
+      }
+    }
+  }
+  for (const f of filas) f.obs = [f.tela, ...f.extra, ...notas.map(n => n.toLowerCase())].filter(Boolean).join("; ").replace(/^./, c => c.toUpperCase());
+  return {ot, cliente, comuna, fCom, filas};
+}
+async function cargarOT(m){
+  const lista = adjuntosOT(m); if (!lista.length) return;
+  OTC = {estado: "Leyendo la OT…"}; pintarOT();
+  try {
+    const XLSX = await cargarXLSX();
+    const f = lista[lista.length - 1];                       // si hay varias (p. ej. "corregida"), la última
+    const datos = leerOT(XLSX, new Uint8Array(await (await archivo(f)).arrayBuffer()), f.nombre);
+    if (!datos.filas.length) throw new Error("No encontré filas de productos en la planilla (¿es una OT?).");
+    OTC = {...datos, estado: "Revisando lo que ya está en el taller…", archivo: f.nombre};
+    pintarOT();
+    const r = await fetch(TALLER_URL, {cache: "no-store"});
+    if (!r.ok) throw new Error("No pude leer el taller (HTTP " + r.status + ").");
+    const doc = await r.json();
+    const ya = (doc.rows || []).filter(x => String(x.ot) === String(OTC.ot));
+    OTC.seq = doc.seq || 1; OTC.existentes = ya.length;
+    const clave = x => nOT(x.producto) + "|" + nOT(x.medida).replace(/\s/g, "");
+    const hay = new Set(ya.map(clave));
+    for (const x of OTC.filas) { x.existe = hay.has(clave(x)); x.usar = !x.existe; }
+    OTC.estado = "";
+  } catch(e) { OTC = {...(OTC || {}), estado: "", error: e.message}; }
+  pintarOT();
+}
+function pintarOT(){
+  let cap = document.getElementById("otCapa");
+  if (!OTC) { if (cap) cap.remove(); return; }
+  if (!cap) { cap = document.createElement("div"); cap.id = "otCapa"; cap.className = "ot-capa"; document.body.appendChild(cap); }
+  const o = OTC, nuevas = (o.filas || []).filter(x => x.usar).length;
+  cap.innerHTML = `<div class="ot-caja" role="dialog" aria-label="Cargar OT al taller">
+    <div class="ot-cab"><b>🧵 Cargar OT${o.ot ? " " + esc(o.ot) : ""} al taller</b><button class="chip" data-ot="cerrar" aria-label="Cerrar">✕</button></div>
+    ${o.estado ? `<p class="muted">⏳ ${esc(o.estado)}</p>` : ""}
+    ${o.error ? `<p style="color:var(--alta)">${esc(o.error)}</p>` : ""}
+    ${o.filas ? `<div class="ot-datos">
+        <label>OT <input data-otc="ot" value="${esc(o.ot)}"></label>
+        <label>Cliente <input data-otc="cliente" value="${esc(o.cliente)}"></label>
+        <label>Comuna <input data-otc="comuna" value="${esc(o.comuna)}"></label>
+        <label>Fecha compromiso <input type="date" data-otc="fCom" value="${esc(o.fCom)}"></label></div>
+      ${o.existentes ? `<p class="small" style="margin:0">⚠️ En el taller ya hay <b>${o.existentes}</b> fila(s) de la OT ${esc(o.ot)}. Las que ya están quedan sin marcar para no duplicarlas; no se borra ni se cambia nada de lo que hay.</p>` : ""}
+      <div class="ot-tabla"><table><thead><tr><th></th><th>Producto</th><th>Medida</th><th>Tela</th><th>Cant.</th><th>Observaciones</th></tr></thead><tbody>
+      ${o.filas.map((x, i) => `<tr class="${x.existe ? "ya" : ""}"><td><input type="checkbox" data-otu="${i}" ${x.usar ? "checked" : ""} aria-label="Agregar"></td>
+        <td><input data-otf="${i}|producto" value="${esc(x.producto)}"></td><td><input data-otf="${i}|medida" value="${esc(x.medida)}" size="10"></td>
+        <td><input data-otf="${i}|tela" value="${esc(x.tela)}" size="10"></td><td><input data-otf="${i}|cant" value="${esc(x.cant)}" size="3"></td>
+        <td><input data-otf="${i}|obs" value="${esc(x.obs)}"></td></tr>${x.existe ? `<tr class="ya"><td></td><td colspan="5" class="small muted">Ya está en el taller</td></tr>` : ""}`).join("")}
+      </tbody></table></div>
+      <div class="ot-pie"><span class="muted small">Revisa y corrige lo que haga falta antes de agregar.</span>
+        <button class="btn" data-ot="agregar" ${nuevas && !o.estado ? "" : "disabled"}>Agregar ${nuevas} fila${nuevas === 1 ? "" : "s"} al taller</button></div>` : ""}
+    ${o.listo ? `<p class="ok" style="margin:0">✓ ${o.listo} fila(s) agregadas a Producción. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a></p>` : ""}
+  </div>`;
+}
+document.addEventListener("input", ev => {
+  if (!OTC || !ev.target.closest || !ev.target.closest("#otCapa")) return;
+  const t = ev.target;
+  if (t.dataset.otc) OTC[t.dataset.otc] = t.value;
+  if (t.dataset.otf) { const [i, k] = t.dataset.otf.split("|"); OTC.filas[+i][k] = t.value; }
+});
+document.addEventListener("change", ev => {
+  if (!OTC || !ev.target.dataset || ev.target.dataset.otu === undefined) return;
+  OTC.filas[+ev.target.dataset.otu].usar = ev.target.checked; pintarOT();
+});
+document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("#otCapa [data-ot]"); if (b) { ev.stopPropagation(); accionOT(b.dataset.ot); } }, true);
+async function accionOT(a){
+  if (!OTC) return;
+  if (a === "cerrar") { OTC = null; pintarOT(); return; }
+  if (a !== "agregar") return;
+  const filas = OTC.filas.filter(x => x.usar);
+  if (!filas.length || !String(OTC.ot).trim()) { aviso("Falta el número de OT o no hay filas marcadas.", "mal", 5000); return; }
+  OTC.estado = "Agregando al taller…"; pintarOT();
+  let seq = OTC.seq || 1;
+  const ops = filas.map(x => { seq++; return {op: "addRow", seq, row: {
+    uid: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ot: String(OTC.ot).trim(), cliente: OTC.cliente, comuna: OTC.comuna, fCom: OTC.fCom,
+    foto: "", producto: x.producto, medida: x.medida, tela: x.tela, cant: (+String(x.cant).replace(",", ".") || x.cant), obs: x.obs, etapa: "",
+    sinOC: false, sublimacion: false, aplicada: false, entregada: false}}; });
+  try {
+    const r = await fetch(TALLER_URL, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({_patch: true, ops})});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    await r.json().catch(() => ({}));
+    OTC = {listo: filas.length, ot: OTC.ot};
+    aviso(`🧵 OT ${esc(OTC.ot)}: ${filas.length} fila(s) agregadas al taller.`, "bien", 6000);
+  } catch(e) { OTC.estado = ""; OTC.error = "No se pudo agregar: " + e.message + ". Intenta de nuevo."; }
+  pintarOT();
 }
 
 // Todos los adjuntos de un correo en un solo .zip.
@@ -2237,7 +2401,7 @@ function irA(v){
   if (v === "preguntar") { pintarCtx(); $("#qAsk").focus(); }
 }
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo],[data-zipall],[data-sele],[data-selea]");
+  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo],[data-zipall],[data-sele],[data-selea],[data-cargarot],[data-ot]");
   if (!t) return;
   if (t.dataset.adj !== undefined) { const i = +t.dataset.adj; leerBorrador(); adjAbierto = adjAbierto === i ? null : i; pintarCorreo(); return; }
   if (t.dataset.ver !== undefined || t.dataset.bajar !== undefined) { const mm = MSGS.find(x => x.id === abierto); if (mm) abrirAdjunto(mm, +(t.dataset.ver ?? t.dataset.bajar), t.dataset.ver !== undefined); return; }
@@ -2251,6 +2415,8 @@ document.addEventListener("click", ev => {
   if ("buscartodo" in t.dataset) { buscarTodo(); return; }
   if ("sele" in t.dataset) { SELE = SELE ? null : new Set(); if (SELE) { abierto = null; pintarCorreo(); } pintarFiltros(); pintarLista(); return; }
   if (t.dataset.selea) { accionSele(t.dataset.selea); return; }
+  if ("cargarot" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (mo) cargarOT(mo); return; }
+  if (t.dataset.ot) { accionOT(t.dataset.ot); return; }
   if ("zipall" in t.dataset) { const mz = MSGS.find(x => x.id === abierto); if (mz) zipTodos(mz); return; }
   if (t.dataset.estrella) { ev.preventDefault(); ev.stopPropagation(); alternarEstrella(t.dataset.estrella); return; }
   if ("subirod" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (!mo) return; t.disabled = true;
