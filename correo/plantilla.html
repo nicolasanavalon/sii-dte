@@ -1246,25 +1246,28 @@ function leerOT(XLSX, buf, nombre){
   const esOT = hr >= 0 && filas.length > 0 && (!!cliente || !!ot) && F.some(r => r.some(v => nOT(v) === "REMITENTE"));
   return {ot, cliente, comuna, fCom, filas, esOT};
 }
+// Un toque: lee la planilla de la OT y agrega sus filas al taller (sin preguntar). Solo pregunta si el correo trae
+// más de una OT. Las filas que ya están (misma OT + producto + medida) no se repiten; nunca se borra ni cambia nada.
 async function cargarOT(m){
   const lista = adjuntosOT(m); if (!lista.length) return;
-  OTC = {estado: "Leyendo la OT…"}; pintarOT();
+  aviso("🧵 Leyendo la OT…", "", 0);
   try {
-    const XLSX = await cargarXLSX();
-    // Se lee cada Excel del correo y se quedan solo los que son una OT (nóminas, cotizaciones u otras planillas se ignoran).
-    const ots = [];
+    const XLSX = await cargarXLSX(), ots = [];
     for (const f of lista) {
       try { const d = leerOT(XLSX, new Uint8Array(await (await archivo(f)).arrayBuffer()), f.nombre); if (d.esOT) ots.push({...d, archivo: f.nombre}); } catch(e) {}
     }
-    if (!ots.length) throw new Error("Ninguna planilla de este correo tiene el formato de una OT (REMITENTE y tabla BANDERA · MEDIDA · CANTIDAD). No se sube nada.");
-    // Si vienen varias OT, se elige; por defecto la "corregida" o la última.
-    const pref = ots.findIndex(x => /corregid/i.test(x.archivo));
-    OTC = {...ots[pref >= 0 ? pref : ots.length - 1], opciones: ots, ignorados: lista.length - ots.length, estado: "Revisando lo que ya está en el taller…"};
-    pintarOT();
-    await revisarTaller();
-    OTC.estado = "";
-  } catch(e) { OTC = {...(OTC || {}), estado: "", error: e.message}; }
-  pintarOT();
+    if (!ots.length) { aviso("Ninguna planilla de este correo tiene el formato de una OT. No se subió nada.", "mal", 8000); return; }
+    if (ots.length > 1) { OTC = {elegir: ots}; pintarOT(); aviso("", "", 1); return; }
+    await subirOT(ots[0]);
+  } catch(e) { aviso("No se pudo cargar la OT: " + esc(e.message), "mal", 8000); }
+}
+async function subirOT(o){
+  OTC = {...o, estado: "Agregando al taller…"}; pintarOT();
+  aviso(`🧵 Cargando OT ${esc(o.ot)} al taller…`, "", 0);
+  await revisarTaller();
+  const nuevas = OTC.filas.filter(x => x.usar);
+  if (!nuevas.length) { OTC = null; pintarOT(); aviso(`🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada).`, "", 7000); return; }
+  await accionOT("agregar");
 }
 let DOC_TALLER = null;
 async function revisarTaller(){
@@ -1281,31 +1284,15 @@ async function revisarTaller(){
 }
 function pintarOT(){
   let cap = document.getElementById("otCapa");
-  if (!OTC) { if (cap) cap.remove(); return; }
+  if (!OTC || OTC.estado || (!OTC.elegir && !OTC.error)) { if (cap) cap.remove(); return; }
   if (!cap) { cap = document.createElement("div"); cap.id = "otCapa"; cap.className = "ot-capa"; document.body.appendChild(cap); }
-  const o = OTC, nuevas = (o.filas || []).filter(x => x.usar).length;
+  const o = OTC;
   cap.innerHTML = `<div class="ot-caja" role="dialog" aria-label="Cargar OT al taller">
-    <div class="ot-cab"><b>🧵 Cargar OT${o.ot ? " " + esc(o.ot) : ""} al taller</b><button class="chip" data-ot="cerrar" aria-label="Cerrar">✕</button></div>
-    ${o.estado ? `<p class="muted">⏳ ${esc(o.estado)}</p>` : ""}
-    ${o.error ? `<p style="color:var(--alta)">${esc(o.error)}</p>` : ""}
-    ${o.archivo ? `<p class="small muted" style="margin:0">📄 Planilla: <b>${esc(o.archivo)}</b>${o.ignorados ? ` · ${o.ignorados} otra(s) planilla(s) del correo no son una OT y no se usan` : ""}. Los demás archivos del correo (PDF, fotos…) no se suben.</p>` : ""}
-    ${(o.opciones || []).length > 1 ? `<label class="small">Este correo trae ${o.opciones.length} OT; elige cuál cargar:
-      <select data-otsel>${o.opciones.map((x, i) => `<option value="${i}" ${x.archivo === o.archivo ? "selected" : ""}>OT ${esc(x.ot)} · ${esc(x.archivo)}</option>`).join("")}</select></label>` : ""}
-    ${o.filas ? `<div class="ot-datos">
-        <label>OT <input data-otc="ot" value="${esc(o.ot)}"></label>
-        <label>Cliente <input data-otc="cliente" value="${esc(o.cliente)}"></label>
-        <label>Comuna <input data-otc="comuna" value="${esc(o.comuna)}"></label>
-        <label>Fecha compromiso <input type="date" data-otc="fCom" value="${esc(o.fCom)}"></label></div>
-      ${o.existentes ? `<p class="small" style="margin:0">⚠️ En el taller ya hay <b>${o.existentes}</b> fila(s) de la OT ${esc(o.ot)}. Las que ya están quedan sin marcar para no duplicarlas; no se borra ni se cambia nada de lo que hay.</p>` : ""}
-      <div class="ot-tabla"><table><thead><tr><th></th><th>Producto</th><th>Medida</th><th>Tela</th><th>Cant.</th><th>Observaciones</th></tr></thead><tbody>
-      ${o.filas.map((x, i) => `<tr class="${x.existe ? "ya" : ""}"><td><input type="checkbox" data-otu="${i}" ${x.usar ? "checked" : ""} aria-label="Agregar"></td>
-        <td><input data-otf="${i}|producto" value="${esc(x.producto)}"></td><td><input data-otf="${i}|medida" value="${esc(x.medida)}" size="10"></td>
-        <td><input data-otf="${i}|tela" value="${esc(x.tela)}" size="10"></td><td><input data-otf="${i}|cant" value="${esc(x.cant)}" size="3"></td>
-        <td><input data-otf="${i}|obs" value="${esc(x.obs)}"></td></tr>${x.existe ? `<tr class="ya"><td></td><td colspan="5" class="small muted">Ya está en el taller</td></tr>` : ""}`).join("")}
-      </tbody></table></div>
-      <div class="ot-pie"><span class="muted small">Revisa y corrige lo que haga falta antes de agregar.</span>
-        <button class="btn" data-ot="agregar" ${nuevas && !o.estado ? "" : "disabled"}>Agregar ${nuevas} fila${nuevas === 1 ? "" : "s"} al taller</button></div>` : ""}
-    ${o.listo ? `<p class="ok" style="margin:0">✓ ${o.listo} fila(s) agregadas a Producción. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a></p>` : ""}
+    <div class="ot-cab"><b>🧵 Cargar OT al taller</b><button class="chip" data-ot="cerrar" aria-label="Cerrar">✕</button></div>
+    ${o.error ? `<p style="color:var(--alta);margin:0">${esc(o.error)}</p>` : ""}
+    ${o.elegir ? `<p style="margin:0">Este correo trae <b>${o.elegir.length}</b> OT. ¿Cuál cargo?</p>
+      ${o.elegir.map((x, i) => `<button class="btn sec" data-ot="elegir:${i}" style="justify-content:flex-start;text-align:left">OT ${esc(x.ot)} · ${esc(x.cliente)} <span class="muted small">(${esc(x.archivo)} · ${x.filas.length} fila${x.filas.length === 1 ? "" : "s"})</span></button>`).join("")}
+      <button class="btn" data-ot="todas">Cargar todas</button>` : ""}
   </div>`;
 }
 document.addEventListener("input", ev => {
@@ -1327,6 +1314,8 @@ document.addEventListener("click", ev => { const b = ev.target.closest && ev.tar
 async function accionOT(a){
   if (!OTC) return;
   if (a === "cerrar") { OTC = null; pintarOT(); return; }
+  if (a.startsWith("elegir:")) { const x = OTC.elegir[+a.slice(7)]; try { await subirOT(x); } catch(e) { aviso("No se pudo cargar la OT: " + esc(e.message), "mal", 8000); } return; }
+  if (a === "todas") { const xs = OTC.elegir; for (const x of xs) { try { await subirOT(x); } catch(e) { aviso("No se pudo cargar la OT " + esc(x.ot) + ": " + esc(e.message), "mal", 8000); } } return; }
   if (a !== "agregar") return;
   const filas = OTC.filas.filter(x => x.usar);
   if (!filas.length || !String(OTC.ot).trim()) { aviso("Falta el número de OT o no hay filas marcadas.", "mal", 5000); return; }
@@ -1341,9 +1330,11 @@ async function accionOT(a){
     if (!r.ok) throw new Error("HTTP " + r.status);
     await r.json().catch(() => ({}));
     DOC_TALLER = null;
-    OTC = {listo: filas.length, ot: OTC.ot};
-    aviso(`🧵 OT ${esc(OTC.ot)}: ${filas.length} fila(s) agregadas al taller.`, "bien", 6000);
-  } catch(e) { OTC.estado = ""; OTC.error = "No se pudo agregar: " + e.message + ". Intenta de nuevo."; }
+    const ya = OTC.filas.length - filas.length, ot = OTC.ot;
+    OTC = null; pintarOT();
+    aviso(`🧵 OT ${esc(ot)} cargada: ${filas.length} fila${filas.length === 1 ? "" : "s"} agregada${filas.length === 1 ? "" : "s"} al taller${ya ? ` (${ya} ya estaba${ya === 1 ? "" : "n"})` : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`, "bien", 9000);
+    return;
+  } catch(e) { OTC.estado = ""; OTC.error = "No se pudo agregar la OT: " + e.message + ". Intenta de nuevo."; }
   pintarOT();
 }
 
