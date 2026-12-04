@@ -773,7 +773,7 @@ function buildTef(st){
     var tcell;
     if (banco && banco.chile) tcell = el('td', {text:'—'});
     else {
-      var ts = el('select', {id:'tef-tipo-' + i, 'aria-label':'Tipo de cuenta'}, [['', '—'], ['CTD', 'CTD (corriente / vista)'], ['JUV', 'JUV (cuenta RUT / juvenil)']].map(function(o){
+      var ts = el('select', {id:'tef-tipo-' + i, 'aria-label':'Tipo de cuenta'}, [['', '—'], ['CTD', 'Corriente'], ['JUV', 'Vista']].map(function(o){
         var op = el('option', {value:o[0], text:o[1]}); if (o[0] === (p.tipo || '')) op.selected = true; return op; }));
       ts.addEventListener('change', function(){ p.tipo = ts.value; cambio(); render(); });
       tcell = el('td', null, [ts]);
