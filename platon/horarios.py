@@ -195,7 +195,7 @@ def remuneraciones(carpeta, clave, accion):
                 k = clave_nombre(nueva.get("nombre"))
                 p = next((x for x in personas if x.get("trab") == k or clave_nombre(x.get("nombre")) == k), None)
                 if p is None:
-                    p = {"id": "p" + hashlib.sha256(k.encode()).hexdigest()[:10], "trab": k}
+                    p = {"id": "p" + hashlib.sha256(k.encode()).hexdigest()[:10]}   # la página lo enlaza al trabajador por nombre
                     personas.append(p)
                 for campo in ("nombre", "rut", "banco", "tipo", "cuenta", "email"):
                     if nueva.get(campo) and not p.get(campo):   # solo completa lo que falta
