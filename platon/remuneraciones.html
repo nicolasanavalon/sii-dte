@@ -485,47 +485,6 @@ function buildTable(){
   return tbl;
 }
 
-/* ---------- descargar las liquidaciones del mes en PDF (para enviarlas a validar) ---------- */
-function cargarScript(src){
-  return new Promise(function(ok, mal){ var x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = function(){ mal(new Error(src)); }; document.head.appendChild(x); });
-}
-function descargarPDF(){
-  var st = S, mes = st.mes;
-  setStatus('Preparando PDF…');
-  var listo = window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable ? Promise.resolve() :
-    cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
-      .then(function(){ return cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'); });
-  listo.then(function(){
-    var doc = new window.jspdf.jsPDF({orientation:'landscape', unit:'mm', format:'a4'});
-    var verde = [47,107,79];
-    doc.setFont('helvetica','bold'); doc.setFontSize(16);
-    doc.text('Liquidaciones ' + mes, 14, 16);
-    doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(100);
-    doc.text('Platón · PT Marina · generado el ' + new Date().toLocaleDateString('es-CL'), 14, 22);
-    doc.setTextColor(0);
-    var estilo = {theme:'grid', styles:{fontSize:8.5, cellPadding:1.8, halign:'right'}, columnStyles:{0:{halign:'left', fontStyle:'bold'}},
-      headStyles:{fillColor:verde, textColor:255, halign:'center', valign:'middle'}, margin:{left:14, right:14}};
-    var tabLiq = document.querySelector('.liq:not(.anterior):not(.prop) table');
-    var tabProp = document.querySelector('.liq.prop table');
-    if (tabLiq) doc.autoTable(Object.assign({html: tabLiq, startY: 27,
-      didParseCell: function(d){ if (d.section === 'body' && d.row.index === d.table.body.length - 1) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [238,242,239]; } }}, estilo));
-    if (tabProp) {
-      var y = doc.lastAutoTable ? doc.lastAutoTable.finalY + 12 : 27;
-      if (y > 170) { doc.addPage(); y = 16; }
-      doc.setFont('helvetica','bold'); doc.setFontSize(12);
-      doc.text('Propinas ' + mes + (isNum(st.propinaTotal) ? ' · total a repartir ' + miles(st.propinaTotal) : ''), 14, y);
-      doc.autoTable(Object.assign({html: tabProp, startY: y + 4,
-        didParseCell: function(d){ if (d.section === 'body' && d.row.index === d.table.body.length - 1) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [238,242,239]; } }}, estilo));
-      var y2 = doc.lastAutoTable.finalY + 6;
-      doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(100);
-      doc.text(doc.splitTextToSize('Cálculo: full time = días trabajados × 7,5 horas; part time = horas trabajadas de la planilla; a ambos se suman las horas extras. ' +
-        'Diferencia = liquidación − cálculo.', 268), 14, y2);
-    }
-    doc.save('Liquidaciones ' + mes + '.pdf');
-    setStatus('');
-  }).catch(function(){ setStatus('No se pudo generar el PDF. Revisa tu conexión y vuelve a intentar.', true); });
-}
-
 function render(){
   var root = document.getElementById('root'); root.textContent = '';
   if (!S) { root.appendChild(el('div', {cls:'wrap'}, [el('div', {cls:'status' + (statusWarn ? ' warn' : ''), text: statusMsg || 'Cargando…'})])); return; }
@@ -540,9 +499,8 @@ function render(){
     actions.appendChild(fileIn);
     actions.appendChild(el('button', {cls:'btn', type:'button', text:'Cargar asistencia', onclick:function(){ document.getElementById('file-asis').click(); }}));
     actions.appendChild(el('button', {cls:'btn', type:'button', text:'Ver asistencia', onclick:openAsistencia}));
-    var hayLiq = ((st.liquidaciones || {})[st.mes] || []).length > 0;
-    actions.appendChild(el('button', {cls:'btn', type:'button', text:'Descargar PDF', disabled: hayLiq ? null : 'disabled',
-      title: hayLiq ? 'Liquidaciones y propinas de ' + st.mes : 'Todavía no hay liquidaciones de este mes', onclick:descargarPDF}));
+    actions.appendChild(el('a', {cls:'btn', href:'https://claude.ai/artifact/PBYNKa6cFHeP4cNS6vq56r', target:'_blank', rel:'noopener',
+      style:'text-decoration:none', title:'Liquidaciones originales de la contadora (página privada en Claude)', text:'Liquidaciones PDF'}));
     actions.appendChild(el('button', {cls:'btn primary', type:'button', text:'Editar tabla', onclick:function(){ draft = JSON.parse(JSON.stringify(S)); pending = null; mode = 'edit'; statusMsg = ''; render(); }}));
   }
   var titleBox;
