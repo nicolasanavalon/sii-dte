@@ -100,6 +100,12 @@ def restaurar(nuevo, viejo):
     a, va = nuevo.get("asistencia") or {}, viejo.get("asistencia") or {}
     if a.get("tapada") and va and a.get("archivo") == va.get("archivo") and a.get("cargado") == va.get("cargado"):
         nuevo["asistencia"] = va   # misma asistencia: se mantiene la guardada (con RUT completos)
+    if (nuevo.get("tef") or {}).get("tapado"):
+        # La página no abrió las transferencias (datos bancarios): se mantienen las guardadas.
+        if viejo.get("tef"):
+            nuevo["tef"] = viejo["tef"]
+        else:
+            nuevo.pop("tef", None)
     return nuevo
 
 
@@ -117,6 +123,8 @@ def publico_estado(e):
             if i >= ini and isinstance(f, list) and len(f) > 1:
                 f[1] = tapar(f[1])
         a["tapada"] = True
+    if e.get("tef"):
+        e["tef"] = {"tapado": True}   # datos bancarios: solo en la copia cifrada
     return e
 
 

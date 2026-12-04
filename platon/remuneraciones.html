@@ -68,6 +68,22 @@ tr.total td{background:var(--head-bg);font-weight:700}
 .liq td.pos{color:var(--green);font-weight:600}
 .prop table{min-width:1100px}
 .prop td{white-space:nowrap}
+/* Transferencias (TEF Banco de Chile) */
+.tef table{min-width:1180px}
+.tef td{white-space:nowrap}
+.tef td input,.tef td select{font-size:15px}
+.tef td input.cta{min-width:130px}
+.tef td input.mail{min-width:190px}
+.tef td input.rut{min-width:115px}
+.tef tr.off td{opacity:.55}
+.tef tr.off td:first-child,.tef tr.off td:nth-child(2){opacity:1}
+.tef .ok{color:var(--green);font-weight:600}
+.tef .falta{color:var(--warn);font-weight:600;white-space:normal;min-width:150px}
+.tef .cfg{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 10px;font-size:13.5px;color:var(--muted)}
+.tef .cfg input{font:inherit;font-size:15px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--fg);width:150px}
+.tef .cfg b{color:var(--fg)}
+.btn.verde{background:var(--green);border-color:var(--green);color:#fff}
+.tef .chip{font:inherit;font-size:13px;padding:4px 10px;border-radius:999px;border:1px dashed var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
 td input,td select{font:inherit;font-size:16px;width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid var(--line);
   border-radius:4px;background:#fff;color:var(--fg)}
 td input.n{text-align:right;min-width:80px}
@@ -541,6 +557,7 @@ function render(){
   wrap.appendChild(buildLiq(st, st.mes, false));
   if (mesAnterior(st.mes)) wrap.appendChild(buildLiq(st, mesAnterior(st.mes), true));
   wrap.appendChild(buildPropinas(st));
+  if (mode !== 'edit') wrap.appendChild(buildTef(st));
 
   var dlg = el('dialog', {id:'dlg', 'aria-label':'Asistencia'}, [
     el('div', {cls:'dlg-head'}, [
@@ -552,6 +569,245 @@ function render(){
   ]);
   wrap.appendChild(dlg);
   root.appendChild(wrap);
+}
+
+/* ---------- transferencias: archivo TEF (carga masiva Banco de Chile) ----------
+   Misma lógica y formato que "↓ Descargar TEF" de las facturas (dashboard_template.html: generarTEF/descargarTEF).
+   Los datos bancarios se guardan cifrados con la planilla (no van en la copia que se ve sin contraseña):
+   por eso esta sección se abre con la contraseña (una vez por dispositivo). */
+var RUT_EMPRESA = '77.752.795-9';   // Anasep (el mismo RUT emisor de las facturas)
+var API_FACT = 'https://script.google.com/macros/s/AKfycby2RiC-sLbkTEiUyivIfxvWLNZLCBUcpuO_IL5aGB9mMzp1vrelUsKsNskkj5OmBt2N/exec';
+var BANCOS_CL = [
+  { k:"chile",       n:"Banco de Chile / Edwards",  rut:"97004000-5", chile:true },
+  { k:"estado",      n:"BancoEstado",               rut:"97030000-7", chile:false },
+  { k:"santander",   n:"Banco Santander",           rut:"97036000-K", chile:false },
+  { k:"bci",         n:"BCI",                        rut:"97006000-6", chile:false },
+  { k:"scotiabank",  n:"Scotiabank Chile",          rut:"97018000-1", chile:false },
+  { k:"itau",        n:"Banco Itaú Chile",          rut:"76645030-K", chile:false },
+  { k:"bice",        n:"Banco BICE",                rut:"97080000-K", chile:false },
+  { k:"security",    n:"Banco Security",            rut:"97053000-2", chile:false },
+  { k:"internacional",n:"Banco Internacional",      rut:"97011000-3", chile:false },
+  { k:"falabella",   n:"Banco Falabella",           rut:"96509660-4", chile:false },
+  { k:"ripley",      n:"Banco Ripley",              rut:"97947000-2", chile:false },
+  { k:"consorcio",   n:"Banco Consorcio",           rut:"99500410-0", chile:false },
+  { k:"hsbc",        n:"HSBC Bank Chile",           rut:"97951000-4", chile:false },
+];
+var BANCO_BY_K = {}; BANCOS_CL.forEach(function(b){ BANCO_BY_K[b.k] = b; });
+function soloDigitos(s){ return String(s == null ? '' : s).replace(/\D/g, ''); }
+function rutTef(rut){ return String(rut || '').replace(/\./g, '').replace(/\s/g, '').toUpperCase().replace(/-/g, ''); }
+// El banco cuenta BYTES y espera ASCII: sin tildes/ñ ni caracteres no ASCII (igual que en facturas).
+function ascii(s){ return String(s == null ? '' : s).normalize('NFD').replace(new RegExp('[\\u0300-\\u036f]', 'g'), '').replace(/[^\x20-\x7E]/g, ' ').replace(/\?/g, ' '); }
+function fld(val, len, align, fill){
+  var s = ascii(val);
+  if (s.length > len) s = s.slice(0, len);
+  return align === 'R' ? s.padStart(len, fill) : s.padEnd(len, fill);
+}
+
+var TEF = null, TRAB_FULL = [], tefEstado = 'cerrado', tefError = '', tefSucio = false, CARGO_FACT = '';
+function tefClave(nombre){ return sinTildes(nombre); }
+function rutReal(t){
+  if (t.rut && String(t.rut).indexOf('•') < 0) return t.rut;
+  var f = TRAB_FULL.filter(function(x){ return sinTildes(x.nombre) === sinTildes(t.nombre); })[0];
+  return f && f.rut && String(f.rut).indexOf('•') < 0 ? f.rut : '';
+}
+function persona(id){ return TEF.personas.filter(function(p){ return p.id === id; })[0]; }
+function nuevaId(){ return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function tefMes(mes){
+  TEF.personas = TEF.personas || []; TEF.meses = TEF.meses || {};
+  if (TEF.meses[mes]) return TEF.meses[mes];
+  var lista = [];
+  S.trabajadores.forEach(function(t){
+    var k = tefClave(t.nombre); if (!k) return;
+    var p = TEF.personas.filter(function(x){ return x.trab === k; })[0];
+    if (!p) { p = {id:nuevaId(), trab:k, nombre:t.nombre, rut:rutReal(t), banco:'', tipo:'', cuenta:'', email:''}; TEF.personas.push(p); }
+    else if (!p.rut) p.rut = rutReal(t);
+    lista.push(p.id);
+  });
+  var ant = TEF.meses[mesAnterior(mes)];   // los que se agregaron a mano el mes anterior (Lisette, etc.) siguen
+  if (ant) ant.lista.forEach(function(id){ var p = persona(id); if (p && !p.trab && lista.indexOf(id) < 0) lista.push(id); });
+  return TEF.meses[mes] = {lista:lista, pagos:{}};
+}
+function montoDe(mes, p){
+  var pg = (TEF.meses[mes].pagos || {})[p.id] || {};
+  if (isNum(pg.monto)) return pg.monto;
+  var l = liqDePersona((S.liquidaciones || {})[mes] || [], {nombre:p.nombre});
+  return l && isNum(l.liquido) ? l.liquido : null;
+}
+function marcado(mes, p){ var pg = (TEF.meses[mes].pagos || {})[p.id]; return !pg || pg.si !== false; }
+function faltaDe(p, monto){
+  var b = BANCO_BY_K[p.banco], f = [];
+  if (!rutTef(p.rut)) f.push('sin RUT');
+  if (!b) f.push('sin banco');
+  if (!String(p.cuenta || '').trim()) f.push('sin cuenta');
+  if (b && !b.chile && !p.tipo) f.push('sin tipo de cuenta');
+  if (!isNum(monto)) f.push('monto vacío'); else if (Math.round(monto) <= 0) f.push('monto en cero');
+  return f;
+}
+function cargoActual(){ return soloDigitos(TEF.cargo || CARGO_FACT); }
+function nombreMes(mes){ return String(mes || '').trim().split(/\s+/)[0] || ''; }
+
+// Mismo armado de línea que las facturas; motivo y asunto = "Liquidación <mes>".
+function generarTEF(mes){
+  var cargo = cargoActual();
+  var rutCliente = fld(rutTef(RUT_EMPRESA), 10, 'R', '0'), cargoFld = fld(cargo, 12, 'R', '0');
+  var motivo = 'Liquidación ' + nombreMes(mes);
+  var lines = [], fuera = [], noMarcadas = [], total = 0;
+  tefMes(mes).lista.forEach(function(id){
+    var p = persona(id); if (!p) return;
+    if (!marcado(mes, p)) { noMarcadas.push(p.nombre || '(sin nombre)'); return; }
+    var monto = montoDe(mes, p), falta = faltaDe(p, monto);
+    if (falta.length) { fuera.push({nombre:p.nombre || '(sin nombre)', motivo:falta.join(', ')}); return; }
+    var banco = BANCO_BY_K[p.banco], email = String(p.email || '').trim(), cuenta = String(p.cuenta || '').trim();
+    var op = banco.chile ? 'TEC' : 'TOB';
+    var notif = email ? '1' : '0';
+    var asunto = email ? fld(motivo, 30, 'L', ' ') : fld('', 30, 'L', ' ');
+    var dirmail = email ? fld(email, 50, 'L', ' ') : fld('', 50, 'L', ' ');
+    var pre = fld(op, 3, 'L', ' ') + rutCliente + cargoFld + fld(rutTef(p.rut), 10, 'R', '0') + fld(p.nombre, 30, 'L', ' ') + fld(cuenta, 18, 'L', ' ');
+    var post = fld(Math.round(monto), 11, 'R', '0') + ' ' + fld(motivo, 30, 'L', ' ') + notif + asunto + dirmail;
+    var rutBanco = fld(rutTef(banco.rut), 10, 'R', '0');
+    total += Math.round(monto);
+    lines.push(banco.chile ? (pre + rutBanco + post) : (pre + rutBanco + post + fld(p.tipo || 'CTD', 3, 'L', ' ')));
+  });
+  return {lines:lines, fuera:fuera, noMarcadas:noMarcadas, sinCargo:!cargo, total:total};
+}
+function descargarTEF(mes){
+  var g = generarTEF(mes);
+  if (g.sinCargo) { alert('Falta la CUENTA DE CARGO (la cuenta de Anasep en el Banco de Chile desde donde se paga). Escríbela arriba de la tabla.'); return; }
+  var aviso = '';
+  if (g.fuera.length) aviso += 'Quedan FUERA del archivo por datos incompletos:\n' + g.fuera.map(function(x){ return '• ' + x.nombre + ' (' + x.motivo + ')'; }).join('\n');
+  if (g.noMarcadas.length) aviso += (aviso ? '\n\n' : '') + 'No marcadas para transferir: ' + g.noMarcadas.join(', ') + '.';
+  if (!g.lines.length) { alert('No hay transferencias para generar.' + (aviso ? '\n\n' + aviso : '')); return; }
+  var total = g.total;
+  if (!confirm((aviso ? aviso + '\n\n' : '') + 'Se van a generar ' + g.lines.length + ' transferencia(s) por $ ' + Math.round(total).toLocaleString('es-CL') + '. ¿Descargar el archivo TEF?')) return;
+  var chunks = []; for (var i = 0; i < g.lines.length; i += 100) chunks.push(g.lines.slice(i, i + 100));   // máx. 100 por archivo
+  var d = new Date(), stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  chunks.forEach(function(ch, idx){
+    var name = 'TEF_' + stamp + (chunks.length > 1 ? ('_' + (idx + 1)) : '') + '.txt';
+    var blob = new Blob([ch.join('\r\n')], {type:'text/plain;charset=utf-8'});
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400 + idx * 300);
+  });
+  if (tefSucio) guardarTef('Archivo TEF descargado y transferencias guardadas.');
+  else setStatus('Archivo TEF descargado: ' + g.lines.length + ' transferencia(s)' + (chunks.length > 1 ? ' en ' + chunks.length + ' archivos' : '') + '.');
+}
+function guardarTef(msg){
+  var ns = JSON.parse(JSON.stringify(S)); ns.tef = JSON.parse(JSON.stringify(TEF));
+  tefSucio = false;
+  save(ns, msg || 'Transferencias guardadas.');
+}
+function cargoFacturas(){   // la cuenta de cargo que ya está configurada en el TEF de las facturas
+  return new Promise(function(ok){
+    var cb = '__cargo_cb_' + Date.now(), listo = false;
+    window[cb] = function(data){
+      if (listo) return; listo = true;
+      try { var b = JSON.parse((((data || {}).prov || {}).__BANCOS__ || {}).credito || '{}'); ok(soloDigitos((b.__cargo__ || {}).cta || '')); } catch(e){ ok(''); }
+    };
+    var s = document.createElement('script'); s.async = true; s.src = API_FACT + '?callback=' + cb + '&ts=' + Date.now();
+    s.onerror = function(){ if (!listo) { listo = true; ok(''); } };
+    document.body.appendChild(s);
+    setTimeout(function(){ if (!listo) { listo = true; ok(''); } }, 20000);
+  });
+}
+async function abrirTef(silencioso){
+  if (tefEstado === 'abriendo' || tefEstado === 'abierto') return;
+  if (silencioso && !ls.get('platon_clave') && !ls.get('correo_clave')) return;
+  tefEstado = 'abriendo'; tefError = ''; render();
+  try {
+    if (silencioso) { if (!(await permisoGuardado())) { tefEstado = 'cerrado'; render(); return; } }
+    else await permiso();
+    var d = await bajar('remuneraciones.json');
+    var full = await descifrar(d.caja);
+    var e = full.estado || {};
+    TRAB_FULL = e.trabajadores || [];
+    TEF = e.tef && !e.tef.tapado ? e.tef : {personas:[], meses:{}};
+    tefEstado = 'abierto'; render();
+    cargoFacturas().then(function(c){ CARGO_FACT = c; render(); });
+  } catch(err){
+    tefEstado = 'error'; tefError = err && err.message || 'No se pudo abrir.'; render();
+  }
+}
+async function permisoGuardado(){   // como permiso(), pero sin mostrar el formulario
+  if (ENVIO && ENVIO.token) return true;
+  for (var k of ['platon_clave', 'correo_clave']){
+    var g = ls.get(k); if (!g) continue;
+    try { await conClave(g); if (ENVIO && ENVIO.token) return true; } catch(e){}
+  }
+  return false;
+}
+function buildTef(st){
+  var mes = st.mes;
+  var box = el('section', {cls:'liq tef'}, [el('h2', null, ['Transferencias', el('small', {text: mes + ' · archivo TEF Banco de Chile'})])]);
+  if (tefEstado !== 'abierto') {
+    var msg = tefEstado === 'abriendo' ? 'Abriendo datos bancarios…' : (tefEstado === 'error' ? 'No se pudo abrir: ' + tefError : 'Los datos bancarios están protegidos. Se abren con la contraseña de siempre (una vez por dispositivo).');
+    box.appendChild(el('div', {cls:'table-box'}, [el('div', {cls:'vacio'}, [msg, tefEstado === 'abriendo' ? null : el('div', {style:'margin-top:10px'}, [
+      el('button', {cls:'btn primary', type:'button', text:'Abrir transferencias', onclick:function(){ abrirTef(false); }})])])]));
+    return box;
+  }
+  var tm = tefMes(mes); tm.pagos = tm.pagos || {};
+  function pago(p){ return tm.pagos[p.id] = tm.pagos[p.id] || {}; }
+  function cambio(){ tefSucio = true; }
+  var cargo = cargoActual();
+  var ci = el('input', {id:'tef-cargo', type:'text', inputmode:'numeric', value:cargo, placeholder:'N° de cuenta', 'aria-label':'Cuenta de cargo'});
+  ci.addEventListener('change', function(){ var v = soloDigitos(ci.value); if (v && v !== CARGO_FACT) TEF.cargo = v; else delete TEF.cargo; cambio(); render(); });
+  box.appendChild(el('div', {cls:'cfg'}, [
+    el('span', null, [el('b', {text:'RUT empresa: '}), RUT_EMPRESA + ' (Anasep)']),
+    el('label', null, [el('b', {text:'Cuenta de cargo: '}), ci]),
+    el('span', {text: !cargo ? 'Falta: es la cuenta del Banco de Chile desde donde se paga.' : (!TEF.cargo && CARGO_FACT ? 'La misma de las facturas.' : '')})
+  ]));
+  var heads = ['Transferir','Nombre','RUT','Banco','Tipo de cuenta','N° de cuenta','E-mail','Monto','Estado',''];
+  var tb = el('tbody'), totalOk = 0, nOk = 0;
+  tm.lista.forEach(function(id, i){
+    var p = persona(id); if (!p) return;
+    var si = marcado(mes, p), monto = montoDe(mes, p), falta = faltaDe(p, monto), banco = BANCO_BY_K[p.banco];
+    var chk = el('input', {id:'tef-si-' + i, type:'checkbox', 'aria-label':'Transferir a ' + (p.nombre || '')}); chk.checked = si;
+    chk.addEventListener('change', function(){ pago(p).si = chk.checked; cambio(); render(); });
+    function txt(campo, cls, extra){
+      var inp = el('input', Object.assign({id:'tef-' + campo + '-' + i, cls:cls, type:'text', value:p[campo] || '', 'aria-label':campo}, extra || {}));
+      inp.addEventListener('input', function(){ p[campo] = inp.value.trim(); cambio(); });
+      inp.addEventListener('change', function(){ render(); });
+      return el('td', null, [inp]);
+    }
+    var bs = el('select', {id:'tef-banco-' + i, 'aria-label':'Banco'}, [el('option', {value:'', text:'—'})].concat(BANCOS_CL.map(function(b){
+      var o = el('option', {value:b.k, text:b.n}); if (b.k === p.banco) o.selected = true; return o; })));
+    bs.addEventListener('change', function(){ p.banco = bs.value; if (BANCO_BY_K[p.banco] && BANCO_BY_K[p.banco].chile) p.tipo = ''; cambio(); render(); });
+    var tcell;
+    if (banco && banco.chile) tcell = el('td', {text:'—'});
+    else {
+      var ts = el('select', {id:'tef-tipo-' + i, 'aria-label':'Tipo de cuenta'}, [['', '—'], ['CTD', 'CTD (corriente / vista)'], ['JUV', 'JUV (cuenta RUT / juvenil)']].map(function(o){
+        var op = el('option', {value:o[0], text:o[1]}); if (o[0] === (p.tipo || '')) op.selected = true; return op; }));
+      ts.addEventListener('change', function(){ p.tipo = ts.value; cambio(); render(); });
+      tcell = el('td', null, [ts]);
+    }
+    var mi = el('input', {id:'tef-monto-' + i, cls:'n', type:'text', inputmode:'numeric', value: isNum(monto) ? miles(monto) : '', placeholder:'Escribir monto', 'aria-label':'Monto'});
+    mi.addEventListener('change', function(){ var v = soloDigitos(mi.value); pago(p).monto = v ? Number(v) : null; cambio(); render(); });
+    if (si && !falta.length) { totalOk += Math.round(monto); nOk++; }
+    tb.appendChild(el('tr', {cls: si ? null : 'off'}, [
+      el('td', {style:'text-align:center'}, [chk]), txt('nombre', 't'), txt('rut', 'rut', {placeholder:'12.345.678-9'}),
+      el('td', null, [bs]), tcell, txt('cuenta', 'cta', {inputmode:'numeric'}), txt('email', 'mail', {type:'email', placeholder:'opcional'}),
+      el('td', null, [mi]),
+      el('td', {cls: !si ? null : (falta.length ? 'falta' : 'ok'), text: !si ? 'No se transfiere' : (falta.length ? 'Falta: ' + falta.join(', ').replace(/sin /g, '') : 'Listo')}),
+      el('td', null, [el('button', {cls:'btn small', type:'button', text:'Quitar', onclick:function(){ tm.lista.splice(tm.lista.indexOf(id), 1); delete tm.pagos[id]; cambio(); render(); }})])
+    ]));
+  });
+  tb.appendChild(el('tr', {cls:'total'}, [el('td'), el('td', {text:'TOTAL A TRANSFERIR'}), el('td', {text: nOk + ' persona(s)'}), el('td'), el('td'), el('td'), el('td'),
+    el('td', {cls:'num', text: miles(totalOk)}), el('td'), el('td')]));
+  box.appendChild(el('div', {cls:'table-box'}, [el('table', null, [el('thead', null, [el('tr', null, heads.map(function(x){ return el('th', {text:x}); }))]), tb])]));
+  var fueraLista = TEF.personas.filter(function(p){ return tm.lista.indexOf(p.id) < 0; });
+  box.appendChild(el('div', {cls:'actions', style:'margin-top:10px'}, [
+    el('button', {cls:'btn', type:'button', text:'Agregar persona', onclick:function(){
+      var p = {id:nuevaId(), nombre:'', rut:'', banco:'', tipo:'', cuenta:'', email:''}; TEF.personas.push(p); tm.lista.push(p.id); cambio(); render();
+      setTimeout(function(){ var x = document.getElementById('tef-nombre-' + (tm.lista.length - 1)); if (x) x.focus(); }, 0); }})
+  ].concat(fueraLista.map(function(p){ return el('button', {cls:'chip', type:'button', text:'+ ' + (p.nombre || '(sin nombre)'), title:'Volver a agregar este mes',
+      onclick:function(){ tm.lista.push(p.id); cambio(); render(); }}); }))));
+  box.appendChild(el('div', {cls:'actions', style:'margin-top:10px'}, [
+    el('button', {cls:'btn primary', type:'button', text: tefSucio ? 'Guardar transferencias' : 'Guardado', disabled: tefSucio ? null : 'disabled', onclick:function(){ guardarTef(); }}),
+    el('button', {cls:'btn verde', type:'button', text:'↓ Descargar TEF', onclick:function(){ descargarTEF(mes); }})
+  ]));
+  box.appendChild(el('p', {cls:'notes', style:'margin-top:8px'}, [el('b', {text:'Cómo funciona:'}),
+    ' el monto parte del Sueldo Líquido de la liquidación del mes (si no está, escríbelo). El archivo trae solo a quienes estén marcados, con monto y datos completos; ' +
+    'motivo y asunto: "Liquidación ' + nombreMes(mes) + '". Súbelo en el Banco de Chile, en Transferencias › Carga masiva (formato TEF). ' +
+    'Los datos bancarios se guardan cifrados y se recuerdan para los meses siguientes.']));
+  return box;
 }
 
 /* ---------- datos (rama platon-datos del repo) ----------
@@ -655,7 +911,7 @@ document.addEventListener('visibilitychange', function(){
   if (!document.hidden && !espera && mode !== 'edit' && !pending) cargar().then(render).catch(function(){});
 });
 render();
-cargar().then(function(){ statusMsg = ''; render(); }).catch(function(e){ setStatus(e.message, true); });
+cargar().then(function(){ statusMsg = ''; render(); abrirTef(true); }).catch(function(e){ setStatus(e.message, true); });
 })();
 </script>
 </body>
