@@ -11,6 +11,7 @@ on:
     paths:
       - "platon/horarios.py"
       - "platon/remu-semilla.json"
+      - "platon/remu-liquidaciones.json"
       - ".github/workflows/platon_horarios.yml"
   workflow_dispatch:
     inputs:

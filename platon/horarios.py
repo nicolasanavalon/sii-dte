@@ -39,6 +39,9 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  #
 FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MES = re.compile(r"^\d{4}-\d{2}$")
 SEMILLA_REMU = Path(__file__).resolve().parent / "remu-semilla.json"
+# Liquidaciones de la contadora (selladas con la llave pública). Se agregan a la planilla solo si ese mes
+# todavía no tiene liquidaciones, así no pisan lo que se haya editado en la página.
+LIQ_REMU = Path(__file__).resolve().parent / "remu-liquidaciones.json"
 
 
 def env(n):
@@ -148,6 +151,18 @@ def remuneraciones(carpeta, clave, accion):
             meses[m["mes"]] = m
             cambio = True
             print(f"Remuneraciones {m['mes']} importadas.")
+    if LIQ_REMU.exists() and datos.get("estado"):
+        try:
+            liq = cripto.abrir_sello(json.loads(LIQ_REMU.read_text()), llave_importar(clave))
+        except Exception as e:
+            liq = {}
+            print(f"No pude abrir {LIQ_REMU.name}: {type(e).__name__}")
+        dest = datos["estado"].setdefault("liquidaciones", {})
+        for mes, filas in (liq.get("liquidaciones") or {}).items():
+            if isinstance(filas, list) and filas and not dest.get(mes):
+                dest[mes] = filas
+                cambio = True
+                print(f"Liquidaciones de {mes} importadas ({len(filas)} trabajadores).")
     publico = carpeta / "remuneraciones-publico.json"
     if cambio:
         actualizado = datetime.now(timezone.utc).isoformat(timespec="seconds")
