@@ -315,6 +315,11 @@ function liqDe(st, mes){
 function buildLiq(st, mes, anterior){
   var edit = mode === 'edit';
   var filas = edit ? liqDe(st, mes) : ((st.liquidaciones || {})[mes] || []);
+  if (anterior && !edit) {
+    // El mes actual manda: mismas personas y mismo orden; quien ya no está, no se muestra.
+    var actuales = (st.liquidaciones || {})[st.mes] || [];
+    if (actuales.length && filas.length) filas = actuales.map(function(a){ return liqDePersona(filas, {nombre: a.nombre}) || {nombre: a.nombre}; });
+  }
   var titulo = el('h2', null, [anterior ? 'Mes anterior' : 'Liquidaciones', el('small', {text: mes})]);
   var box = el('section', {cls:'liq' + (anterior ? ' anterior' : '')}, [titulo]);
   if (!filas.length && !edit) {
