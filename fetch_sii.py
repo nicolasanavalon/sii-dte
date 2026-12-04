@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# refresco manual solicitado por el usuario el 2026-11-10 (token OneDrive renovado)
+# refresco manual solicitado por el usuario el 2026-12-04 (facturas nuevas)
 """
 Descarga el Registro de Compra (DTE) desde el SII y regenera el dashboard (index.html).
 
