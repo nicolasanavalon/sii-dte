@@ -24,6 +24,7 @@ Remuneraciones (página platon/remuneraciones.html) usan la misma rama y la mism
     quedan solo en la copia cifrada y se recuperan por esa huella al guardar.
 """
 import hashlib
+import unicodedata
 import json
 import os
 import re
@@ -42,6 +43,8 @@ SEMILLA_REMU = Path(__file__).resolve().parent / "remu-semilla.json"
 # Liquidaciones de la contadora (selladas con la llave pública). Se agregan a la planilla solo si ese mes
 # todavía no tiene liquidaciones, así no pisan lo que se haya editado en la página.
 LIQ_REMU = Path(__file__).resolve().parent / "remu-liquidaciones.json"
+# Datos bancarios para Transferencias (TEF), sellados con la llave pública; se cargan una sola vez.
+BANCOS_REMU = Path(__file__).resolve().parent / "remu-bancos.json"
 
 
 def env(n):
@@ -83,6 +86,13 @@ def tapar(r):
     return r[:6] + re.sub(r"[0-9kK]", "•", r[6:]) if r else r
 
 
+def clave_nombre(s):
+    """Igual que sinTildes() de la página: mayúsculas, sin tildes, solo letras y espacios."""
+    s = unicodedata.normalize("NFD", str(s or "").upper())
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", re.sub(r"[^A-Z ]", " ", s)).strip()
+
+
 def estado_valido(e):
     if not isinstance(e, dict) or not isinstance(e.get("trabajadores"), list):
         raise ValueError("La planilla no tiene trabajadores.")
@@ -100,6 +110,12 @@ def restaurar(nuevo, viejo):
     a, va = nuevo.get("asistencia") or {}, viejo.get("asistencia") or {}
     if a.get("tapada") and va and a.get("archivo") == va.get("archivo") and a.get("cargado") == va.get("cargado"):
         nuevo["asistencia"] = va   # misma asistencia: se mantiene la guardada (con RUT completos)
+    if (nuevo.get("tef") or {}).get("tapado"):
+        # La página no abrió las transferencias (datos bancarios): se mantienen las guardadas.
+        if viejo.get("tef"):
+            nuevo["tef"] = viejo["tef"]
+        else:
+            nuevo.pop("tef", None)
     return nuevo
 
 
@@ -117,6 +133,8 @@ def publico_estado(e):
             if i >= ini and isinstance(f, list) and len(f) > 1:
                 f[1] = tapar(f[1])
         a["tapada"] = True
+    if e.get("tef"):
+        e["tef"] = {"tapado": True}   # datos bancarios: solo en la copia cifrada
     return e
 
 
@@ -163,6 +181,28 @@ def remuneraciones(carpeta, clave, accion):
                 dest[mes] = filas
                 cambio = True
                 print(f"Liquidaciones de {mes} importadas ({len(filas)} trabajadores).")
+    if BANCOS_REMU.exists() and datos.get("estado"):
+        try:
+            ban = cripto.abrir_sello(json.loads(BANCOS_REMU.read_text()), llave_importar(clave))
+        except Exception as e:
+            ban = {}
+            print(f"No pude abrir {BANCOS_REMU.name}: {type(e).__name__}")
+        marca = hashlib.sha256(json.dumps(ban, sort_keys=True).encode()).hexdigest()[:16] if ban else ""
+        tef = datos["estado"].setdefault("tef", {"personas": [], "meses": {}})
+        if marca and tef.get("bancos_importados") != marca:
+            personas = tef.setdefault("personas", [])
+            for nueva in ban.get("personas", []):
+                k = clave_nombre(nueva.get("nombre"))
+                p = next((x for x in personas if x.get("trab") == k or clave_nombre(x.get("nombre")) == k), None)
+                if p is None:
+                    p = {"id": "p" + hashlib.sha256(k.encode()).hexdigest()[:10], "trab": k}
+                    personas.append(p)
+                for campo in ("nombre", "rut", "banco", "tipo", "cuenta", "email"):
+                    if nueva.get(campo) and not p.get(campo):   # solo completa lo que falta
+                        p[campo] = nueva[campo]
+            tef["bancos_importados"] = marca
+            cambio = True
+            print(f"Transferencias: datos bancarios de {len(ban.get('personas', []))} personas importados.")
     publico = carpeta / "remuneraciones-publico.json"
     if cambio:
         actualizado = datetime.now(timezone.utc).isoformat(timespec="seconds")
