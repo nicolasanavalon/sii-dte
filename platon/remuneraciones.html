@@ -69,10 +69,35 @@ tr.total td{background:var(--head-bg);font-weight:700}
 .prop table{min-width:1100px}
 .prop td{white-space:nowrap}
 /* Transferencias (TEF Banco de Chile) */
-.tef table{min-width:1180px}
 .tef td{white-space:nowrap}
 .tef td input,.tef td select{font-size:15px}
 .tef td input.cta{min-width:130px}
+.liq.tef table{min-width:0}
+.tef td.nom{text-align:left}
+.tef .ficha label{flex:1 1 150px}
+.tef .ficha input,.tef .ficha select{min-width:0!important;width:100%}
+.tef td.nom small.est{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-top:2px}
+.tef td.nom small.est.ok{color:var(--green)}
+.tef td.nom small.est.falta{color:var(--warn);min-width:0}
+@media (max-width:640px){
+  .tef th:nth-child(3),.tef td.cta-res,.tef tr.total td:nth-child(3){display:none}
+  .tef td input.n{min-width:0;width:96px;font-size:16px;padding:4px 6px}
+  .tef td .btn.small{font-size:12px;padding:4px 7px}
+  .tef .ficha label{flex-basis:100%}
+  .tef tr.datos td:first-child{display:none}
+  .tef th,.tef td{padding:7px 6px}
+  .tef td.nom{white-space:normal}
+  .tef .falta{min-width:0;font-size:12px}
+  .tef td .actions{flex-direction:column;gap:4px}
+}
+.tef td.nom{font-weight:600}
+.tef td.cta-res{color:var(--muted);font-size:13px}
+.tef td input.n{max-width:130px}
+.tef tr.datos td{background:var(--mark)}
+.tef .ficha{display:flex;flex-wrap:wrap;gap:10px 14px;white-space:normal}
+.tef .ficha label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);font-weight:600}
+.tef .ficha input,.tef .ficha select{font:inherit;font-size:15px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--fg);min-width:150px}
+#tef-agregar{font:inherit;font-size:15px;font-weight:600;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);max-width:100%}
 .tef td input.mail{min-width:190px}
 .tef td input.rut{min-width:115px}
 .tef tr.off td{opacity:.55}
@@ -603,7 +628,7 @@ function fld(val, len, align, fill){
   return align === 'R' ? s.padStart(len, fill) : s.padEnd(len, fill);
 }
 
-var TEF = null, TRAB_FULL = [], tefEstado = 'cerrado', tefError = '', tefSucio = false, CARGO_FACT = '';
+var TEF = null, tefEditando = null, TRAB_FULL = [], tefEstado = 'cerrado', tefError = '', tefSucio = false, CARGO_FACT = '';
 function tefClave(nombre){ return sinTildes(nombre); }
 function rutReal(t){
   if (t.rut && String(t.rut).indexOf('•') < 0) return t.rut;
@@ -618,7 +643,8 @@ function tefMes(mes){
   var lista = [];
   S.trabajadores.forEach(function(t){
     var k = tefClave(t.nombre); if (!k) return;
-    var p = TEF.personas.filter(function(x){ return x.trab === k; })[0];
+    var p = TEF.personas.filter(function(x){ return x.trab === k || (!x.trab && tefClave(x.nombre) === k); })[0];
+    if (p) p.trab = k;
     if (!p) { p = {id:nuevaId(), trab:k, nombre:t.nombre, rut:rutReal(t), banco:'', tipo:'', cuenta:'', email:''}; TEF.personas.push(p); }
     else if (!p.rut) p.rut = rutReal(t);
     lista.push(p.id);
@@ -691,6 +717,8 @@ function descargarTEF(mes){
   else setStatus('Archivo TEF descargado: ' + g.lines.length + ' transferencia(s)' + (chunks.length > 1 ? ' en ' + chunks.length + ' archivos' : '') + '.');
 }
 function guardarTef(msg){
+  TEF.personas = TEF.personas.filter(function(p){ return p.trab || [p.nombre, p.rut, p.cuenta].some(function(x){ return String(x || '').trim(); }); });
+  Object.keys(TEF.meses || {}).forEach(function(m){ TEF.meses[m].lista = TEF.meses[m].lista.filter(function(id){ return persona(id); }); });
   var ns = JSON.parse(JSON.stringify(S)); ns.tef = JSON.parse(JSON.stringify(TEF));
   tefSucio = false;
   save(ns, msg || 'Transferencias guardadas.');
@@ -720,6 +748,8 @@ async function abrirTef(silencioso){
     var e = full.estado || {};
     TRAB_FULL = e.trabajadores || [];
     TEF = e.tef && !e.tef.tapado ? e.tef : {personas:[], meses:{}};
+    TEF.personas = (TEF.personas || []).filter(function(p){ return p.trab || [p.nombre, p.rut, p.cuenta].some(function(x){ return String(x || '').trim(); }); });
+    Object.keys(TEF.meses || {}).forEach(function(m){ TEF.meses[m].lista = (TEF.meses[m].lista || []).filter(function(id){ return persona(id); }); });
     tefEstado = 'abierto'; render();
     cargoFacturas().then(function(c){ CARGO_FACT = c; render(); });
   } catch(err){
@@ -754,51 +784,67 @@ function buildTef(st){
     el('label', null, [el('b', {text:'Cuenta de cargo: '}), ci]),
     el('span', {text: !cargo ? 'Falta: es la cuenta del Banco de Chile desde donde se paga.' : (!TEF.cargo && CARGO_FACT ? 'La misma de las facturas.' : '')})
   ]));
-  var heads = ['Transferir','Nombre','RUT','Banco','Tipo de cuenta','N° de cuenta','E-mail','Monto','Estado',''];
+  // Vista simple: a quién se le paga y cuánto. Los datos bancarios se ven/cambian con "Editar" (ya quedan guardados).
+  var heads = ['Pagar', 'Nombre', 'Cuenta', 'Monto', ''];
   var tb = el('tbody'), totalOk = 0, nOk = 0;
   tm.lista.forEach(function(id, i){
     var p = persona(id); if (!p) return;
     var si = marcado(mes, p), monto = montoDe(mes, p), falta = faltaDe(p, monto), banco = BANCO_BY_K[p.banco];
     var chk = el('input', {id:'tef-si-' + i, type:'checkbox', 'aria-label':'Transferir a ' + (p.nombre || '')}); chk.checked = si;
     chk.addEventListener('change', function(){ pago(p).si = chk.checked; cambio(); render(); });
-    function txt(campo, cls, extra){
-      var inp = el('input', Object.assign({id:'tef-' + campo + '-' + i, cls:cls, type:'text', value:p[campo] || '', 'aria-label':campo}, extra || {}));
-      inp.addEventListener('input', function(){ p[campo] = inp.value.trim(); cambio(); });
-      inp.addEventListener('change', function(){ render(); });
-      return el('td', null, [inp]);
-    }
-    var bs = el('select', {id:'tef-banco-' + i, 'aria-label':'Banco'}, [el('option', {value:'', text:'—'})].concat(BANCOS_CL.map(function(b){
-      var o = el('option', {value:b.k, text:b.n}); if (b.k === p.banco) o.selected = true; return o; })));
-    bs.addEventListener('change', function(){ p.banco = bs.value; if (BANCO_BY_K[p.banco] && BANCO_BY_K[p.banco].chile) p.tipo = ''; cambio(); render(); });
-    var tcell;
-    if (banco && banco.chile) tcell = el('td', {text:'—'});
-    else {
-      var ts = el('select', {id:'tef-tipo-' + i, 'aria-label':'Tipo de cuenta'}, [['', '—'], ['CTD', 'Corriente'], ['JUV', 'Vista']].map(function(o){
-        var op = el('option', {value:o[0], text:o[1]}); if (o[0] === (p.tipo || '')) op.selected = true; return op; }));
-      ts.addEventListener('change', function(){ p.tipo = ts.value; cambio(); render(); });
-      tcell = el('td', null, [ts]);
-    }
-    var mi = el('input', {id:'tef-monto-' + i, cls:'n', type:'text', inputmode:'numeric', value: isNum(monto) ? miles(monto) : '', placeholder:'Escribir monto', 'aria-label':'Monto'});
+    var mi = el('input', {id:'tef-monto-' + i, cls:'n', type:'text', inputmode:'numeric', value: isNum(monto) ? miles(monto) : '', placeholder:'Monto', 'aria-label':'Monto de ' + (p.nombre || '')});
     mi.addEventListener('change', function(){ var v = soloDigitos(mi.value); pago(p).monto = v ? Number(v) : null; cambio(); render(); });
     if (si && !falta.length) { totalOk += Math.round(monto); nOk++; }
+    var cta = String(p.cuenta || '');
+    var abierta = tefEditando === id;
     tb.appendChild(el('tr', {cls: si ? null : 'off'}, [
-      el('td', {style:'text-align:center'}, [chk]), txt('nombre', 't'), txt('rut', 'rut', {placeholder:'12.345.678-9'}),
-      el('td', null, [bs]), tcell, txt('cuenta', 'cta', {inputmode:'numeric'}), txt('email', 'mail', {type:'email', placeholder:'opcional'}),
+      el('td', {style:'text-align:center'}, [chk]),
+      el('td', {cls:'nom'}, [p.nombre || '(sin nombre)', el('small', {cls: !si ? 'est' : (falta.length ? 'est falta' : 'est ok'),
+        text: !si ? 'No se transfiere' : (falta.length ? 'Falta: ' + falta.join(', ').replace(/sin /g, '') : 'Listo')})]),
+      el('td', {cls:'cta-res', text: banco ? (banco.n.replace(' / Edwards', '') + (cta ? ' ···' + cta.slice(-4) : '')) : '—'}),
       el('td', null, [mi]),
-      el('td', {cls: !si ? null : (falta.length ? 'falta' : 'ok'), text: !si ? 'No se transfiere' : (falta.length ? 'Falta: ' + falta.join(', ').replace(/sin /g, '') : 'Listo')}),
-      el('td', null, [el('button', {cls:'btn small', type:'button', text:'Quitar', onclick:function(){ tm.lista.splice(tm.lista.indexOf(id), 1); delete tm.pagos[id]; cambio(); render(); }})])
+      el('td', null, [el('div', {cls:'actions', style:'flex-wrap:nowrap'}, [
+        el('button', {cls:'btn small', type:'button', text: abierta ? 'Cerrar' : 'Editar', 'aria-expanded': abierta ? 'true' : 'false',
+          onclick:function(){ tefEditando = abierta ? null : id; render(); }}),
+        el('button', {cls:'btn small', type:'button', text:'Quitar', onclick:function(){ tm.lista.splice(tm.lista.indexOf(id), 1); delete tm.pagos[id]; if (tefEditando === id) tefEditando = null; cambio(); render(); }})])])
     ]));
+    if (abierta) {
+      function campo(nombre, k, extra){
+        var inp = el('input', Object.assign({id:'tef-' + k + '-' + i, type:'text', value:p[k] || '', 'aria-label':nombre}, extra || {}));
+        inp.addEventListener('input', function(){ p[k] = inp.value.trim(); cambio(); });
+        inp.addEventListener('change', function(){ render(); });
+        return el('label', null, [el('span', {text:nombre}), inp]);
+      }
+      var bs = el('select', {id:'tef-banco-' + i, 'aria-label':'Banco'}, [el('option', {value:'', text:'—'})].concat(BANCOS_CL.map(function(b){
+        var o = el('option', {value:b.k, text:b.n}); if (b.k === p.banco) o.selected = true; return o; })));
+      bs.addEventListener('change', function(){ p.banco = bs.value; if (BANCO_BY_K[p.banco] && BANCO_BY_K[p.banco].chile) p.tipo = ''; cambio(); render(); });
+      var campos = [campo('Nombre', 'nombre'), campo('RUT', 'rut', {placeholder:'12.345.678-9'}), el('label', null, [el('span', {text:'Banco'}), bs])];
+      if (!(banco && banco.chile)) {
+        var ts = el('select', {id:'tef-tipo-' + i, 'aria-label':'Tipo de cuenta'}, [['', '—'], ['CTD', 'Corriente'], ['JUV', 'Vista']].map(function(o){
+          var op = el('option', {value:o[0], text:o[1]}); if (o[0] === (p.tipo || '')) op.selected = true; return op; }));
+        ts.addEventListener('change', function(){ p.tipo = ts.value; cambio(); render(); });
+        campos.push(el('label', null, [el('span', {text:'Tipo de cuenta'}), ts]));
+      }
+      campos.push(campo('N° de cuenta', 'cuenta', {inputmode:'numeric'}), campo('E-mail (opcional)', 'email', {type:'email'}));
+      tb.appendChild(el('tr', {cls:'datos'}, [el('td'), el('td', {colspan:'4'}, [el('div', {cls:'ficha'}, campos)])]));
+    }
   });
-  tb.appendChild(el('tr', {cls:'total'}, [el('td'), el('td', {text:'TOTAL A TRANSFERIR'}), el('td', {text: nOk + ' persona(s)'}), el('td'), el('td'), el('td'), el('td'),
-    el('td', {cls:'num', text: miles(totalOk)}), el('td'), el('td')]));
+  tb.appendChild(el('tr', {cls:'total'}, [el('td'), el('td', {cls:'nom', text:'TOTAL A TRANSFERIR'}), el('td', {text: nOk + ' persona(s)'}),
+    el('td', {cls:'num', text: miles(totalOk)}), el('td')]));
   box.appendChild(el('div', {cls:'table-box'}, [el('table', null, [el('thead', null, [el('tr', null, heads.map(function(x){ return el('th', {text:x}); }))]), tb])]));
-  var fueraLista = TEF.personas.filter(function(p){ return tm.lista.indexOf(p.id) < 0; });
-  box.appendChild(el('div', {cls:'actions', style:'margin-top:10px'}, [
-    el('button', {cls:'btn', type:'button', text:'Agregar persona', onclick:function(){
-      var p = {id:nuevaId(), nombre:'', rut:'', banco:'', tipo:'', cuenta:'', email:''}; TEF.personas.push(p); tm.lista.push(p.id); cambio(); render();
-      setTimeout(function(){ var x = document.getElementById('tef-nombre-' + (tm.lista.length - 1)); if (x) x.focus(); }, 0); }})
-  ].concat(fueraLista.map(function(p){ return el('button', {cls:'chip', type:'button', text:'+ ' + (p.nombre || '(sin nombre)'), title:'Volver a agregar este mes',
-      onclick:function(){ tm.lista.push(p.id); cambio(); render(); }}); }))));
+  // Agregar: se elige de una lista desplegable entre las personas ya registradas (con sus cuentas guardadas).
+  var disponibles = TEF.personas.filter(function(p){ return tm.lista.indexOf(p.id) < 0 && String(p.nombre || '').trim(); })
+    .sort(function(a, b){ return String(a.nombre).localeCompare(String(b.nombre), 'es'); });
+  var add = el('select', {id:'tef-agregar', 'aria-label':'Agregar persona'}, [el('option', {value:'', text: disponibles.length ? 'Agregar persona…' : 'Agregar persona… (no hay más registradas)'})]
+    .concat(disponibles.map(function(p){ return el('option', {value:p.id, text:p.nombre}); }))
+    .concat([el('option', {value:'__nueva__', text:'＋ Registrar una persona nueva'})]));
+  add.addEventListener('change', function(){
+    var v = add.value; if (!v) return;
+    if (v === '__nueva__') { var p = {id:nuevaId(), nombre:'', rut:'', banco:'', tipo:'', cuenta:'', email:''}; TEF.personas.push(p); tm.lista.push(p.id); tefEditando = p.id; }
+    else tm.lista.push(v);
+    cambio(); render();
+  });
+  box.appendChild(el('div', {cls:'actions', style:'margin-top:10px'}, [add]));
   box.appendChild(el('div', {cls:'actions', style:'margin-top:10px'}, [
     el('button', {cls:'btn primary', type:'button', text: tefSucio ? 'Guardar transferencias' : 'Guardado', disabled: tefSucio ? null : 'disabled', onclick:function(){ guardarTef(); }}),
     el('button', {cls:'btn verde', type:'button', text:'↓ Descargar TEF', onclick:function(){ descargarTEF(mes); }})

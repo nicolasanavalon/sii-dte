@@ -43,6 +43,8 @@ SEMILLA_REMU = Path(__file__).resolve().parent / "remu-semilla.json"
 # Liquidaciones de la contadora (selladas con la llave pública). Se agregan a la planilla solo si ese mes
 # todavía no tiene liquidaciones, así no pisan lo que se haya editado en la página.
 LIQ_REMU = Path(__file__).resolve().parent / "remu-liquidaciones.json"
+# Liquidaciones que faltaban en un mes ya cargado (se agregan solo las personas que no están; una sola vez).
+LIQ_EXTRA = Path(__file__).resolve().parent / "remu-liquidaciones-extra.json"
 # Datos bancarios para Transferencias (TEF), sellados con la llave pública; se cargan una sola vez.
 BANCOS_REMU = Path(__file__).resolve().parent / "remu-bancos.json"
 
@@ -181,6 +183,24 @@ def remuneraciones(carpeta, clave, accion):
                 dest[mes] = filas
                 cambio = True
                 print(f"Liquidaciones de {mes} importadas ({len(filas)} trabajadores).")
+    if LIQ_EXTRA.exists() and datos.get("estado"):
+        try:
+            extra = cripto.abrir_sello(json.loads(LIQ_EXTRA.read_text()), llave_importar(clave))
+        except Exception as e:
+            extra = {}
+            print(f"No pude abrir {LIQ_EXTRA.name}: {type(e).__name__}")
+        marca = hashlib.sha256(json.dumps(extra, sort_keys=True).encode()).hexdigest()[:16] if extra else ""
+        if marca and datos["estado"].get("liq_extra_importadas") != marca:
+            dest = datos["estado"].setdefault("liquidaciones", {})
+            for mes, filas in (extra.get("liquidaciones") or {}).items():
+                actuales = dest.setdefault(mes, [])
+                hay = {clave_nombre(f.get("nombre")) for f in actuales}
+                nuevas = [f for f in filas if clave_nombre(f.get("nombre")) not in hay]
+                actuales.extend(nuevas)
+                if nuevas:
+                    print(f"Liquidaciones de {mes}: {len(nuevas)} personas agregadas.")
+            datos["estado"]["liq_extra_importadas"] = marca
+            cambio = True
     if BANCOS_REMU.exists() and datos.get("estado"):
         try:
             ban = cripto.abrir_sello(json.loads(BANCOS_REMU.read_text()), llave_importar(clave))
@@ -195,7 +215,7 @@ def remuneraciones(carpeta, clave, accion):
                 k = clave_nombre(nueva.get("nombre"))
                 p = next((x for x in personas if x.get("trab") == k or clave_nombre(x.get("nombre")) == k), None)
                 if p is None:
-                    p = {"id": "p" + hashlib.sha256(k.encode()).hexdigest()[:10], "trab": k}
+                    p = {"id": "p" + hashlib.sha256(k.encode()).hexdigest()[:10]}   # la página lo enlaza al trabajador por nombre
                     personas.append(p)
                 for campo in ("nombre", "rut", "banco", "tipo", "cuenta", "email"):
                     if nueva.get(campo) and not p.get(campo):   # solo completa lo que falta
