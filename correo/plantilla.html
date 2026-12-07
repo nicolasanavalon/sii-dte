@@ -1271,13 +1271,14 @@ async function cargarOT(m){
   try {
     const XLSX = await cargarXLSX(), ots = [];
     for (const f of lista) {
-      try { const d = leerOT(XLSX, new Uint8Array(await (await archivo(f)).arrayBuffer()), f.nombre); if (d.esOT) ots.push({...d, archivo: f.nombre}); } catch(e) {}
+      try { const buf = new Uint8Array(await (await archivo(f)).arrayBuffer()), d = leerOT(XLSX, buf, f.nombre); if (d.esOT) ots.push({...d, archivo: f.nombre, ref: f.ref, buf}); } catch(e) {}
     }
     if (!ots.length) { aviso("Ninguna planilla de este correo tiene el formato de una OT. No se subió nada.", "mal", 8000); return; }
     if (ots.length > 1) { OTC = {elegir: ots}; pintarOT(); aviso("", "", 1); return; }
     await subirOT(ots[0]);
   } catch(e) { aviso("No se pudo cargar la OT: " + esc(e.message), "mal", 8000); }
 }
+const aBase64 = u8 => { let t = ""; for (let i = 0; i < u8.length; i += 8192) t += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(t); };
 const conTope = (url, opts, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, {...opts, signal: c.signal}).finally(() => clearTimeout(t)); };
 // Filas listas para el taller (mismo formato que la app del taller).
 const filaTaller = (o, x) => ({uid: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ot: String(o.ot).trim(), cliente: o.cliente,
@@ -1287,7 +1288,7 @@ const filaTaller = (o, x) => ({uid: "r" + Date.now().toString(36) + Math.random(
 async function subirOTServidor(o, forzar){
   const id = "ot" + Math.random().toString(36).slice(2, 9);
   aviso(`🧵 Cargando OT ${esc(o.ot)} al taller desde el servidor… (unos segundos)`, "", 0);
-  await pedidoOD({ modo: "cargar_ot", id, ot: o.ot, forzar: !!forzar, filas: o.filas.map(x => filaTaller(o, x)) });
+  await pedidoOD({ modo: "cargar_ot", id, ot: o.ot, forzar: !!forzar, archivo: o.archivo || "", ref: o.ref || "", filas: o.filas.map(x => filaTaller(o, x)) });
   const fin = Date.now() + 4 * 60000;
   while (Date.now() < fin) {
     await new Promise(r => setTimeout(r, 8000));
@@ -1297,7 +1298,7 @@ async function subirOTServidor(o, forzar){
       if (r.revisar) { avisarRevision(o, [r.revisar], true); return; }
       if (r.error) aviso(`No se pudo cargar la OT ${esc(o.ot)}: ${esc(r.error)}`, "mal", 9000);
       else aviso(r.agregadas ? `🧵 OT ${esc(o.ot)} cargada: ${r.agregadas} fila${r.agregadas === 1 ? "" : "s"} agregada${r.agregadas === 1 ? "" : "s"} al taller${r.ya ? ` (${r.ya} ya estaba${r.ya === 1 ? "" : "n"})` : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`
-        : `🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada).`, r.agregadas ? "bien" : "", 9000);
+        : `🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada)${r.anexo ? "; agregué la planilla a Anexos" : ""}.`, r.agregadas || r.anexo ? "bien" : "", 9000);
       return;
     }
   }
@@ -1318,7 +1319,7 @@ async function subirOT(o, forzar){
     avisarRevision(o, [`En el taller ya hay ${OTC.existentes} fila(s) de la OT ${o.ot} y esta planilla trae filas distintas (${lista}). Puede ser una OT corregida: revisa qué hay que cambiar en el taller antes de agregar.`], true);
     return;
   }
-  if (!nuevas.length) { OTC = null; pintarOT(); aviso(`🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada).`, "", 7000); return; }
+  if (!nuevas.length && OTC.tieneAnexo) { OTC = null; pintarOT(); aviso(`🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller, con su planilla (no se repitió nada).`, "", 7000); return; }
   await accionOT("agregar");
 }
 let DOC_TALLER = null;
@@ -1330,6 +1331,7 @@ async function revisarTaller(){
   }
   const doc = DOC_TALLER.doc, ya = (doc.rows || []).filter(x => String(x.ot) === String(OTC.ot));
   OTC.seq = doc.seq || 1; OTC.existentes = ya.length;
+  OTC.tieneAnexo = ((doc.anexosOT || {})[String(OTC.ot)] || []).some(a => nOT(a.nombre) === nOT(OTC.archivo));
   const clave = x => nOT(x.producto) + "|" + nOT(x.medida).replace(/\s/g, "");
   const hay = new Set(ya.map(clave));
   for (const x of OTC.filas) { x.existe = hay.has(clave(x)); x.usar = !x.existe; }
@@ -1375,10 +1377,13 @@ async function accionOT(a){
   if (a === "todas") { const xs = OTC.elegir; for (const x of xs) { try { await subirOT(x); } catch(e) { aviso("No se pudo cargar la OT " + esc(x.ot) + ": " + esc(e.message), "mal", 8000); } } return; }
   if (a !== "agregar") return;
   const filas = OTC.filas.filter(x => x.usar);
-  if (!filas.length || !String(OTC.ot).trim()) { aviso("Falta el número de OT o no hay filas marcadas.", "mal", 5000); return; }
+  if ((!filas.length && OTC.tieneAnexo) || !String(OTC.ot).trim()) { aviso("Falta el número de OT o no hay filas marcadas.", "mal", 5000); return; }
   OTC.estado = "Agregando al taller…"; pintarOT();
   let seq = OTC.seq || 1;
   const ops = filas.map(x => { seq++; return {op: "addRow", seq, row: filaTaller(OTC, x)}; });
+  // La planilla de la OT queda como anexo de la OT (igual que «Agregar anexo» en la app del taller), si no estaba.
+  if (!OTC.tieneAnexo && OTC.buf) ops.push({op: "addAnexo", ot: String(OTC.ot).trim(), anexo: {id: "a" + Date.now(), nombre: OTC.archivo, tipo: "excel",
+    dataUrl: "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + aBase64(OTC.buf)}});
   try {
     const r = await conTope(TALLER_URL, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({_patch: true, ops})}, 30000);
     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -1386,7 +1391,8 @@ async function accionOT(a){
     DOC_TALLER = null;
     const ya = OTC.filas.length - filas.length, ot = OTC.ot;
     OTC = null; pintarOT();
-    aviso(`🧵 OT ${esc(ot)} cargada: ${filas.length} fila${filas.length === 1 ? "" : "s"} agregada${filas.length === 1 ? "" : "s"} al taller${ya ? ` (${ya} ya estaba${ya === 1 ? "" : "n"})` : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`, "bien", 9000);
+    const conAnexo = ops.some(x => x.op === "addAnexo");
+    aviso(`🧵 OT ${esc(ot)}: ${filas.length ? `${filas.length} fila${filas.length === 1 ? "" : "s"} agregada${filas.length === 1 ? "" : "s"}` : "las filas ya estaban"}${ya && filas.length ? ` (${ya} ya estaba${ya === 1 ? "" : "n"})` : ""}${conAnexo ? " y la planilla quedó en Anexos" : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`, "bien", 9000);
     return;
   } catch(e) {
     const o = {...OTC, filas}; OTC = null; pintarOT();
