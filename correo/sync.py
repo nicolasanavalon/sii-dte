@@ -1550,13 +1550,23 @@ def cargar_ot_taller(estado, p):
             res["revisar"] = (f"En el taller ya hay {len(ya)} fila(s) de la OT {res['ot']} y esta planilla trae filas distintas. "
                               "Puede ser una OT corregida: revisa qué hay que cambiar en el taller antes de agregar.")
             ops = []
+        # La planilla de la OT como anexo de la OT (si no estaba).
+        anexos = (doc.get("anexosOT") or {}).get(res["ot"]) or []
+        nombre, ref = str(p.get("archivo") or ""), re.sub(r"[^a-f0-9]", "", str(p.get("ref") or ""))
+        if nombre and ref and ADJ_DIR and not res.get("revisar") and not any(n(a.get("nombre")) == n(nombre) for a in anexos):
+            ruta = Path(ADJ_DIR) / f"{ref}.bin"
+            if ruta.exists():
+                datos = cripto.descifrar_bytes(ruta.read_bytes(), env("CORREO_CLAVE"))
+                ops.append({"op": "addAnexo", "ot": res["ot"], "anexo": {"id": f"a{int(time.time() * 1000)}", "nombre": nombre, "tipo": "excel",
+                            "dataUrl": "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + base64.b64encode(datos).decode()}})
+                res["anexo"] = True
         if ops:
             req = urllib.request.Request(TALLER_URL, data=json.dumps({"_patch": True, "ops": ops}).encode(), method="POST",
                                          headers={"Content-Type": "text/plain;charset=utf-8"})
             with urllib.request.urlopen(req, timeout=90) as r:
                 r.read()
-        res["agregadas"] = len(ops)
-        print(f"Taller: OT cargada ({len(ops)} fila(s) nuevas, {res['ya']} ya estaban).")
+        res["agregadas"] = len([x for x in ops if x["op"] == "addRow"])
+        print(f"Taller: OT cargada ({res['agregadas']} fila(s) nuevas, {res['ya']} ya estaban" + (", con su planilla en Anexos" if res.get("anexo") else "") + ").")
     except Exception as e:
         res["error"] = str(e)[:200]
         print(f"::warning::Taller: no pude cargar una OT: {str(e)[:200]}")
