@@ -80,13 +80,14 @@ td.name{background:var(--surface)}
       <tbody id="filas"></tbody>
     </table>
   </div>
-  <p class="nota">Venta diaria = promedio de los últimos <span id="ndias">28</span> días del Stock diario. Stock ideal = venta diaria × días a cubrir.
+  <p class="nota">Venta diaria = promedio de los últimos <span id="ndias">21</span> días del Stock diario. Stock ideal = venta diaria × días a cubrir.
     Comprar = stock ideal − stock Platón − stock casa (redondeado hacia arriba). El stock de la casa queda guardado en este equipo.</p>
 </div>
 <script>
 const FUENTE = "https://compra-diaria-productos-platon.nicolas-anavalon.chatgpt.site/data.js";
 const GRUPOS = ["Abarrotes", "Lacteos"];          // las proteínas se compran aparte
-const HISTORIA = 28;                               // días para el promedio de venta
+const FUERA = /^pan de molde/i;                    // se compra a medida que falta, no en la compra grande
+const HISTORIA = 21;                               // días para el promedio de venta (3 semanas)
 const CLAVE = "platon_abarrotes";
 const $ = id => document.getElementById(id);
 let guardado = {};
@@ -103,7 +104,7 @@ const titulo = s => String(s).replace(/\s*\n\s*/g, " ").trim();
 function productos(d){
   const hoy = d.today, fechas = d.dates.map(x => x.iso);
   const iHoy = fechas.indexOf(hoy) >= 0 ? fechas.indexOf(hoy) : fechas.filter(f => f <= hoy).length - 1;
-  return d.products.filter(p => GRUPOS.includes(p.group)).map(p => {
+  return d.products.filter(p => GRUPOS.includes(p.group) && !FUERA.test(p.name.trim())).map(p => {
     const fila = n => (p.rows.find(r => r.name === n) || {values: []}).values;
     const venta = fila("Venta"), stock = fila("Stock");
     // Venta: últimos HISTORIA días anteriores a hoy con dato.
