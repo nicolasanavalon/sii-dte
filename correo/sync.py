@@ -1451,7 +1451,8 @@ def guardar_pago(estado, x):
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", f):
             cuotas.append({"f": f, "monto": str(c.get("monto") or "")[:40], "pagada": bool(c.get("pagada"))})
     pagos[pid] = {"id": pid, "t": t, "mid": str(x.get("mid") or "")[:200], "asunto": str(x.get("asunto") or "")[:200],
-                  "quien": str(x.get("quien") or "")[:120], "datos": str(x.get("datos") or "")[:1500], "cuotas": cuotas}
+                  "quien": str(x.get("quien") or "")[:120], "datos": str(x.get("datos") or "")[:1500], "cuotas": cuotas,
+                  "mensual": bool(x.get("mensual")), "dia": int(x.get("dia") or 0) if str(x.get("dia") or "0").isdigit() else 0}
 
 
 def avisar_pagos(estado):
@@ -1467,8 +1468,9 @@ def avisar_pagos(estado):
         if x.get("borrado"):
             continue
         cs = x.get("cuotas") or []
+        prox = min((c["f"] for c in cs if not c.get("pagada") and c.get("f")), default="")
         for i, c in enumerate(cs):
-            if c.get("pagada"):
+            if c.get("pagada") or (x.get("mensual") and c.get("f") != prox):
                 continue
             try:
                 dias = (datetime.strptime(c["f"], "%Y-%m-%d").date() - hoy).days
@@ -1480,7 +1482,7 @@ def avisar_pagos(estado):
                 continue
             nombre = x.get("quien") or x.get("asunto") or "Pago"
             cuando = "VENCE HOY" if dias == 0 else "venció hace " + str(-dias) + " día(s)" if dias < 0 else f"vence en {dias} día(s)"
-            cuerpo = (f"Cuota {i + 1} de {len(cs)} · {c['f'][8:10]}-{c['f'][5:7]}-{c['f'][:4]} · {cuando}"
+            cuerpo = (("Pago mensual" if x.get("mensual") else f"Cuota {i + 1} de {len(cs)}") + f" · {c['f'][8:10]}-{c['f'][5:7]}-{c['f'][:4]} · {cuando}"
                       + (f" · ${c['monto']}" if c.get("monto") else ""))
             mensajes.append({"titulo": f"💰 Pagar: {nombre}", "cuerpo": cuerpo, "tag": "pago-" + clave, "id": x.get("mid") or ""})
             marcas.append(clave)
