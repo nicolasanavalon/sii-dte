@@ -1433,6 +1433,134 @@ def stock_a_webhook(estado, clave):
     return cambio
 
 
+# ---------------------------------------------------------------- Caja diaria al Flujo de caja (webhook)
+
+_MESES = {"ENERO": 1, "FEBRERO": 2, "MARZO": 3, "ABRIL": 4, "MAYO": 5, "JUNIO": 6, "JULIO": 7, "AGOSTO": 8,
+          "SEPTIEMBRE": 9, "SETIEMBRE": 9, "OCTUBRE": 10, "NOVIEMBRE": 11, "DICIEMBRE": 12}
+
+
+def _es_caja(m):
+    import onedrive
+    return (not m.get("enviado") and "platon.cl" in (m.get("de") or "").lower()
+            and "CAJAMES" in onedrive.norm(m.get("asunto")))
+
+
+def _mes_caja(texto, fecha_ms):
+    """Mes y año del archivo de caja: del asunto o nombre ("CAJA MES DE DICIEMBRE 2026"); si no, la fecha del correo."""
+    import onedrive
+    t = onedrive.norm(texto)
+    for nombre, n in _MESES.items():
+        i = t.find(nombre)
+        if i >= 0:
+            a = re.match(r"\d{4}", t[i + len(nombre):])
+            fecha = datetime.fromtimestamp(fecha_ms / 1000, TZ)
+            return (int(a.group()) if a else fecha.year), n
+    fecha = datetime.fromtimestamp(fecha_ms / 1000, TZ)
+    return fecha.year, fecha.month
+
+
+def leer_caja(datos, anio, mes, hasta=None):
+    """Ventas por día del Excel de caja. Cada día es una hoja "1".."31".
+    Venta total = C13 + H13 (hasta dos cierres de caja). Efectivo = C15 + H15; si la fila 15 viene vacía, la 16.
+    Días sin venta (total 0) se omiten: todavía no se cierran. Tampoco se toman días posteriores a `hasta`
+    (fecha del correo): el archivo a veces trae hojas futuras con datos viejos de la plantilla."""
+    import calendar
+
+    def num(v):
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+        try:
+            return float(str(v).replace(".", "").replace(",", ".").replace("$", "").strip() or 0)
+        except ValueError:
+            return 0.0
+
+    hojas = {}
+    if datos[:4] == b"PK\x03\x04":
+        import openpyxl, io
+        lib = openpyxl.load_workbook(io.BytesIO(datos), data_only=True, read_only=True)
+        for h in lib.worksheets:
+            filas = [list(f) for f in h.iter_rows(min_row=1, max_row=16, max_col=8, values_only=True)]
+            hojas[h.title.strip()] = lambda r, c, f=filas: f[r][c] if r < len(f) and c < len(f[r]) else None
+    else:
+        import xlrd
+        lib = xlrd.open_workbook(file_contents=datos, on_demand=True)
+        for nombre in lib.sheet_names():
+            if nombre.strip().isdigit():
+                h = lib.sheet_by_name(nombre)
+                hojas[nombre.strip()] = lambda r, c, h=h: h.cell_value(r, c) if r < h.nrows and c < h.ncols else None
+    dias = []
+    for d in range(1, calendar.monthrange(anio, mes)[1] + 1):
+        celda = hojas.get(str(d))
+        if not celda or (hasta and (anio, mes, d) > (hasta.year, hasta.month, hasta.day)):
+            continue
+        total = sum(num(celda(12, c)) for c in (2, 7))
+        if total <= 0:
+            continue
+        efectivo = sum(num(celda(14, c)) or num(celda(15, c)) for c in (2, 7))
+        dias.append({"fecha": f"{anio:04d}-{mes:02d}-{d:02d}", "venta_total": round(total), "venta_efectivo": round(efectivo)})
+    return dias
+
+
+def _post_json(url, token, cuerpo):
+    req = urllib.request.Request(url, data=json.dumps(cuerpo).encode(), method="POST", headers={
+        "Authorization": "Bearer " + token, "Content-Type": "application/json",
+        "User-Agent": "BandejaZoho-vigilante/1.0", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        texto = e.read()[:200].decode("utf-8", "replace").replace("\n", " ")
+        print(f"::warning::Caja: respuesta {e.code} · {texto}")
+        return e.code
+    except Exception as e:
+        print(f"::warning::Caja: sin conexión con el Flujo de caja ({type(e).__name__}).")
+        return 0
+
+
+def caja_a_webhook(estado, clave):
+    """El correo diario "CAJA MES DE …" trae el Excel de caja del mes: se leen la venta total y la venta en
+    efectivo de cada día y se mandan al Flujo de caja (que llena la tabla del mes)."""
+    url, token = env("FLUJO_WEBHOOK_URL"), env("FLUJO_WEBHOOK_TOKEN")
+    if not (url.startswith("https://") and token and ADJ_DIR):
+        return False
+    st = estado.setdefault("caja", {})
+    st.setdefault("desde_ms", int(time.time() * 1000) - 3 * 86400000)   # al activarlo toma también los últimos días
+    hechos, intentos, cambio = st.setdefault("hechos", {}), st.setdefault("intentos", {}), False
+    for m in sorted(estado["mensajes"].values(), key=lambda m: m["fecha"]):
+        if m["fecha"] < st["desde_ms"] or m["id"] in hechos or not _es_caja(m):
+            continue
+        it = intentos.get(m["id"]) or {"n": 0, "t": 0}
+        if it["n"] >= 300 or time.time() - it["t"] < (60 if it["n"] < 3 else 600):
+            continue
+        for f in m.get("archivos", []):
+            if not f["nombre"].lower().endswith((".xlsx", ".xls")):
+                continue
+            if not f.get("ref") or not (Path(ADJ_DIR) / f"{f['ref']}.bin").exists():
+                break
+            datos = cripto.descifrar_bytes((Path(ADJ_DIR) / f"{f['ref']}.bin").read_bytes(), clave)
+            anio, mes = _mes_caja(f"{m.get('asunto') or ''} {f['nombre']}", m["fecha"])
+            try:
+                dias = leer_caja(datos, anio, mes, datetime.fromtimestamp(m["fecha"] / 1000, TZ).date())
+            except Exception as e:
+                print(f"::warning::Caja: no pude leer el Excel ({str(e)[:150]}).")
+                hechos[m["id"]] = ["ilegible", int(time.time() * 1000)]
+                cambio = True
+                break
+            codigo = _post_json(url, token, {"mes": f"{anio:04d}-{mes:02d}", "origen": f["nombre"], "dias": dias})
+            if codigo in (200, 201, 202, 204):
+                hechos[m["id"]] = [codigo, int(time.time() * 1000), len(dias)]
+                intentos.pop(m["id"], None)
+                print(f"Caja: {len(dias)} días enviados al Flujo de caja (HTTP {codigo}).")
+            else:
+                intentos[m["id"]] = {"n": it["n"] + 1, "t": time.time(), "c": codigo}
+                print(f"::warning::Caja: el Flujo de caja respondió HTTP {codigo}; se reintenta.")
+            cambio = True
+            break
+    if len(hechos) > 200:
+        st["hechos"] = dict(sorted(hechos.items(), key=lambda kv: kv[1][1])[-150:])
+    return cambio
+
+
 def guardar_pago(estado, x):
     """Pagos/cuotas que anotas desde un correo (💰). Gana el cambio más reciente (campo t); borrar deja una marca."""
     pid = re.sub(r"[^A-Za-z0-9_.-]", "", str(x.get("id", "")))[:60]
@@ -1838,6 +1966,11 @@ def una_vuelta(estado, clave, rapido):
             estado["_cambio_otro"] = True
     except Exception as e:
         print(f"::warning::Stock: {str(e)[:200]}")
+    try:
+        if caja_a_webhook(estado, clave):
+            estado["_cambio_otro"] = True
+    except Exception as e:
+        print(f"::warning::Caja: {str(e)[:200]}")
     try:
         if facturas_onedrive(estado, clave, hasta=time.time() + 60):
             estado["_cambio_otro"] = True
