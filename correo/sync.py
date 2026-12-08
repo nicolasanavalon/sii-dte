@@ -213,7 +213,7 @@ def falta_archivo(m):
         return False
     if len(m.get("archivos", [])) == 10 and not m.get("adj_todos"):
         return True
-    return any(not f.get("ref") and f.get("tamano", 0) <= 12 * 1024 * 1024 for f in m.get("archivos", []))
+    return any(not f.get("ref") and not f.get("enlace") and f.get("tamano", 0) <= 12 * 1024 * 1024 for f in m.get("archivos", []))
 
 
 _ZOHO = {}
@@ -2040,6 +2040,102 @@ def arreglar_imagenes(estado, clave, hasta, maximo=10):
     return hechos
 
 
+EXT_ENLACE = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".csv")
+RE_ENLACE = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""", re.I | re.S)
+
+
+def enlaces_archivo(html):
+    """Enlaces del cuerpo que apuntan a un archivo (PDF, Word, Excel…): correos de plataformas (colegios, bancos…)
+    que en vez de adjuntar el archivo ponen «Archivos adjuntos: circular.pdf» como enlace."""
+    import html as H
+    out, vistos = [], set()
+    for url, txt in RE_ENLACE.findall(html or ""):
+        url = H.unescape(url).strip()
+        if not url.lower().startswith(("http://", "https://")) or url in vistos:
+            continue
+        txt = re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", txt))).strip()
+        ruta = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+        nombre = txt if txt.lower().endswith(EXT_ENLACE) else ruta.rsplit("/", 1)[-1]
+        if not nombre.lower().endswith(EXT_ENLACE):
+            continue
+        vistos.add(url)
+        out.append((url, re.sub(r'[\\/:*?"<>|]+', "_", nombre)[:150]))
+    return out[:8]
+
+
+def bajar_enlace(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (correo)"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        tipo = (r.headers.get("Content-Type") or "").lower()
+        datos = r.read(12 * 1024 * 1024 + 1)
+    if len(datos) > 12 * 1024 * 1024:
+        raise ValueError("archivo muy grande")
+    if "text/html" in tipo or datos[:200].lstrip().lower().startswith((b"<!doctype html", b"<html")):
+        raise ValueError("el enlace no entrega el archivo (pide iniciar sesión o ya no existe)")
+    return datos
+
+
+def enlazar_archivos(estado, clave, hasta, maximo=6, revisar=60):
+    """Los archivos que vienen como ENLACE dentro del correo se bajan y quedan como adjuntos normales
+    (se ven con el clip, se abren y se descargan, y su texto entra al buscador). Una vez por correo."""
+    import gzip
+    from extraer import texto_de
+    if not ADJ_DIR or not estado.get("sal_cuerpos"):
+        return 0
+    k = estado["sal_cuerpos"]
+    llave = _LLAVE_CUERPOS.get(k) or _LLAVE_CUERPOS.setdefault(k, cripto.llave_sesion(clave, k))
+    limite = (time.time() - 400 * 86400) * 1000
+    hechos = vistos = 0
+    for m in sorted(estado["mensajes"].values(), key=lambda m: -m["fecha"]):
+        if m.get("enl_ok") or m["fecha"] < limite:
+            continue
+        if time.time() > hasta or hechos >= maximo or vistos >= revisar:
+            break
+        vistos += 1
+        m["enl_ok"] = True
+        cuerpo, ruta = None, None
+        html = m.get("html") or ""
+        if not html and m.get("cuerpo") and m.get("tiene_html"):
+            ruta = Path(ADJ_DIR) / f"{m['cuerpo']}.bin"
+            try:
+                cuerpo = json.loads(gzip.decompress(cripto.descifrar_con_llave(ruta.read_bytes(), llave)))
+                html = cuerpo.get("html") or ""
+            except Exception:
+                continue
+        enlaces = enlaces_archivo(html)
+        ya = {f.get("enlace") for f in m.get("archivos", [])} | {f.get("nombre") for f in m.get("archivos", [])}
+        enlaces = [(u, n) for u, n in enlaces if u not in ya and n not in ya]
+        if not enlaces:
+            continue
+        nuevos = []
+        for url, nombre in enlaces:
+            if time.time() > hasta + 30:
+                m["enl_ok"] = False          # se termina en la vuelta siguiente
+                break
+            try:
+                datos = bajar_enlace(url)
+                ref = ref_adjunto(m["id"], "enlace:" + url)
+                (Path(ADJ_DIR) / f"{ref}.bin").write_bytes(cripto.cifrar_bytes(datos, clave))
+                texto = texto_de(nombre, datos)
+                nuevos.append(({"nombre": nombre, "tamano": len(datos), "texto": texto[:ADJ_EN_DATOS] if cuerpo else texto,
+                                "ref": ref, "enlace": url}, texto))
+            except Exception as e:
+                print(f"::warning::Archivo enlazado en un correo: {type(e).__name__}: {str(e)[:120]}")
+        if not nuevos:
+            continue
+        m.setdefault("archivos", []).extend(f for f, _ in nuevos)
+        m["adjuntos"] = True
+        if cuerpo is not None:          # el texto completo del archivo va al cuerpo cifrado (como los demás)
+            lista = cuerpo.setdefault("archivos", [])
+            lista += [""] * (len(m["archivos"]) - len(nuevos) - len(lista))
+            lista += [t for _, t in nuevos]
+            ruta.write_bytes(cripto.cifrar_con_llave(gzip.compress(json.dumps(cuerpo, ensure_ascii=False).encode()), llave))
+        hechos += 1
+    if hechos:
+        print(f"Archivos enlazados: {hechos} correo(s) con archivos que venían como enlace.")
+    return hechos
+
+
 def una_vuelta(estado, clave, rapido):
     """Una revisión de Zoho. Devuelve True si cambió algo (y en ese caso deja los datos nuevos escritos)."""
     global RAPIDO, LIMITE_VUELTA
@@ -2089,6 +2185,10 @@ def una_vuelta(estado, clave, rapido):
         aligerados += arreglar_imagenes(estado, clave, hasta=max(time.time() + 3, LIMITE_VUELTA + 5))
     except Exception as e:
         print(f"::warning::Imágenes: {str(e)[:150]}")
+    try:
+        aligerados += enlazar_archivos(estado, clave, hasta=max(time.time() + 5, LIMITE_VUELTA + 10))
+    except Exception as e:
+        print(f"::warning::Archivos enlazados: {str(e)[:150]}")
     cambio = bool(nuevos or completados or analizados or estilo or aligerados or estado.pop("_cambio_otro", False)
                   or estado.pop("_hilos_actualizados", 0)
                   or estado.pop("_cambio_leidos", False)) or not estado["ultima_sync"]
