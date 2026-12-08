@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Compra abarrotes · Platón</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Módulo "Compra abarrotes" de la app Platón: propone cuánto comprar (p. ej. en Alvi) para que los abarrotes
+   duren N días (3 semanas por defecto). Lee el Stock diario (data.js del sitio de compra diaria): venta diaria
+   promedio y stock del Platón. El stock de la casa se anota aquí y queda guardado en este equipo. */
+:root{
+  --bg:#f2efe8; --surface:#fffdf8; --fg:#101820; --muted:#68737d; --line:#ded9cf;
+  --accent:#101820; --accent-fg:#ffffff; --head-bg:#eff6f2; --head:#101820; --head-ink:#ffffff;
+  --mark:#fff8e9; --warn:#b3342b; --green:#0c7a53;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+html,body{margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:radial-gradient(circle at 8% 0%,rgba(255,107,53,.12),transparent 26rem),radial-gradient(circle at 96% 20%,rgba(12,122,83,.11),transparent 30rem),var(--bg);background-attachment:fixed;min-height:100vh;color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.45}
+.wrap{max-width:1100px;margin:0 auto;padding-block:16px 40px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--green);font-weight:600}
+h1{font-family:var(--display);font-size:28px;margin:4px 0 0;text-wrap:balance}
+.meta{color:var(--muted);font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.actions label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.btn{font:inherit;font-size:14px;font-weight:600;padding:8px 14px;border-radius:6px;border:1px solid var(--line);
+  background:var(--surface);color:var(--fg);cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input{font:inherit;font-size:16px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--mark);color:var(--fg);text-align:right}
+input.n{width:84px}
+.status{font-size:13px;color:var(--muted)}
+.status.warn{color:var(--warn)}
+.table-box{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px}
+th{font-weight:600;font-size:13px;background:var(--head);color:var(--head-ink);text-align:center;vertical-align:middle}
+td{text-align:right;white-space:nowrap}
+td.name{text-align:left;font-weight:500;white-space:normal;min-width:120px}
+td.name small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+td.compra{font-weight:700;font-size:16px;color:var(--green)}
+td.compra.cero{color:var(--muted);font-weight:500}
+td:first-child,th:first-child{position:sticky;left:0;z-index:1}
+td.name{background:var(--surface)}
+.nota{font-size:13px;color:var(--muted);margin:0}
+@media (max-width:640px){
+  h1{font-size:24px}
+  th,td{padding:6px 6px;font-size:13px}
+  .vd{display:none}
+  .table-box input.n{width:54px;font-size:16px;padding:4px 5px}
+  td.name{min-width:0}
+  th{font-size:12px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Platón · PT Marina</div>
+      <h1>Compra abarrotes</h1>
+      <div class="meta" id="meta">Cargando el stock diario…</div>
+    </div>
+    <div class="actions">
+      <label>Días a cubrir <input class="n" id="dias" type="number" inputmode="numeric" min="1" max="90" value="21"></label>
+      <button class="btn" id="limpiar" type="button">Borrar stock casa</button>
+    </div>
+  </header>
+  <div class="status" id="status" role="status"></div>
+  <div class="table-box">
+    <table>
+      <thead><tr><th>Producto</th><th class="vd">Venta diaria</th><th>Stock ideal</th><th>Stock Platón</th><th>Stock casa</th><th>Comprar</th></tr></thead>
+      <tbody id="filas"></tbody>
+    </table>
+  </div>
+  <p class="nota">Venta diaria = promedio de los últimos <span id="ndias">28</span> días del Stock diario. Stock ideal = venta diaria × días a cubrir.
+    Comprar = stock ideal − stock Platón − stock casa (redondeado hacia arriba). El stock de la casa queda guardado en este equipo.</p>
+</div>
+<script>
+const FUENTE = "https://compra-diaria-productos-platon.nicolas-anavalon.chatgpt.site/data.js";
+const GRUPOS = ["Abarrotes", "Lacteos"];          // las proteínas se compran aparte
+const HISTORIA = 28;                               // días para el promedio de venta
+const CLAVE = "platon_abarrotes";
+const $ = id => document.getElementById(id);
+let guardado = {};
+try { guardado = JSON.parse(localStorage.getItem(CLAVE) || "{}") || {}; } catch (e) {}
+const casa = guardado.casa || {};
+if (guardado.dias) $("dias").value = guardado.dias;
+function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify({casa, dias: +$("dias").value || 21})); } catch (e) {} }
+
+const num = v => (v === null || v === undefined || v === "" || isNaN(+v)) ? null : +v;
+const fmt = (n, d = 1) => n == null ? "—" : n.toLocaleString("es-CL", {maximumFractionDigits: d});
+const leer = s => { const t = String(s || "").trim().replace(/\./g, "").replace(",", "."); return t === "" ? null : (isNaN(+t) ? null : +t); };
+const titulo = s => String(s).replace(/\s*\n\s*/g, " ").trim();
+
+function productos(d){
+  const hoy = d.today, fechas = d.dates.map(x => x.iso);
+  const iHoy = fechas.indexOf(hoy) >= 0 ? fechas.indexOf(hoy) : fechas.filter(f => f <= hoy).length - 1;
+  return d.products.filter(p => GRUPOS.includes(p.group)).map(p => {
+    const fila = n => (p.rows.find(r => r.name === n) || {values: []}).values;
+    const venta = fila("Venta"), stock = fila("Stock");
+    // Venta: últimos HISTORIA días anteriores a hoy con dato.
+    const vs = [];
+    for (let i = iHoy - 1; i >= 0 && vs.length < HISTORIA; i--) { const v = num(venta[i]); if (v != null) vs.push(v); }
+    const diaria = vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
+    // Stock Platón: el último registrado hasta hoy.
+    let st = null, fst = "";
+    for (let i = iHoy; i >= 0; i--) { const v = num(stock[i]); if (v != null) { st = v; fst = fechas[i]; break; } }
+    return {grupo: p.group, nombre: titulo(p.name), diaria, n: vs.length, stock: st, fecha: fst};
+  });
+}
+
+let LISTA = [];
+function pintar(){
+  const dias = Math.max(1, +$("dias").value || 21);
+  const tb = $("filas"); tb.innerHTML = "";
+  LISTA.forEach((p, i) => {
+    const ideal = p.diaria == null ? null : p.diaria * dias;
+    const c = leer(casa[p.nombre]);
+    const falta = ideal == null ? null : Math.max(0, Math.ceil(ideal - (p.stock || 0) - (c || 0) - 1e-9));
+    const tr = document.createElement("tr");
+    const nom = document.createElement("td"); nom.className = "name"; nom.textContent = p.nombre;
+    if (p.n < 7) { const s = document.createElement("small"); s.textContent = p.n ? `solo ${p.n} días de venta` : "sin ventas registradas"; nom.appendChild(s); }
+    tr.appendChild(nom);
+    const td = (txt, cls) => { const x = document.createElement("td"); x.textContent = txt; if (cls) x.className = cls; tr.appendChild(x); return x; };
+    td(fmt(p.diaria, 2), "vd"); td(fmt(ideal));
+    const ts = td(fmt(p.stock)); if (p.fecha) ts.title = "Stock al " + p.fecha.split("-").reverse().join("/");
+    const tc = td(""); const inp = document.createElement("input");
+    inp.className = "n"; inp.inputMode = "decimal"; inp.id = "casa-" + i; inp.setAttribute("aria-label", "Stock casa " + p.nombre);
+    inp.value = casa[p.nombre] ?? ""; inp.placeholder = "0";
+    inp.addEventListener("change", () => { if (inp.value.trim() === "") delete casa[p.nombre]; else casa[p.nombre] = inp.value.trim(); guardar(); pintar(); });
+    tc.appendChild(inp);
+    td(falta == null ? "—" : fmt(falta, 0), "compra" + (falta ? "" : " cero"));
+    tb.appendChild(tr);
+  });
+}
+
+$("dias").addEventListener("change", () => { guardar(); pintar(); });
+$("limpiar").addEventListener("click", () => {
+  if (!confirm("¿Borrar el stock de la casa de todos los productos?")) return;
+  for (const k of Object.keys(casa)) delete casa[k]; guardar(); pintar();
+});
+$("ndias").textContent = HISTORIA;
+
+const s = document.createElement("script");
+s.src = FUENTE + "?t=" + Date.now();
+s.onload = () => {
+  const d = window.COMPRA_DATA;
+  if (!d || !d.products) { $("status").textContent = "El Stock diario no trae datos."; $("status").className = "status warn"; return; }
+  LISTA = productos(d);
+  const ult = LISTA.map(p => p.fecha).filter(Boolean).sort().pop();
+  $("meta").textContent = "Stock Platón al " + (ult ? ult.split("-").reverse().join("/") : "—") +
+    " · datos del Stock diario actualizados el " + new Date(d.generatedAt).toLocaleString("es-CL", {dateStyle: "short", timeStyle: "short"});
+  pintar();
+};
+s.onerror = () => { $("meta").textContent = ""; $("status").textContent = "No pude cargar el Stock diario. Revisa la conexión y recarga."; $("status").className = "status warn"; };
+document.head.appendChild(s);
+</script>
+</body>
+</html>
