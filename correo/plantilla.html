@@ -172,6 +172,27 @@ header{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-b
   #sincTxt{min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px}
   .acciones .pc{display:none} .acciones .movil{display:inline}
   .acciones .chip, .acciones .btn{padding:7px 10px; flex:none}
+  /* Fila 1: casillas + 🔄 «Al día». Fila 2: carpetas, buscar y botones. Fila 3: filtros. Fila 4: avisos de pagos. */
+  header{gap:6px; flex-wrap:nowrap; align-items:center}
+  header .casillas{flex:none} header .casillas .lbl{display:none}
+  header .casillas .seg button{padding:6px 8px; font-size:13.5px}
+  header > .sinc{flex:1 1 0; min-width:0; flex-wrap:nowrap; gap:5px; justify-content:flex-end}
+  header > .sinc .chip{padding:6px 8px; flex:none}
+  header > .sinc #sincTxt{white-space:normal; font-size:11px; line-height:1.2; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical}
+  #vCorreos .toolbar{gap:6px}
+  #vCorreos .toolbar .carpetas button{padding:6px 8px; font-size:14px}
+  #vCorreos .toolbar .search{min-width:70px}
+  #vCorreos .toolbar .search input{padding:8px 28px 8px 30px; font-size:16px}
+  #vCorreos .toolbar .search svg{left:9px}
+  #vCorreos .toolbar .acciones{order:3; width:auto; flex:none; gap:4px}
+  #vCorreos .toolbar .acciones .chip, #vCorreos .toolbar .acciones .btn{padding:6px 7px; font-size:13px}
+  #vCorreos .toolbar .acciones .movil-ocultar{display:none}
+  header > .sinc .pc, #nuevo .movil{display:none}
+  #vCorreos .toolbar .carpetas{padding:3px}
+  #vCorreos .toolbar .carpetas button{padding:5px 7px}
+  #vCorreos .toolbar .search{min-width:56px}
+  .pagos-res{font-size:12.5px; padding:6px 10px; line-height:1.3}
+  .pagos-bar{margin-bottom:8px}
 }
 .sinc .girando{display:inline-block; animation:girar 1s linear infinite}
 @keyframes girar{to{transform:rotate(360deg)}}
@@ -414,7 +435,7 @@ textarea{font:inherit}
   <header>
     <div hidden><h1>Bandeja Zoho</h1><div class="muted small" id="estado"></div><div class="progreso" id="progreso"></div></div>
     <div class="casillas" id="casillas" hidden><span class="lbl">Casilla:</span><div class="seg" id="seg"></div></div>
-    <nav class="tabs" role="tablist" aria-label="Vistas">
+    <nav class="tabs" role="tablist" aria-label="Vistas" hidden>
       <button class="tab" role="tab" id="tab-correos" data-v="correos">Correos</button>
       <button class="tab" role="tab" id="tab-preguntar" data-v="preguntar">Preguntar</button>
     </nav>
@@ -423,7 +444,7 @@ textarea{font:inherit}
       <button class="btn" id="nuevo" data-nuevo>✉️<span class="pc"> Nuevo correo</span><span class="movil"> Nuevo</span></button>
       <button class="chip" id="avisos" hidden title="Activar burbuja y avisos">🔔<span class="pc"> Activar burbuja y avisos</span></button>
       <button class="chip" id="verOD" title="Facturas de la valija a OneDrive">☁️<span class="pc"> OneDrive</span><span id="odNum"></span></button>
-      <button class="chip" data-pago="nuevo" title="Anotar un pago o una deuda mensual">💰<span class="pc"> Pagos</span></button>
+      <button class="chip movil-ocultar" data-pago="nuevo" title="Anotar un pago o una deuda mensual">💰<span class="pc"> Pagos</span></button>
       <button class="chip" id="verAvance" title="Avance: correos indexados y analizados por la IA">📊<span class="pc"> Avance</span></button>
       <button class="chip" id="salir" title="Olvidar la contraseña en este dispositivo"><span class="pc">Cerrar sesión</span><span class="movil">Salir</span></button>
     </div>
@@ -1123,7 +1144,7 @@ function pintarCorreo(){
   const nombre = m.de_nombre || m.de, conHtml = !!m.html && !verTexto;
   $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button>
       <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ Responder a todos</button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button>${!m.enviado && !m.local ? '<button class="btn sec" data-noleido>✉️ Marcar como no leído</button>' : ""}
-      <button class="btn sec" data-askthread="${esc(m.hilo)}">💬 Preguntar</button>${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 Cargar OT al taller</button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : "Anotar pago/cuotas"}</button>`}</div></div>
+      ${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 Cargar OT al taller</button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : "Anotar pago/cuotas"}</button>`}</div></div>
     ${estadoPago(m)}<h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
     <div class="remite">
       <span class="avatar" style="--h:${tono(m.de)}">${esc(iniciales(nombre))}</span>
@@ -3028,10 +3049,18 @@ function pagoDesdeEnlace(){
     pintarPagoCapa();
   } catch(e) { aviso("El enlace del pago no se pudo leer.", "mal", 5000); }
 }
+// Celular: «🔄 Al día» sube junto a las casillas y los botones (Nuevo, OneDrive, Avance, Salir) bajan a la fila de buscar.
+function acomodarCelular(){
+  const cel = matchMedia("(max-width:600px)").matches, sinc = document.querySelector(".sinc"), acc = document.querySelector(".acciones"), cas = $("#casillas");
+  if (!sinc || !acc || !cas) return;
+  if (cel) { cas.after(sinc); $("#vCorreos .toolbar .search").after(acc); }
+  else { acc.prepend(sinc); document.querySelector("header").append(acc); }
+}
+matchMedia("(max-width:600px)").addEventListener("change", acomodarCelular);
 async function entrar(clave, recordar){
   D = await abrir(clave); CLAVE = clave;
   if (recordar) ss.set("correo_clave", clave);
-  $("#bloqueo").hidden = true; $("#appwrap").hidden = false;
+  $("#bloqueo").hidden = true; $("#appwrap").hidden = false; acomodarCelular();
   construir(); restaurarVista(); irA("correos"); pintarFiltros(); pintarLista(); pintarCorreo(); abrirPendiente(); pagoDesdeEnlace();
   revisarZoho(false);
   prepararAvisos();
