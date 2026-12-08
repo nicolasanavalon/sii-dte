@@ -536,6 +536,13 @@ def _traer_casilla(z, account_id, direccion, estado, primera):
     ultimos = estado.setdefault("ultimo_por_cuenta", {})
     if account_id not in ultimos and primera and estado.get("ultimo_ms"):
         ultimos[account_id] = estado["ultimo_ms"]          # casilla original (antes de haber varias)
+    ahora_ms = int(time.time() * 1000)
+    if ultimos.get(account_id, 0) > ahora_ms + 3600_000:
+        # Un correo con fecha en el futuro (reloj malo del remitente) dejaba la marca adelantada y se dejaban
+        # de ver los correos nuevos: se vuelve a una marca razonable.
+        print(f"Casilla {direccion}: la marca del último correo estaba en el futuro; se corrige.")
+        ultimos[account_id] = ahora_ms - 86400_000
+        estado["ultimo_ms"] = min(estado.get("ultimo_ms", 0), ahora_ms)
     # Correos de esta casilla guardados antes de la versión 2, o con adjuntos que fallaron: se completan.
     viejos = {i for i, m in estado["mensajes"].items()
               if (m.get("cuenta_id") == account_id or (primera and not m.get("cuenta_id")))
@@ -576,8 +583,8 @@ def _traer_casilla(z, account_id, direccion, estado, primera):
             for m in pagina:
                 t = int(float(m.get("receivedTime") or m.get("sentDateInGMT") or 0))
                 if t and t < desde:
-                    parar = True
-                    break
+                    parar = True        # se sigue revisando el resto de la página: un correo antiguo
+                    continue            # que llegue desordenado arriba no debe tapar a los nuevos
                 mid = str(m["messageId"])
                 if not enviados:
                     en_entrada.add(mid)      # (un correo a ti mismo tiene el MISMO id en Enviados y en la bandeja de entrada)
@@ -607,6 +614,7 @@ def _traer_casilla(z, account_id, direccion, estado, primera):
                                         boletin=es(carpeta, CARPETAS_EXTRA))
         if era_nuevo:
             nuevos.append(msg)
+        t = min(t, int(time.time() * 1000))         # fecha en el futuro: no adelantar la marca
         ultimos[account_id] = max(ultimos.get(account_id, 0), t)
         estado["ultimo_ms"] = max(estado["ultimo_ms"], t)
     # Estado "no leído" igual que en Zoho (solo bandeja de entrada).
