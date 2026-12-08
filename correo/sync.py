@@ -1555,6 +1555,33 @@ def facturas_pendientes(anio, mes):
     return round(total)
 
 
+PULSO_URL = "https://pulso-ventas-platon.nicolas-anavalon.chatgpt.site"
+
+
+def metas_mes(anio, mes, reales):
+    """Meta de cada día del mes (módulo Ventas / Pulso, vista mensual) y la variación a usar ese día:
+    día 1 = 0 %; cada día siguiente = (venta real acumulada de los días anteriores / meta acumulada de esos
+    días) − 1. Los días que vienen después del último día con venta usan la última variación.
+    `reales` = {"2026-12-01": venta_total, …} (de la caja)."""
+    req = urllib.request.Request(f"{PULSO_URL}/api/month?year={anio}&month={mes}",
+                                 headers={"accept": "application/json", "user-agent": "Mozilla/5.0 (pulso-report)"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        filas = json.load(r).get("rows") or []
+    salida, real_acum, meta_acum, variacion = [], 0.0, 0.0, 0.0
+    for f in sorted(filas, key=lambda f: f.get("date") or ""):
+        fecha, meta = str(f.get("date") or "")[:10], float(f.get("goal") or 0)
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha) or meta <= 0:
+            continue
+        salida.append({"fecha": fecha, "meta": round(meta), "variacion": round(variacion, 1)})
+        if fecha in reales and real_acum >= 0:
+            real_acum += reales[fecha]
+            meta_acum += meta
+            variacion = (real_acum / meta_acum - 1) * 100
+        else:
+            real_acum = -1                      # sin venta de ese día: de aquí en adelante se mantiene la variación
+    return salida
+
+
 def _post_json(url, token, cuerpo):
     req = urllib.request.Request(url, data=json.dumps(cuerpo).encode(), method="POST", headers={
         "Authorization": "Bearer " + token, "Content-Type": "application/json",
@@ -1605,7 +1632,21 @@ def caja_a_webhook(estado, clave):
                 cuerpo["facturas_pendiente"] = facturas_pendientes(anio, mes)
             except Exception as e:
                 print(f"::warning::Caja: no pude calcular las facturas pendientes ({str(e)[:150]}).")
+            try:
+                cuerpo["metas"] = metas_mes(anio, mes, {x["fecha"]: x["venta_total"] for x in dias})
+            except Exception as e:
+                print(f"::warning::Caja: no pude leer las metas del módulo Ventas ({str(e)[:150]}).")
             codigo = _post_json(url, token, cuerpo)
+            hoy = datetime.fromtimestamp(m["fecha"] / 1000, TZ).date()
+            sig = (anio + mes // 12, mes % 12 + 1)
+            if codigo in (200, 201, 202, 204) and (hoy.year, hoy.month) == (anio, mes) and hoy.day >= 25:
+                try:                                    # fin de mes: deja lista la meta del mes que viene
+                    metas = metas_mes(*sig, {})
+                    if metas:
+                        _post_json(url, token, {"mes": f"{sig[0]:04d}-{sig[1]:02d}", "origen": "metas", "dias": [],
+                                                "metas": metas})
+                except Exception as e:
+                    print(f"::warning::Caja: no pude dejar las metas del mes siguiente ({str(e)[:150]}).")
             if codigo in (200, 201, 202, 204):
                 hechos[m["id"]] = [codigo, int(time.time() * 1000), len(dias)]
                 intentos.pop(m["id"], None)
