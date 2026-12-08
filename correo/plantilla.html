@@ -273,6 +273,24 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .sele-bar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; background:var(--accent-soft); border-bottom:1px solid var(--line); font-size:14px; position:sticky; top:0; z-index:3}
 .sel-check{background:var(--panel)!important; border:2px solid var(--line); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700}
 .sel-check.on{background:var(--accent)!important; border-color:var(--accent)}
+.pagos-bar{margin:0 0 10px; border:1px solid #e6cf8f; background:#fff8e6; border-radius:12px; overflow:hidden}
+.pagos-bar.pg-nar{border-color:#f0b35a; background:#fff1dc}
+.pagos-bar.pg-rojo{border-color:var(--alta); background:var(--alta-soft)}
+.pagos-res{all:unset; box-sizing:border-box; width:100%; display:flex; gap:8px; justify-content:space-between; align-items:center; padding:9px 12px; cursor:pointer; font-size:14px; line-height:1.4}
+.pg-flecha{font-size:14px; opacity:.7}
+.pagos-lista{padding:0 10px 10px; display:flex; flex-direction:column; gap:6px}
+.pg-fila{display:flex; gap:8px; justify-content:space-between; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:7px 10px; flex-wrap:wrap}
+.pg-fila.pg-rojo{border-color:var(--alta); background:var(--alta-soft)} .pg-fila.pg-nar{border-color:#f0b35a; background:#fff6e8}
+.pg-txt{font-size:14px; line-height:1.4; flex:1; min-width:180px}
+.pg-btns{display:flex; gap:6px; flex-wrap:wrap}
+.pg-correo{border:1px solid #e6cf8f; background:#fff8e6; border-radius:12px; padding:10px 12px; margin:10px 0; display:flex; flex-direction:column; gap:6px; font-size:14px}
+.pg-pre{white-space:pre-wrap; font:inherit; font-size:13px; margin:6px 0 0}
+.pg-cuotas{display:flex; flex-direction:column; gap:6px}
+.pg-cuota{display:grid; grid-template-columns:28px 1fr 1fr auto auto; gap:6px; align-items:center}
+.pg-n{font-weight:600; text-align:center}
+.pg-pag{display:flex; gap:4px; align-items:center; white-space:nowrap}
+.pg-datos{font:inherit; font-size:14px; width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:6px; padding:6px 8px; background:var(--panel); color:var(--ink); margin-top:4px}
+@media (max-width:560px){ .pg-cuota{grid-template-columns:26px 1fr auto; padding-bottom:6px; border-bottom:1px solid var(--line)} .pg-cuota .chip{grid-column:3; grid-row:1} .pg-cuota input[data-pagof$="|monto"]{grid-column:2; grid-row:2} .pg-pag{grid-column:3; grid-row:2} }
 .ot-capa{position:fixed; inset:0; z-index:80; background:rgba(20,26,40,.45); display:flex; align-items:center; justify-content:center; padding:12px}
 .ot-caja{background:var(--panel); border-radius:14px; width:min(960px,100%); max-height:calc(100dvh - 24px); overflow:auto; padding:16px; display:flex; flex-direction:column; gap:12px; box-shadow:0 20px 50px rgba(0,0,0,.3)}
 .ot-cab{display:flex; justify-content:space-between; align-items:center; font-size:17px}
@@ -421,6 +439,7 @@ textarea{font:inherit}
         <input id="busca" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Buscar en correos y adjuntos: nombre, factura, monto, RUT…" aria-label="Buscar"><button type="button" class="limpiar-busca" id="limpiarBusca" hidden aria-label="Borrar la búsqueda" title="Borrar la búsqueda">✕</button></label>
       <div class="chips" id="filtros"></div>
     </div>
+    <div class="pagos-bar" id="pagosBar" hidden></div>
     <div class="split" id="split">
       <div class="list"><div class="count" id="count"></div><div class="sele-bar" id="seleBar" hidden></div><div class="rows" id="rows"></div></div>
       <article class="read" id="read"></article>
@@ -839,8 +858,175 @@ function restaurarVista(){
   $("#busca").value = busca; $("#limpiarBusca").hidden = !busca; try { $("#campoBusca").value = campoBusca; } catch(e) {}
   if (busca) cargarHistorial();
 }
+/* ---------- 💰 Pagos / cuotas por pagar: se anotan desde un correo, se ven arriba de la lista y avisan el día ---------- */
+const PAGL = (() => { try { return JSON.parse(localStorage.getItem("correo_pagos_pend") || "{}") || {}; } catch(e) { return {}; } })();
+const guardarPAGL = () => { try { localStorage.setItem("correo_pagos_pend", JSON.stringify(PAGL)); } catch(e) {} };
+let PAGC = null;                         // ventana abierta para anotar cuotas
+let pagosAbierto = (() => { try { return localStorage.getItem("correo_pagos_abierto") === "1"; } catch(e) { return false; } })();
+function pagosTodos(){
+  const srv = (D && D.pagos) || {}, out = {...srv};
+  for (const [id, l] of Object.entries(PAGL)) {
+    const s = srv[id];
+    if ((s && (s.t || 0) >= l.t) || Date.now() - l.t > 2 * 86400000) { delete PAGL[id]; guardarPAGL(); continue; }
+    out[id] = l;
+  }
+  return Object.values(out).filter(x => x && !x.borrado);
+}
+const hoyPago = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const diasA = f => Math.round((new Date(f + "T12:00:00") - new Date(hoyPago() + "T12:00:00")) / 86400000);
+const fmtDia = f => { const d = new Date(f + "T12:00:00"); return isNaN(d) ? f : d.toLocaleDateString("es-CL", {weekday: "short", day: "2-digit", month: "2-digit", year: "numeric"}); };
+const cuandoTxt = d => d === 0 ? "vence HOY" : d === 1 ? "mañana" : d < 0 ? `atrasada ${-d} día${d === -1 ? "" : "s"}` : `en ${d} días`;
+const urg = d => d <= 0 ? "pg-rojo" : d <= 7 ? "pg-nar" : "";
+function cuotasPendientes(){
+  const out = [];
+  for (const p of pagosTodos()) (p.cuotas || []).forEach((c, i) => { if (!c.pagada) out.push({p, c, i, d: diasA(c.f)}); });
+  return out.sort((a, b) => a.c.f.localeCompare(b.c.f));
+}
+async function guardarPago(p){
+  p = {...p, t: Date.now()}; PAGL[p.id] = p; guardarPAGL();
+  pintarPagos(); if (abierto) pintarCorreo();
+  try { await pedidoOD({ modo: "pago", pago: p }); }
+  catch(e) { aviso("No se pudo guardar el pago en el servidor: " + esc(e.message) + ". Quedó guardado en este equipo.", "mal", 8000); }
+}
+function pintarPagos(){
+  const caja = document.getElementById("pagosBar"); if (!caja) return;
+  const cs = cuotasPendientes();
+  if (!cs.length) { caja.innerHTML = ""; caja.hidden = true; return; }
+  caja.hidden = false;
+  const x = cs[0], nVenc = cs.filter(y => y.d <= 0).length;
+  const resumen = `💰 <b>Pagos por hacer</b> (${cs.length} cuota${cs.length === 1 ? "" : "s"})${nVenc ? ` · <b>${nVenc} para hoy o atrasada${nVenc === 1 ? "" : "s"}</b>` : ""} · próxima: <b>${esc(x.p.quien || x.p.asunto)}</b>, cuota ${x.i + 1}/${x.p.cuotas.length}, ${esc(fmtDia(x.c.f))} (${cuandoTxt(x.d)})`;
+  caja.className = "pagos-bar " + urg(x.d);
+  caja.innerHTML = `<button class="pagos-res" data-pago="toggle" aria-expanded="${pagosAbierto}"><span>${resumen}</span><span class="pg-flecha">${pagosAbierto ? "▴" : "▾"}</span></button>
+    ${pagosAbierto ? `<div class="pagos-lista">${cs.map(y => `<div class="pg-fila ${urg(y.d)}">
+        <div class="pg-txt"><b>${esc(y.p.quien || y.p.asunto)}</b> · cuota ${y.i + 1} de ${y.p.cuotas.length}${y.c.monto ? " · $" + esc(y.c.monto) : ""}<br>
+          <span class="small">${esc(fmtDia(y.c.f))} · <b>${cuandoTxt(y.d)}</b></span></div>
+        <div class="pg-btns"><button class="btn sec" data-pago="pagada:${esc(y.p.id)}:${y.i}">✓ Pagada</button>${y.p.mid ? `<button class="btn sec" data-pago="ver:${esc(y.p.id)}">Ver correo</button>` : ""}</div>
+      </div>`).join("")}<p class="small muted" style="margin:4px 2px 0">Te aviso al celular 2 días antes y el mismo día. Para cambiar fechas o montos, abre el correo y aprieta «💰 Cuotas».</p></div>` : ""}`;
+  // Aviso el mismo día (una vez por día en este equipo)
+  const venc = cs.filter(y => y.d <= 0), k = "correo_pagos_aviso_" + hoyPago();
+  let ya = ""; try { ya = localStorage.getItem(k) || ""; } catch(e) {}
+  if (venc.length && !ya) {
+    try { localStorage.setItem(k, "1"); } catch(e) {}
+    aviso("🔔 <b>Ojo, pago" + (venc.length > 1 ? "s" : "") + " por hacer:</b> " + venc.map(y => `${esc(y.p.quien || y.p.asunto)} (cuota ${y.i + 1}, ${cuandoTxt(y.d)})`).join(" · "), "mal", 12000);
+  }
+}
+const textoCorreo = m => { let t = m.texto || ""; if (m.html) { const d = document.createElement("div"); d.innerHTML = String(m.html).replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)[^>]*>/gi, "$&\n"); t = d.textContent || t; } return t; };
+function detectarCuotas(m){
+  let t = textoCorreo(m);
+  const corte = t.search(/\n\s*(De|From|El .{5,80} escribi[oó])\s*:|-----Original|________________/i); if (corte > 0) t = t.slice(0, corte);
+  const fc = new Date(m.fecha); fc.setHours(0, 0, 0, 0);
+  const re = /\b(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})\b/g;
+  let todas = [], r;
+  while ((r = re.exec(t))) {
+    const dd = +r[1], mm = +r[2], aa = r[3].length === 2 ? 2000 + +r[3] : +r[3];
+    if (dd < 1 || dd > 31 || mm < 1 || mm > 12) continue;
+    const antes = t.slice(Math.max(0, r.index - 60), r.index);
+    todas.push({dd, mm, aa, orig: r[0], ctx: /cuota|pago|vence|vencimiento|pagar/i.test(antes)});
+  }
+  let usar = todas.filter(x => x.ctx); if (!usar.length) usar = todas;
+  const notas = [], cuotas = [];
+  let prev = null;
+  for (const x of usar) {
+    let d = new Date(x.aa, x.mm - 1, x.dd);
+    if (d < fc || (prev && d < prev)) {
+      const d2 = new Date(x.aa + 1, x.mm - 1, x.dd);
+      if (d2 >= fc && (!prev || d2 >= prev)) { notas.push(`La fecha «${x.orig}» parece tener mal el año: la dejé en ${String(x.dd).padStart(2, "0")}-${String(x.mm).padStart(2, "0")}-${x.aa + 1}. Revísala.`); d = d2; }
+      else continue;
+    }
+    const f = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (cuotas.some(c => c.f === f)) continue;
+    cuotas.push({f, monto: "", pagada: false}); prev = d;
+  }
+  const rs = t.match(/raz[oó]n\s+social\s*:?\s*([^\n]+)/i);
+  let datos = "";
+  const iDT = t.search(/datos\s+(de\s+)?(la\s+)?transferencia/i);
+  if (iDT >= 0) { datos = t.slice(iDT).split("\n").map(s => s.trim()).filter(Boolean).slice(1, 9); datos = (k => (k < 0 ? datos : datos.slice(0, k)))(datos.findIndex(s => /^(atte|saludos|cordialmente|gracias)/i.test(s))).join("\n"); }
+  else datos = t.split("\n").map(s => s.trim()).filter(s => /\b(rut|banco|cta|cuenta|raz[oó]n social)\b/i.test(s)).slice(0, 8).join("\n");
+  const montos = [...t.matchAll(/\$\s?(\d{1,3}(?:\.\d{3})+|\d{4,})/g)].map(x => x[1]);
+  if (cuotas.length && montos.length === 1) cuotas.forEach(c => c.monto = montos[0]);
+  return {cuotas, notas, quien: rs ? rs[1].trim().slice(0, 80) : (m.de_nombre || m.de), datos};
+}
+const pagoDeCorreo = m => pagosTodos().find(p => p.mid === m.id);
+async function abrirPagos(m){
+  if (m.cuerpo && (!CUERPOS[m.id] || CUERPOS[m.id] === "cargando")) { await cargarCuerpo(m); }
+  const ya = pagoDeCorreo(m);
+  if (ya) PAGC = {...JSON.parse(JSON.stringify(ya)), notas: []};
+  else { const d = detectarCuotas(m); PAGC = {id: "p" + Date.now().toString(36), mid: m.id, asunto: m.asunto, quien: d.quien, datos: d.datos, cuotas: d.cuotas.length ? d.cuotas : [{f: "", monto: "", pagada: false}], notas: d.notas, nuevo: true}; }
+  pintarPagoCapa();
+}
+function pintarPagoCapa(){
+  let cap = document.getElementById("pagoCapa");
+  if (!PAGC) { if (cap) cap.remove(); return; }
+  if (!cap) { cap = document.createElement("div"); cap.id = "pagoCapa"; cap.className = "ot-capa"; document.body.appendChild(cap); }
+  const o = PAGC;
+  cap.innerHTML = `<div class="ot-caja" role="dialog" aria-label="Cuotas por pagar" style="width:min(620px,100%)">
+    <div class="ot-cab"><b>💰 Cuotas por pagar</b><button class="chip" data-pago="cerrar" aria-label="Cerrar">✕</button></div>
+    ${o.nuevo ? `<p class="small muted" style="margin:0">${o.cuotas.some(c => c.f) ? "Saqué estas fechas del correo. Revísalas y aprieta Guardar." : "No encontré fechas en el correo: escríbelas."}</p>` : ""}
+    ${(o.notas || []).map(n => `<p class="small" style="margin:0;color:var(--alta)">⚠️ ${esc(n)}</p>`).join("")}
+    <label class="small">A quién se paga<input data-pagoc="quien" value="${esc(o.quien || "")}"></label>
+    <div class="pg-cuotas">${o.cuotas.map((c, i) => `<div class="pg-cuota">
+      <span class="pg-n">${i + 1}°</span>
+      <input type="date" data-pagof="${i}|f" value="${esc(c.f)}" aria-label="Fecha cuota ${i + 1}">
+      <input data-pagof="${i}|monto" value="${esc(c.monto || "")}" placeholder="Monto (opcional)" inputmode="numeric" aria-label="Monto cuota ${i + 1}">
+      <label class="small pg-pag"><input type="checkbox" data-pagof="${i}|pagada" ${c.pagada ? "checked" : ""}> Pagada</label>
+      <button class="chip" data-pago="quitarc:${i}" aria-label="Quitar cuota">✕</button></div>`).join("")}</div>
+    <button class="btn sec" data-pago="masc" style="align-self:flex-start">＋ Agregar cuota</button>
+    <label class="small">Datos de transferencia<textarea data-pagoc="datos" rows="5" class="pg-datos">${esc(o.datos || "")}</textarea></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between">
+      ${o.nuevo ? "<span></span>" : `<button class="btn sec" data-pago="borrar">🗑 Quitar estos pagos</button>`}
+      <div style="display:flex;gap:8px"><button class="btn sec" data-pago="cerrar">Cancelar</button><button class="btn" data-pago="guardar">Guardar</button></div></div>
+  </div>`;
+}
+function estadoPago(m){
+  const p = pagoDeCorreo(m); if (!p) return "";
+  return `<div class="pg-correo"><div><b>💰 Cuotas por pagar${p.quien ? " · " + esc(p.quien) : ""}</b></div>
+    ${(p.cuotas || []).map((c, i) => { const d = diasA(c.f); return `<div class="pg-fila ${c.pagada ? "" : urg(d)}"><div class="pg-txt">${i + 1}° cuota · ${esc(fmtDia(c.f))}${c.monto ? " · $" + esc(c.monto) : ""} · ${c.pagada ? "✅ pagada" : "<b>" + cuandoTxt(d) + "</b>"}</div>
+      ${c.pagada ? "" : `<button class="btn sec" data-pago="pagada:${esc(p.id)}:${i}">✓ Pagada</button>`}</div>`; }).join("")}
+    ${p.datos ? `<details><summary class="small">Datos de transferencia</summary><pre class="pg-pre">${esc(p.datos)}</pre></details>` : ""}</div>`;
+}
+document.addEventListener("input", ev => {
+  if (!PAGC || !ev.target.closest || !ev.target.closest("#pagoCapa")) return;
+  const t = ev.target;
+  if (t.dataset.pagoc) PAGC[t.dataset.pagoc] = t.value;
+  if (t.dataset.pagof) { const [i, k] = t.dataset.pagof.split("|"); PAGC.cuotas[+i][k] = k === "pagada" ? t.checked : t.value; }
+});
+document.addEventListener("change", ev => {
+  if (!PAGC || !ev.target.dataset || !ev.target.dataset.pagof) return;
+  const [i, k] = ev.target.dataset.pagof.split("|"); PAGC.cuotas[+i][k] = k === "pagada" ? ev.target.checked : ev.target.value;
+});
+document.addEventListener("click", ev => {
+  const b = ev.target.closest && ev.target.closest("[data-pago]"); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const a = b.dataset.pago;
+  if (a === "toggle") { pagosAbierto = !pagosAbierto; try { localStorage.setItem("correo_pagos_abierto", pagosAbierto ? "1" : "0"); } catch(e) {} pintarPagos(); return; }
+  if (a === "abrir") { const m = MSGS.find(x => x.id === abierto); if (m) abrirPagos(m); return; }
+  if (a.startsWith("pagada:")) {
+    const [, id, i] = a.split(":"); const p = pagosTodos().find(x => x.id === id); if (!p) return;
+    const q = JSON.parse(JSON.stringify(p)); q.cuotas[+i].pagada = true; guardarPago(q);
+    aviso(`✓ Cuota ${+i + 1} de ${esc(q.quien || q.asunto)} marcada como pagada.`, "ok", 4000); return;
+  }
+  if (a.startsWith("ver:")) {
+    const p = pagosTodos().find(x => x.id === a.slice(4)); if (!p || !p.mid) return;
+    abierto = p.mid; adjAbierto = null; pintarLista(); pintarCorreo(); if (innerWidth <= 860) scrollTo(0, 0); return;
+  }
+  if (!PAGC) return;
+  if (a === "cerrar") { PAGC = null; pintarPagoCapa(); return; }
+  if (a === "masc") { const u = PAGC.cuotas[PAGC.cuotas.length - 1]; let f = "";
+    if (u && u.f) { const d = new Date(u.f + "T12:00:00"); d.setMonth(d.getMonth() + 1); f = d.toISOString().slice(0, 10); }
+    PAGC.cuotas.push({f, monto: u ? u.monto : "", pagada: false}); pintarPagoCapa(); return; }
+  if (a.startsWith("quitarc:")) { PAGC.cuotas.splice(+a.slice(8), 1); pintarPagoCapa(); return; }
+  if (a === "borrar") { const id = PAGC.id; PAGC = null; pintarPagoCapa(); guardarPago({id, borrado: true}); aviso("Se quitaron las cuotas de este correo.", "ok", 4000); return; }
+  if (a === "guardar") {
+    const cuotas = PAGC.cuotas.filter(c => /^\d{4}-\d{2}-\d{2}$/.test(c.f)).sort((x, y) => x.f.localeCompare(y.f));
+    if (!cuotas.length) { aviso("Falta la fecha de al menos una cuota.", "mal", 5000); return; }
+    const p = {id: PAGC.id, mid: PAGC.mid, asunto: PAGC.asunto, quien: (PAGC.quien || "").trim(), datos: PAGC.datos || "", cuotas};
+    PAGC = null; pintarPagoCapa(); pagosAbierto = true; guardarPago(p);
+    aviso(`💰 Listo: ${cuotas.length} cuota${cuotas.length === 1 ? "" : "s"} anotada${cuotas.length === 1 ? "" : "s"}. Las verás arriba de la lista y te aviso el día del pago.`, "ok", 6000); return;
+  }
+}, true);
+
 function pintarLista(){
-  guardarVista(); pintarSele();
+  guardarVista(); pintarSele(); pintarPagos();
   const terms = terminos(), ms = visibles();
   const nh = ms.filter(m => m.hist).length;
   const rc = busca ? resultadoCompleto() : null;
@@ -920,8 +1106,8 @@ function pintarCorreo(){
   const nombre = m.de_nombre || m.de, conHtml = !!m.html && !verTexto;
   $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button>
       <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ Responder a todos</button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button>${!m.enviado && !m.local ? '<button class="btn sec" data-noleido>✉️ Marcar como no leído</button>' : ""}
-      <button class="btn sec" data-askthread="${esc(m.hilo)}">💬 Preguntar</button>${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 Cargar OT al taller</button>' : ""}</div></div>
-    <h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
+      <button class="btn sec" data-askthread="${esc(m.hilo)}">💬 Preguntar</button>${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 Cargar OT al taller</button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : "Anotar pago/cuotas"}</button>`}</div></div>
+    ${estadoPago(m)}<h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
     <div class="remite">
       <span class="avatar" style="--h:${tono(m.de)}">${esc(iniciales(nombre))}</span>
       <div class="remite-txt"><div><strong>${resaltar(nombre, terms)}</strong> <span class="muted small">&lt;${esc(m.de)}&gt;</span></div>

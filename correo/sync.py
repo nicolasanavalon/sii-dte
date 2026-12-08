@@ -1213,6 +1213,9 @@ def recoger_suscripciones(estado, clave):
                 else:
                     est.pop(str(p["id"]), None)
                 cambio = True
+            if p.get("modo") == "pago" and isinstance(p.get("pago"), dict):
+                guardar_pago(estado, p["pago"])
+                cambio = True
             if str(p.get("modo", "")).startswith("onedrive_"):
                 pedido_onedrive(estado, p)
                 cambio = True
@@ -1428,6 +1431,80 @@ def stock_a_webhook(estado, clave):
     if len(hechos) > 200:
         st["hechos"] = dict(sorted(hechos.items(), key=lambda kv: kv[1][1])[-150:])
     return cambio
+
+
+def guardar_pago(estado, x):
+    """Pagos/cuotas que anotas desde un correo (💰). Gana el cambio más reciente (campo t); borrar deja una marca."""
+    pid = re.sub(r"[^A-Za-z0-9_.-]", "", str(x.get("id", "")))[:60]
+    if not pid:
+        return
+    pagos = estado.setdefault("pagos", {})
+    t = int(x.get("t") or time.time() * 1000)
+    if int((pagos.get(pid) or {}).get("t") or 0) > t:
+        return
+    if x.get("borrado"):
+        pagos[pid] = {"id": pid, "borrado": True, "t": t}
+        return
+    cuotas = []
+    for c in (x.get("cuotas") or [])[:60]:
+        f = str((c or {}).get("f", ""))[:10]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", f):
+            cuotas.append({"f": f, "monto": str(c.get("monto") or "")[:40], "pagada": bool(c.get("pagada"))})
+    pagos[pid] = {"id": pid, "t": t, "mid": str(x.get("mid") or "")[:200], "asunto": str(x.get("asunto") or "")[:200],
+                  "quien": str(x.get("quien") or "")[:120], "datos": str(x.get("datos") or "")[:1500], "cuotas": cuotas}
+
+
+def avisar_pagos(estado):
+    """Aviso al celular de las cuotas: 2 días antes y el mismo día del pago (entre 8:00 y 21:00), una sola vez cada uno."""
+    ahora = datetime.now(TZ)
+    if not (8 <= ahora.hour < 21):
+        return
+    p = estado.get("push") or {}
+    hoy = ahora.date()
+    ya = set(estado.get("pagos_avisados", []))
+    mensajes, marcas = [], []
+    for x in (estado.get("pagos") or {}).values():
+        if x.get("borrado"):
+            continue
+        cs = x.get("cuotas") or []
+        for i, c in enumerate(cs):
+            if c.get("pagada"):
+                continue
+            try:
+                dias = (datetime.strptime(c["f"], "%Y-%m-%d").date() - hoy).days
+            except Exception:
+                continue
+            etapa = "hoy" if dias <= 0 else "antes" if dias <= 2 else ""
+            clave = f"{x['id']}|{c['f']}|{etapa}"
+            if not etapa or clave in ya or dias < -3:
+                continue
+            nombre = x.get("quien") or x.get("asunto") or "Pago"
+            cuando = "VENCE HOY" if dias == 0 else "venció hace " + str(-dias) + " día(s)" if dias < 0 else f"vence en {dias} día(s)"
+            cuerpo = (f"Cuota {i + 1} de {len(cs)} · {c['f'][8:10]}-{c['f'][5:7]}-{c['f'][:4]} · {cuando}"
+                      + (f" · ${c['monto']}" if c.get("monto") else ""))
+            mensajes.append({"titulo": f"💰 Pagar: {nombre}", "cuerpo": cuerpo, "tag": "pago-" + clave, "id": x.get("mid") or ""})
+            marcas.append(clave)
+    if not mensajes:
+        return
+    enviado = False
+    if p.get("subs") and p.get("llaves"):
+        import push
+        for sub in p["subs"]:
+            for msg in mensajes:
+                try:
+                    enviado = push.enviar(sub, msg, p["llaves"]) < 400 or enviado
+                except Exception as e:
+                    print(f"::warning::Aviso de pago: {type(e).__name__}: {str(e)[:120]}")
+    if env("TELEGRAM_BOT_TOKEN") and env("TELEGRAM_CHAT_ID"):
+        try:
+            _telegram("\n\n".join(f"{m['titulo']}\n{m['cuerpo']}" for m in mensajes))
+            enviado = True
+        except Exception as e:
+            print(f"::warning::Aviso de pago por Telegram: {str(e)[:120]}")
+    if enviado or not p.get("subs"):
+        estado["pagos_avisados"] = (estado.get("pagos_avisados", []) + marcas)[-300:]
+        estado["_cambio_otro"] = True
+        print(f"Pagos: {len(mensajes)} aviso(s) de cuotas.")
 
 
 def avisar_celular(estado, nuevos):
@@ -1822,6 +1899,10 @@ def vigilar(estado, clave, minutos):
             ultima_pub, pendiente_pub = time.time(), False
         if env("CORREO_GUARDAR"):
             subprocess.run(["bash", env("CORREO_GUARDAR"), "1" if cambio else "0", "1" if publicar else "0"], check=False)
+        try:
+            avisar_pagos(estado)
+        except Exception as e:
+            print(f"::warning::Avisos de pagos: {str(e)[:200]}")
         if _POR_AVISAR:              # ya guardado: al tocar el aviso, el correo está disponible en la app
             try:
                 avisar_celular(estado, list(_POR_AVISAR))
