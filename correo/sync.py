@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import traceback
@@ -1501,6 +1502,59 @@ def leer_caja(datos, anio, mes, hasta=None):
     return dias
 
 
+FACTURAS_API = "https://script.google.com/macros/s/AKfycby2RiC-sLbkTEiUyivIfxvWLNZLCBUcpuO_IL5aGB9mMzp1vrelUsKsNskkj5OmBt2N/exec"
+
+
+def _csv_facturas():
+    """CSV de facturas de data/ en la versión más nueva de main (el vigilante corre horas; la copia local envejece)."""
+    raiz = Path(__file__).resolve().parent.parent
+    try:
+        subprocess.run(["git", "fetch", "-q", "origin", "main"], cwd=raiz, timeout=60, check=True,
+                       capture_output=True)
+        nombres = subprocess.run(["git", "ls-tree", "--name-only", "origin/main", "data/"], cwd=raiz, timeout=30,
+                                 check=True, capture_output=True, text=True).stdout.split()
+        return [subprocess.run(["git", "show", f"origin/main:{n}"], cwd=raiz, timeout=30, check=True,
+                               capture_output=True, text=True).stdout for n in nombres if n.endswith(".csv")]
+    except Exception:
+        return [f.read_text(encoding="utf-8") for f in sorted((raiz / "data").glob("*.csv"))]
+
+
+def facturas_pendientes(anio, mes):
+    """Igual que el módulo Facturas con: Limpiar filtros (facturas y exentas), Estado = "Sin estado" y
+    Fecha de pago = todos los días del mes. Devuelve el "Costo total" (c/IVA)."""
+    from datetime import date, timedelta
+    with urllib.request.urlopen(f"{FACTURAS_API}?callback=cb&ts={int(time.time())}", timeout=60) as r:
+        texto = r.read().decode("utf-8")
+    nube = json.loads(texto[texto.index("(") + 1:texto.rindex(")")])
+    prov, fac = nube.get("prov") or {}, nube.get("fac") or {}
+
+    def dias(cfg):
+        v = (cfg or {}).get("dias")
+        if v in (None, ""):
+            return None
+        m = re.match(r"\s*-?\d+", str(v))
+        return int(m.group()) if m else 0
+
+    total = 0.0
+    for csv in _csv_facturas():
+        for linea in [l for l in csv.split("\n") if l.strip()][1:]:
+            c = linea.split(";")
+            if not c[0].strip() or len(c) < 15 or c[1].strip() not in ("33", "34"):
+                continue
+            rut, folio = c[3].strip(), c[5].strip()
+            if (fac.get(f"{rut}|{folio}") or {}).get("estado"):
+                continue
+            f = re.search(r"(\d{2})/(\d{2})/(\d{4})", c[6])
+            if not f:
+                continue
+            d = dias(fac.get(f"{rut}|{folio}"))
+            d = d if d is not None else (dias(prov.get(rut)) or 0)
+            pago = date(int(f[3]), int(f[2]), int(f[1])) + timedelta(days=d)
+            if (pago.year, pago.month) == (anio, mes):
+                total += float(c[14] or 0)
+    return round(total)
+
+
 def _post_json(url, token, cuerpo):
     req = urllib.request.Request(url, data=json.dumps(cuerpo).encode(), method="POST", headers={
         "Authorization": "Bearer " + token, "Content-Type": "application/json",
@@ -1546,7 +1600,12 @@ def caja_a_webhook(estado, clave):
                 hechos[m["id"]] = ["ilegible", int(time.time() * 1000)]
                 cambio = True
                 break
-            codigo = _post_json(url, token, {"mes": f"{anio:04d}-{mes:02d}", "origen": f["nombre"], "dias": dias})
+            cuerpo = {"mes": f"{anio:04d}-{mes:02d}", "origen": f["nombre"], "dias": dias}
+            try:
+                cuerpo["facturas_pendiente"] = facturas_pendientes(anio, mes)
+            except Exception as e:
+                print(f"::warning::Caja: no pude calcular las facturas pendientes ({str(e)[:150]}).")
+            codigo = _post_json(url, token, cuerpo)
             if codigo in (200, 201, 202, 204):
                 hechos[m["id"]] = [codigo, int(time.time() * 1000), len(dias)]
                 intentos.pop(m["id"], None)
