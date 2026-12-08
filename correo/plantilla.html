@@ -423,6 +423,7 @@ textarea{font:inherit}
       <button class="btn" id="nuevo" data-nuevo>✉️<span class="pc"> Nuevo correo</span><span class="movil"> Nuevo</span></button>
       <button class="chip" id="avisos" hidden title="Activar burbuja y avisos">🔔<span class="pc"> Activar burbuja y avisos</span></button>
       <button class="chip" id="verOD" title="Facturas de la valija a OneDrive">☁️<span class="pc"> OneDrive</span><span id="odNum"></span></button>
+      <button class="chip" data-pago="nuevo" title="Anotar un pago o una deuda mensual">💰<span class="pc"> Pagos</span></button>
       <button class="chip" id="verAvance" title="Avance: correos indexados y analizados por la IA">📊<span class="pc"> Avance</span></button>
       <button class="chip" id="salir" title="Olvidar la contraseña en este dispositivo"><span class="pc">Cerrar sesión</span><span class="movil">Salir</span></button>
     </div>
@@ -876,10 +877,16 @@ const hoyPago = () => { const d = new Date(); return `${d.getFullYear()}-${Strin
 const diasA = f => Math.round((new Date(f + "T12:00:00") - new Date(hoyPago() + "T12:00:00")) / 86400000);
 const fmtDia = f => { const d = new Date(f + "T12:00:00"); return isNaN(d) ? f : d.toLocaleDateString("es-CL", {weekday: "short", day: "2-digit", month: "2-digit", year: "numeric"}); };
 const cuandoTxt = d => d === 0 ? "vence HOY" : d === 1 ? "mañana" : d < 0 ? `atrasada ${-d} día${d === -1 ? "" : "s"}` : `en ${d} días`;
+const nCuota = (p, i) => p.mensual ? "pago mensual" : `cuota ${i + 1} de ${(p.cuotas || []).length}`;
+const sumarMes = (f, dia) => { const d = new Date(f + "T12:00:00"); const y = d.getFullYear(), m = d.getMonth() + 1, ult = new Date(y, m + 1, 0).getDate();
+  const n = new Date(y, m, Math.min(dia || d.getDate(), ult), 12); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
 const urg = d => d <= 0 ? "pg-rojo" : d <= 7 ? "pg-nar" : "";
 function cuotasPendientes(){
   const out = [];
-  for (const p of pagosTodos()) (p.cuotas || []).forEach((c, i) => { if (!c.pagada) out.push({p, c, i, d: diasA(c.f)}); });
+  for (const p of pagosTodos()) {
+    const ps = (p.cuotas || []).map((c, i) => ({p, c, i, d: diasA(c.f)})).filter(y => !y.c.pagada);
+    out.push(...(p.mensual ? ps.sort((a, b) => a.c.f.localeCompare(b.c.f)).slice(0, 1) : ps));
+  }
   return out.sort((a, b) => a.c.f.localeCompare(b.c.f));
 }
 async function guardarPago(p){
@@ -894,20 +901,20 @@ function pintarPagos(){
   if (!cs.length) { caja.innerHTML = ""; caja.hidden = true; return; }
   caja.hidden = false;
   const x = cs[0], nVenc = cs.filter(y => y.d <= 0).length;
-  const resumen = `💰 <b>Pagos por hacer</b> (${cs.length} cuota${cs.length === 1 ? "" : "s"})${nVenc ? ` · <b>${nVenc} para hoy o atrasada${nVenc === 1 ? "" : "s"}</b>` : ""} · próxima: <b>${esc(x.p.quien || x.p.asunto)}</b>, cuota ${x.i + 1}/${x.p.cuotas.length}, ${esc(fmtDia(x.c.f))} (${cuandoTxt(x.d)})`;
+  const resumen = `💰 <b>Pagos por hacer</b> (${cs.length})${nVenc ? ` · <b>${nVenc} para hoy o atrasada${nVenc === 1 ? "" : "s"}</b>` : ""} · próxima: <b>${esc(x.p.quien || x.p.asunto)}</b>, ${nCuota(x.p, x.i)}, ${x.c.monto ? "$" + esc(x.c.monto) + ", " : ""}${esc(fmtDia(x.c.f))} (${cuandoTxt(x.d)})`;
   caja.className = "pagos-bar " + urg(x.d);
   caja.innerHTML = `<button class="pagos-res" data-pago="toggle" aria-expanded="${pagosAbierto}"><span>${resumen}</span><span class="pg-flecha">${pagosAbierto ? "▴" : "▾"}</span></button>
     ${pagosAbierto ? `<div class="pagos-lista">${cs.map(y => `<div class="pg-fila ${urg(y.d)}">
-        <div class="pg-txt"><b>${esc(y.p.quien || y.p.asunto)}</b> · cuota ${y.i + 1} de ${y.p.cuotas.length}${y.c.monto ? " · $" + esc(y.c.monto) : ""}<br>
+        <div class="pg-txt"><b>${esc(y.p.quien || y.p.asunto)}</b> · ${nCuota(y.p, y.i)}${y.c.monto ? " · $" + esc(y.c.monto) : ""}<br>
           <span class="small">${esc(fmtDia(y.c.f))} · <b>${cuandoTxt(y.d)}</b></span></div>
-        <div class="pg-btns"><button class="btn sec" data-pago="pagada:${esc(y.p.id)}:${y.i}">✓ Pagada</button>${y.p.mid ? `<button class="btn sec" data-pago="ver:${esc(y.p.id)}">Ver correo</button>` : ""}</div>
-      </div>`).join("")}<p class="small muted" style="margin:4px 2px 0">Te aviso al celular 2 días antes y el mismo día. Para cambiar fechas o montos, abre el correo y aprieta «💰 Cuotas».</p></div>` : ""}`;
+        <div class="pg-btns"><button class="btn sec" data-pago="pagada:${esc(y.p.id)}:${y.i}">✓ Pagada</button>${y.p.mid ? `<button class="btn sec" data-pago="ver:${esc(y.p.id)}">Ver correo</button>` : ""}<button class="btn sec" data-pago="editar:${esc(y.p.id)}" aria-label="Editar">✏️</button></div>
+      </div>`).join("")}<p class="small muted" style="margin:4px 2px 0">Te aviso al celular 2 días antes y el mismo día. Con ✏️ cambias fechas o montos.</p><button class="btn sec" data-pago="nuevo" style="align-self:flex-start">＋ Agregar otro pago</button></div>` : ""}`;
   // Aviso el mismo día (una vez por día en este equipo)
   const venc = cs.filter(y => y.d <= 0), k = "correo_pagos_aviso_" + hoyPago();
   let ya = ""; try { ya = localStorage.getItem(k) || ""; } catch(e) {}
   if (venc.length && !ya) {
     try { localStorage.setItem(k, "1"); } catch(e) {}
-    aviso("🔔 <b>Ojo, pago" + (venc.length > 1 ? "s" : "") + " por hacer:</b> " + venc.map(y => `${esc(y.p.quien || y.p.asunto)} (cuota ${y.i + 1}, ${cuandoTxt(y.d)})`).join(" · "), "mal", 12000);
+    aviso("🔔 <b>Ojo, pago" + (venc.length > 1 ? "s" : "") + " por hacer:</b> " + venc.map(y => `${esc(y.p.quien || y.p.asunto)} (${nCuota(y.p, y.i)}, ${cuandoTxt(y.d)})`).join(" · "), "mal", 12000);
   }
 }
 const textoCorreo = m => { let t = m.texto || ""; if (m.html) { const d = document.createElement("div"); d.innerHTML = String(m.html).replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)[^>]*>/gi, "$&\n"); t = d.textContent || t; } return t; };
@@ -960,17 +967,18 @@ function pintarPagoCapa(){
   if (!cap) { cap = document.createElement("div"); cap.id = "pagoCapa"; cap.className = "ot-capa"; document.body.appendChild(cap); }
   const o = PAGC;
   cap.innerHTML = `<div class="ot-caja" role="dialog" aria-label="Cuotas por pagar" style="width:min(620px,100%)">
-    <div class="ot-cab"><b>💰 Cuotas por pagar</b><button class="chip" data-pago="cerrar" aria-label="Cerrar">✕</button></div>
-    ${o.nuevo ? `<p class="small muted" style="margin:0">${o.cuotas.some(c => c.f) ? "Saqué estas fechas del correo. Revísalas y aprieta Guardar." : "No encontré fechas en el correo: escríbelas."}</p>` : ""}
+    <div class="ot-cab"><b>💰 ${o.mensual ? "Pago mensual" : "Cuotas por pagar"}</b><button class="chip" data-pago="cerrar" aria-label="Cerrar">✕</button></div>
+    ${o.nuevo && !o.sinCorreo ? `<p class="small muted" style="margin:0">${o.cuotas.some(c => c.f) ? "Saqué estas fechas del correo. Revísalas y aprieta Guardar." : "No encontré fechas en el correo: escríbelas."}</p>` : ""}
     ${(o.notas || []).map(n => `<p class="small" style="margin:0;color:var(--alta)">⚠️ ${esc(n)}</p>`).join("")}
-    <label class="small">A quién se paga<input data-pagoc="quien" value="${esc(o.quien || "")}"></label>
+    <label class="small">A quién se paga<input data-pagoc="quien" value="${esc(o.quien || "")}" placeholder="Ej: Mall (deuda)"></label>
+    <label class="small" style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" data-pagoc="mensual" ${o.mensual ? "checked" : ""}> 🔁 Se repite todos los meses (se ve siempre el próximo pago)</label>
     <div class="pg-cuotas">${o.cuotas.map((c, i) => `<div class="pg-cuota">
-      <span class="pg-n">${i + 1}°</span>
+      <span class="pg-n">${o.mensual ? "📅" : i + 1 + "°"}</span>
       <input type="date" data-pagof="${i}|f" value="${esc(c.f)}" aria-label="Fecha cuota ${i + 1}">
       <input data-pagof="${i}|monto" value="${esc(c.monto || "")}" placeholder="Monto (opcional)" inputmode="numeric" aria-label="Monto cuota ${i + 1}">
       <label class="small pg-pag"><input type="checkbox" data-pagof="${i}|pagada" ${c.pagada ? "checked" : ""}> Pagada</label>
       <button class="chip" data-pago="quitarc:${i}" aria-label="Quitar cuota">✕</button></div>`).join("")}</div>
-    <button class="btn sec" data-pago="masc" style="align-self:flex-start">＋ Agregar cuota</button>
+    ${o.mensual ? `<p class="small muted" style="margin:0">Pon la fecha del próximo pago. Al marcarlo pagado, aparece solo el del mes siguiente.</p>` : `<button class="btn sec" data-pago="masc" style="align-self:flex-start">＋ Agregar cuota</button>`}
     <label class="small">Datos de transferencia<textarea data-pagoc="datos" rows="5" class="pg-datos">${esc(o.datos || "")}</textarea></label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between">
       ${o.nuevo ? "<span></span>" : `<button class="btn sec" data-pago="borrar">🗑 Quitar estos pagos</button>`}
@@ -987,7 +995,7 @@ function estadoPago(m){
 document.addEventListener("input", ev => {
   if (!PAGC || !ev.target.closest || !ev.target.closest("#pagoCapa")) return;
   const t = ev.target;
-  if (t.dataset.pagoc) PAGC[t.dataset.pagoc] = t.value;
+  if (t.dataset.pagoc) { PAGC[t.dataset.pagoc] = t.type === "checkbox" ? t.checked : t.value; if (t.type === "checkbox") pintarPagoCapa(); }
   if (t.dataset.pagof) { const [i, k] = t.dataset.pagof.split("|"); PAGC.cuotas[+i][k] = k === "pagada" ? t.checked : t.value; }
 });
 document.addEventListener("change", ev => {
@@ -1002,13 +1010,18 @@ document.addEventListener("click", ev => {
   if (a === "abrir") { const m = MSGS.find(x => x.id === abierto); if (m) abrirPagos(m); return; }
   if (a.startsWith("pagada:")) {
     const [, id, i] = a.split(":"); const p = pagosTodos().find(x => x.id === id); if (!p) return;
-    const q = JSON.parse(JSON.stringify(p)); q.cuotas[+i].pagada = true; guardarPago(q);
-    aviso(`✓ Cuota ${+i + 1} de ${esc(q.quien || q.asunto)} marcada como pagada.`, "ok", 4000); return;
+    const q = JSON.parse(JSON.stringify(p)); q.cuotas[+i].pagada = true;
+    let sig = "";
+    if (q.mensual && !q.cuotas.some(c => !c.pagada)) { sig = sumarMes(q.cuotas[+i].f, q.dia); q.cuotas.push({f: sig, monto: q.cuotas[+i].monto, pagada: false}); q.cuotas = q.cuotas.slice(-24); }
+    guardarPago(q);
+    aviso(`✓ ${q.mensual ? "Pago" : "Cuota " + (+i + 1)} de ${esc(q.quien || q.asunto)} marcado como pagado.${sig ? " Próximo: " + esc(fmtDia(sig)) + "." : ""}`, "ok", 5000); return;
   }
   if (a.startsWith("ver:")) {
     const p = pagosTodos().find(x => x.id === a.slice(4)); if (!p || !p.mid) return;
     abierto = p.mid; adjAbierto = null; pintarLista(); pintarCorreo(); if (innerWidth <= 860) scrollTo(0, 0); return;
   }
+  if (a === "nuevo") { PAGC = {id: "p" + Date.now().toString(36), mid: "", asunto: "", quien: "", datos: "", cuotas: [{f: "", monto: "", pagada: false}], notas: [], nuevo: true, sinCorreo: true}; pintarPagoCapa(); return; }
+  if (a.startsWith("editar:")) { const p = pagosTodos().find(x => x.id === a.slice(7)); if (!p) return; PAGC = {...JSON.parse(JSON.stringify(p)), notas: []}; pintarPagoCapa(); return; }
   if (!PAGC) return;
   if (a === "cerrar") { PAGC = null; pintarPagoCapa(); return; }
   if (a === "masc") { const u = PAGC.cuotas[PAGC.cuotas.length - 1]; let f = "";
@@ -1017,11 +1030,15 @@ document.addEventListener("click", ev => {
   if (a.startsWith("quitarc:")) { PAGC.cuotas.splice(+a.slice(8), 1); pintarPagoCapa(); return; }
   if (a === "borrar") { const id = PAGC.id; PAGC = null; pintarPagoCapa(); guardarPago({id, borrado: true}); aviso("Se quitaron las cuotas de este correo.", "ok", 4000); return; }
   if (a === "guardar") {
-    const cuotas = PAGC.cuotas.filter(c => /^\d{4}-\d{2}-\d{2}$/.test(c.f)).sort((x, y) => x.f.localeCompare(y.f));
+    let cuotas = PAGC.cuotas.filter(c => /^\d{4}-\d{2}-\d{2}$/.test(c.f)).sort((x, y) => x.f.localeCompare(y.f));
     if (!cuotas.length) { aviso("Falta la fecha de al menos una cuota.", "mal", 5000); return; }
-    const p = {id: PAGC.id, mid: PAGC.mid, asunto: PAGC.asunto, quien: (PAGC.quien || "").trim(), datos: PAGC.datos || "", cuotas};
+    if (!(PAGC.quien || "").trim() && !PAGC.mid) { aviso("Falta a quién se paga.", "mal", 5000); return; }
+    const pend = cuotas.filter(c => !c.pagada);
+    const p = {id: PAGC.id, mid: PAGC.mid, asunto: PAGC.asunto, quien: (PAGC.quien || "").trim(), datos: PAGC.datos || "", cuotas,
+      mensual: !!PAGC.mensual, dia: PAGC.mensual ? +((pend[0] || cuotas[0]).f.slice(8, 10)) : 0};
     PAGC = null; pintarPagoCapa(); pagosAbierto = true; guardarPago(p);
-    aviso(`💰 Listo: ${cuotas.length} cuota${cuotas.length === 1 ? "" : "s"} anotada${cuotas.length === 1 ? "" : "s"}. Las verás arriba de la lista y te aviso el día del pago.`, "ok", 6000); return;
+    aviso(p.mensual ? `💰 Listo: pago mensual a ${esc(p.quien)} anotado. Verás siempre el próximo arriba de la lista y te aviso el día del pago.`
+      : `💰 Listo: ${cuotas.length} cuota${cuotas.length === 1 ? "" : "s"} anotada${cuotas.length === 1 ? "" : "s"}. Las verás arriba de la lista y te aviso el día del pago.`, "ok", 6000); return;
   }
 }, true);
 
@@ -3000,11 +3017,22 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
   if (ev.data && ev.data.abrir) { pendienteAbrir = String(ev.data.abrir); abrirPendiente(); buscando = false; revisarZoho(true); }
 });
 
+// Enlace "…/correo/#pago=<datos>": abre la ventana de pago ya llena (los datos van en el enlace, no en el código público).
+function pagoDesdeEnlace(){
+  const r = location.hash.match(/#pago=([^&]+)/); if (!r) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    const x = JSON.parse(decodeURIComponent(escape(atob(r[1].replace(/-/g, "+").replace(/_/g, "/")))));
+    PAGC = {id: "p" + Date.now().toString(36), mid: "", asunto: "", quien: String(x.quien || ""), datos: String(x.datos || ""), mensual: !!x.mensual,
+      cuotas: [{f: String(x.f || ""), monto: String(x.monto || ""), pagada: false}], notas: [], nuevo: true, sinCorreo: true};
+    pintarPagoCapa();
+  } catch(e) { aviso("El enlace del pago no se pudo leer.", "mal", 5000); }
+}
 async function entrar(clave, recordar){
   D = await abrir(clave); CLAVE = clave;
   if (recordar) ss.set("correo_clave", clave);
   $("#bloqueo").hidden = true; $("#appwrap").hidden = false;
-  construir(); restaurarVista(); irA("correos"); pintarFiltros(); pintarLista(); pintarCorreo(); abrirPendiente();
+  construir(); restaurarVista(); irA("correos"); pintarFiltros(); pintarLista(); pintarCorreo(); abrirPendiente(); pagoDesdeEnlace();
   revisarZoho(false);
   prepararAvisos();
 }
