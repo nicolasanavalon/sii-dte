@@ -184,6 +184,8 @@ const MODULOS = [
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h7M9 17h5"/></svg>' },
   { id: "flujo", nombre: "Flujo de caja", url: "https://flujo-caja-anasep.nicolas-anavalon.chatgpt.site/",   // debe estar PÚBLICA en ChatGPT para verse dentro de la app
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>' },
+  { id: "amiede", nombre: "Ami/Ede", completo: "Amipass / Edenred", url: "https://platon-facturacion.nicolas-anavalon.chatgpt.site/",   // debe estar PÚBLICA en ChatGPT
+    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>' },
   { id: "remuneraciones", nombre: "Remuneraciones", url: "remuneraciones.html",
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 11h5M17 15h5M19.5 8v10"/></svg>' },
 ];
@@ -207,7 +209,7 @@ function menu(abre){
 
 function crearMarco(m){
   const f = document.createElement("iframe");
-  f.title = m.nombre;
+  f.title = m.completo || m.nombre;
   f.src = m.url;
   f.allow = "clipboard-write; fullscreen";
   f.addEventListener("load", () => {
@@ -229,10 +231,10 @@ function ir(id){
   }
   for (const [k, f] of Object.entries(marcos)) f.style.visibility = k === m.id ? "visible" : "hidden";
   abrir.href = m.url;
-  document.title = m.nombre + " · Platón";
+  document.title = (m.completo || m.nombre) + " · Platón";
   let f = marcos[m.id];
   if (!f){
-    cargandoTxt.textContent = "Cargando " + m.nombre + "…";
+    cargandoTxt.textContent = "Cargando " + (m.completo || m.nombre) + "…";
     cargando.classList.remove("oculto");
     f = marcos[m.id] = crearMarco(m);
   } else {
@@ -247,6 +249,7 @@ for (const m of MODULOS){
   if (m.aparte) b.dataset.aparte = "1";
   b.innerHTML = '<span class="ic">' + (m.icono || ICONO) + '</span><span></span><span class="marca"></span>';
   b.children[1].textContent = m.nombre;
+  if (m.completo) b.title = m.completo;
   if (m.aparte){
     b.querySelector(".marca").textContent = "Se abre aparte ↗";
     b.onclick = () => { window.open(m.url, "_blank", "noopener"); menu(false); };
