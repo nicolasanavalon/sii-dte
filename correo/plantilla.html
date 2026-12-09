@@ -690,20 +690,20 @@ function visibles(){
       .sort((a, b) => b.fecha - a.fecha);
   }
   const propios = MSGS.filter(m => (!cuentaSel || m.cuenta === cuentaSel) &&
-    (terms.length || (carpeta === "enviados" ? m.enviado : (!m.enviado || m.en_entrada))) &&     // al buscar: en todas las carpetas; los que te mandas a ti mismo van en Entrada Y en Enviados (como en Zoho)
+    (carpeta === "enviados" ? m.enviado : (terms.length || !m.enviado || m.en_entrada)) &&     // en Enviados, también al buscar: solo lo que enviaste     // al buscar: en todas las carpetas; los que te mandas a ti mismo van en Entrada Y en Enviados (como en Zoho)
     (filtro === "todos" || (filtro === "noleidos" && noLeido(m)) || (filtro === "adjuntos" && m.archivos.length)) &&
     terms.every(t => campoDe(m).includes(t)));
   if (!terms.length || filtro === "noleidos") return propios;
   // Al buscar: también los correos antiguos del historial (índice liviano de todas las casillas y carpetas).
   const ya = new Set(MSGS.map(m => m.id));
   const viejos = !HISTORIAL.lista ? [] : HISTORIAL.lista.filter(h => !ya.has(h.id) && (!cuentaSel || h.cuenta === cuentaSel) &&
-    (filtro !== "adjuntos" || h.adj) && terms.every(t => campoDe(h).includes(t))).slice(0, 300);
+    (carpeta !== "enviados" || h.enviado) && (filtro !== "adjuntos" || h.adj) && terms.every(t => campoDe(h).includes(t))).slice(0, 300);
   // Y lo que encontró el buscador de Zoho/Gmail dentro del contenido completo (botón "Buscar dentro de todos los correos").
   const vistos = new Set([...propios, ...viejos].map(m => m.id)), extra = [];
   for (const x of (resultadoCompleto() || {}).res || []) {
     if (vistos.has(x.i)) continue; vistos.add(x.i);
     const m = MSGS.find(y => y.id === x.i) || HISTORIAL.porId[x.i] || correoEncontrado(x);
-    if (m && (!cuentaSel || m.cuenta === cuentaSel) && (filtro !== "adjuntos" || m.adj || m.archivos.length)) extra.push(m);
+    if (m && (!cuentaSel || m.cuenta === cuentaSel) && (carpeta !== "enviados" || m.enviado) && (filtro !== "adjuntos" || m.adj || m.archivos.length)) extra.push(m);
   }
   return [...propios, ...viejos, ...extra.sort((a, b) => b.fecha - a.fecha)];
 }
