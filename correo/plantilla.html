@@ -1098,6 +1098,7 @@ function pintarAgenda(){
   const cal = (D && D.calendario) || {}, conectado = (cal.urls || []).length > 0, pend = calPend() > (cal.t || 0);
   caja.hidden = false;
   if (!conectado && !pend) { caja.className = "agenda-bar apagada"; caja.innerHTML = `<button class="pagos-res" data-agenda="conectar"><span>📅 Conecta tu <b>Google Calendar</b> para ver aquí tus eventos de hoy y mañana</span><span class="pg-flecha">›</span></button>`; return; }
+  if (pend && Date.now() - calPend() > 8 * 60000) { caja.className = "agenda-bar apagada"; caja.innerHTML = `<button class="pagos-res" data-agenda="conectar"><span>📅 No alcancé a leer tu calendario. <b>Toca aquí y vuelve a pegar la dirección</b>.</span><span class="pg-flecha">›</span></button>`; return; }
   if (pend || !D.agenda) { caja.className = "agenda-bar"; caja.innerHTML = `<div class="pagos-res"><span>📅 Leyendo tu calendario… (1 a 2 minutos)</span></div>`; return; }
   const {en48, siguiente, hoy} = eventosProximos();
   const deHoy = en48.filter(x => x.clave <= hoy), primero = deHoy.length ? deHoy : en48.filter(x => x.clave === (en48[0] || {}).clave);
