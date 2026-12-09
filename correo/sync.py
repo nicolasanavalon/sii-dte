@@ -1222,6 +1222,12 @@ def recoger_suscripciones(estado, clave):
                 else:
                     est.pop(str(p["id"]), None)
                 cambio = True
+            if p.get("modo") == "calendario":
+                urls = [str(u).strip() for u in (p.get("urls") or []) if str(u).strip().startswith("https://")][:6]
+                estado["calendario"] = {"urls": urls, "t": int(time.time() * 1000)}
+                estado.pop("agenda", None)
+                _AGENDA["t"] = 0                      # leerlo en esta misma vuelta
+                cambio = True
             if p.get("modo") == "pago" and isinstance(p.get("pago"), dict):
                 guardar_pago(estado, p["pago"])
                 cambio = True
@@ -1667,6 +1673,55 @@ def caja_a_webhook(estado, clave):
     if len(hechos) > 200:
         st["hechos"] = dict(sorted(hechos.items(), key=lambda kv: kv[1][1])[-150:])
     return cambio
+
+
+_AGENDA = {"t": 0}
+
+
+def actualizar_agenda(estado, cada=600):
+    """Eventos de tu Google Calendar (dirección secreta iCal que pegaste en la página) de los próximos días."""
+    cal = estado.get("calendario") or {}
+    if not cal.get("urls") or time.time() - _AGENDA["t"] < cada:
+        return False
+    _AGENDA["t"] = time.time()
+    import icalendar
+    import recurring_ical_events
+    from datetime import date
+    ahora = datetime.now(TZ)
+    ini = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+    fin = ini + timedelta(days=8)
+    eventos, errores = [], []
+    for i, url in enumerate(cal["urls"]):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (correo)"})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                ics = r.read(20 * 1024 * 1024)
+            c = icalendar.Calendar.from_ical(ics)
+            nombre_cal = str(c.get("X-WR-CALNAME") or f"Calendario {i + 1}")
+            for ev in recurring_ical_events.of(c).between(ini, fin):
+                if str(ev.get("STATUS") or "").upper() == "CANCELLED":
+                    continue
+                s, e = ev.get("DTSTART").dt, (ev.get("DTEND").dt if ev.get("DTEND") else None)
+                todo = isinstance(s, date) and not isinstance(s, datetime)
+                if todo:
+                    si, ei = s.isoformat(), (e.isoformat() if e else (s + timedelta(days=1)).isoformat())
+                else:
+                    s = s if s.tzinfo else s.replace(tzinfo=TZ)
+                    e = (e if e.tzinfo else e.replace(tzinfo=TZ)) if isinstance(e, datetime) else s + timedelta(hours=1)
+                    si, ei = s.astimezone(TZ).isoformat(), e.astimezone(TZ).isoformat()
+                eventos.append({"s": si, "e": ei, "dia": todo, "titulo": str(ev.get("SUMMARY") or "(sin título)")[:150],
+                                "lugar": str(ev.get("LOCATION") or "")[:150], "cal": nombre_cal[:60]})
+        except Exception as e:
+            errores.append(f"{type(e).__name__}: {str(e)[:120]}")
+            print(f"::warning::Calendario {i + 1}: {type(e).__name__}: {str(e)[:150]}")
+    eventos.sort(key=lambda x: (x["s"][:10], not x["dia"], x["s"]))
+    nueva = {"eventos": eventos[:150], "error": "; ".join(errores)[:300]}
+    vieja = estado.get("agenda") or {}
+    if {k: vieja.get(k) for k in nueva} == nueva:
+        return False
+    estado["agenda"] = {**nueva, "t": int(time.time() * 1000)}
+    print(f"Calendario: {len(eventos)} evento(s) en los próximos días.")
+    return True
 
 
 def guardar_pago(estado, x):
@@ -2180,6 +2235,11 @@ def una_vuelta(estado, clave, rapido):
             estado["_cambio_otro"] = True
     except Exception as e:
         print(f"::warning::OneDrive: {str(e)[:200]}")
+    try:
+        if actualizar_agenda(estado):
+            estado["_cambio_otro"] = True
+    except Exception as e:
+        print(f"::warning::Calendario: {str(e)[:200]}")
     aligerados = aligerar(estado, clave)          # (siempre se ejecuta: no dentro del "or")
     try:
         aligerados += arreglar_imagenes(estado, clave, hasta=max(time.time() + 3, LIMITE_VUELTA + 5))

@@ -198,7 +198,7 @@ header{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-b
     margin:-12px -16px 0 !important; padding:8px 16px 8px; box-shadow:0 6px 8px -8px rgba(0,0,0,.25)}
   body:has(#split.abierto) header, body:has(#split.abierto) #vCorreos .toolbar{position:static; box-shadow:none}
   .pagos-res{font-size:12.5px; padding:6px 10px; line-height:1.3}
-  .pagos-bar{margin-bottom:8px}
+  .pagos-bar, .agenda-bar{margin-bottom:8px}
 }
 .sinc .girando{display:inline-block; animation:girar 1s linear infinite}
 @keyframes girar{to{transform:rotate(360deg)}}
@@ -300,6 +300,12 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .sele-bar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; background:var(--accent-soft); border-bottom:1px solid var(--line); font-size:14px; position:sticky; top:0; z-index:3}
 .sel-check{background:var(--panel)!important; border:2px solid var(--line); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700}
 .sel-check.on{background:var(--accent)!important; border-color:var(--accent)}
+.agenda-bar{margin:0 0 10px; border:1px solid #b9cdf0; background:#eef4ff; border-radius:12px; overflow:hidden}
+.agenda-bar.apagada{background:var(--soft); border-color:var(--line); color:var(--muted)}
+.ag-dia{font-weight:600; font-size:13px; margin-top:4px; color:#2a4a8a}
+.ag-ev{display:flex; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:6px 10px; font-size:14px; line-height:1.35}
+.ag-hora{flex:none; min-width:74px; font-weight:600; font-variant-numeric:tabular-nums}
+.ag-tit{flex:1; min-width:0}
 .pagos-bar{margin:0 0 10px; border:1px solid #e6cf8f; background:#fff8e6; border-radius:12px; overflow:hidden}
 .pagos-bar.pg-nar{border-color:#f0b35a; background:#fff1dc}
 .pagos-bar.pg-rojo{border-color:var(--alta); background:var(--alta-soft)}
@@ -468,6 +474,7 @@ textarea{font:inherit}
       <div class="chips" id="filtros"></div>
     </div>
     <div class="pagos-bar" id="pagosBar" hidden></div>
+    <div class="agenda-bar" id="agendaBar" hidden></div>
     <div class="split" id="split">
       <div class="list"><div class="count" id="count"></div><div class="sele-bar" id="seleBar" hidden></div><div class="rows" id="rows"></div></div>
       <article class="read" id="read"></article>
@@ -1069,8 +1076,83 @@ document.addEventListener("click", ev => {
   }
 }, true);
 
+/* ---------- 📅 Próximos eventos de Google Calendar (debajo de los pagos): siempre las próximas 48 horas ---------- */
+let agendaAbierta = (() => { try { return localStorage.getItem("correo_agenda_abierta") === "1"; } catch(e) { return false; } })();
+let CALC = null;                          // ventana para conectar el calendario
+const calPend = () => { try { return +(localStorage.getItem("correo_cal_pend") || 0); } catch(e) { return 0; } };
+const diaClave = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function eventosProximos(){
+  const ahora = new Date(), tope = new Date(ahora.getTime() + 48 * 3600000), hoy = diaClave(ahora);
+  const evs = ((D && D.agenda) || {}).eventos || [];
+  const conFecha = evs.map(x => {
+    const s = x.dia ? new Date(x.s + "T00:00:00") : new Date(x.s), e = x.dia ? new Date(x.e + "T00:00:00") : new Date(x.e);
+    return {...x, ds: s, de: e, clave: x.dia ? x.s : diaClave(s)};
+  }).filter(x => x.de > ahora);
+  return {en48: conFecha.filter(x => x.ds < tope), siguiente: conFecha.find(x => x.ds >= tope), hoy};
+}
+const horaEv = x => x.dia ? "Todo el día" : x.ds.toLocaleTimeString("es-CL", {hour: "2-digit", minute: "2-digit"});
+const nombreDia = (clave, hoy) => { const d = new Date(clave + "T12:00:00"), m = new Date(hoy + "T12:00:00"); const n = Math.round((d - m) / 86400000);
+  return n <= 0 ? "Hoy" : n === 1 ? "Mañana" : d.toLocaleDateString("es-CL", {weekday: "long", day: "numeric", month: "short"}).replace(/^./, c => c.toUpperCase()); };
+function pintarAgenda(){
+  const caja = document.getElementById("agendaBar"); if (!caja) return;
+  const cal = (D && D.calendario) || {}, conectado = (cal.urls || []).length > 0, pend = calPend() > (cal.t || 0);
+  caja.hidden = false;
+  if (!conectado && !pend) { caja.className = "agenda-bar apagada"; caja.innerHTML = `<button class="pagos-res" data-agenda="conectar"><span>📅 Conecta tu <b>Google Calendar</b> para ver aquí tus eventos de hoy y mañana</span><span class="pg-flecha">›</span></button>`; return; }
+  if (pend || !D.agenda) { caja.className = "agenda-bar"; caja.innerHTML = `<div class="pagos-res"><span>📅 Leyendo tu calendario… (1 a 2 minutos)</span></div>`; return; }
+  const {en48, siguiente, hoy} = eventosProximos();
+  const deHoy = en48.filter(x => x.clave <= hoy), primero = deHoy.length ? deHoy : en48.filter(x => x.clave === (en48[0] || {}).clave);
+  const etiqueta = primero.length ? nombreDia(primero[0].clave, hoy) : "";
+  const resumen = primero.length
+    ? `📅 <b>${etiqueta}:</b> ${primero.slice(0, 2).map(x => `${x.dia ? "" : "<b>" + horaEv(x) + "</b> "}${esc(x.titulo)}`).join(" · ")}${primero.length > 2 ? ` <span class="muted">+${primero.length - 2} más</span>` : ""}${en48.length > primero.length ? ` <span class="muted">· ${en48.length - primero.length} después</span>` : ""}`
+    : `📅 Nada en las próximas 48 horas${siguiente ? ` · próximo: <b>${esc(nombreDia(siguiente.clave, hoy))}</b> ${siguiente.dia ? "" : horaEv(siguiente) + " "}${esc(siguiente.titulo)}` : ""}`;
+  const dias = [...new Set(en48.map(x => x.clave))];
+  caja.className = "agenda-bar";
+  caja.innerHTML = `<button class="pagos-res" data-agenda="toggle" aria-expanded="${agendaAbierta}"><span>${resumen}</span><span class="pg-flecha">${agendaAbierta ? "▴" : "▾"}</span></button>
+    ${agendaAbierta ? `<div class="pagos-lista">${dias.length ? dias.map(k => `<div class="ag-dia">${esc(nombreDia(k, hoy))}</div>${en48.filter(x => x.clave === k).map(x => `<div class="ag-ev">
+        <span class="ag-hora">${horaEv(x)}</span><span class="ag-tit">${esc(x.titulo)}${x.lugar ? `<span class="small muted"> · 📍 ${esc(x.lugar)}</span>` : ""}</span></div>`).join("")}`).join("")
+        : `<p class="small muted" style="margin:0">No tienes eventos en las próximas 48 horas.</p>`}
+      <p class="small muted" style="margin:4px 2px 0">${D.agenda.error ? "⚠️ " + esc(D.agenda.error) + " · " : ""}Se actualiza cada 10 minutos. <button class="link-btn" data-agenda="conectar">Cambiar calendario</button></p></div>` : ""}`;
+}
+function pintarCalCapa(){
+  let cap = document.getElementById("calCapa");
+  if (!CALC) { if (cap) cap.remove(); return; }
+  if (!cap) { cap = document.createElement("div"); cap.id = "calCapa"; cap.className = "ot-capa"; document.body.appendChild(cap); }
+  cap.innerHTML = `<div class="ot-caja" role="dialog" aria-label="Conectar Google Calendar" style="width:min(620px,100%)">
+    <div class="ot-cab"><b>📅 Conectar Google Calendar</b><button class="chip" data-agenda="cerrar" aria-label="Cerrar">✕</button></div>
+    <ol style="margin:0;padding-left:20px;line-height:1.6;font-size:14px">
+      <li>En el <b>computador</b>, abre <b>calendar.google.com</b> (en el celular la app no muestra esta opción).</li>
+      <li>Arriba a la derecha: <b>⚙️ → Configuración</b>.</li>
+      <li>A la izquierda, en «Configuración de mis calendarios», toca <b>tu calendario</b> (tu nombre).</li>
+      <li>Baja hasta <b>«Integrar el calendario»</b> y copia la <b>«Dirección secreta en formato iCal»</b> (termina en <i>basic.ics</i>).</li>
+      <li>Pégala aquí abajo y aprieta Guardar. Si tienes más calendarios, pega una dirección por línea.</li>
+    </ol>
+    <p class="small muted" style="margin:0">La dirección queda guardada cifrada con tu contraseña, igual que tus correos. No la compartas con nadie.</p>
+    <textarea data-calc="urls" rows="3" class="pg-datos" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics">${esc(CALC.urls)}</textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn sec" data-agenda="cerrar">Cancelar</button><button class="btn" data-agenda="guardar">Guardar</button></div>
+  </div>`;
+}
+document.addEventListener("input", ev => { if (CALC && ev.target.dataset && ev.target.dataset.calc) CALC.urls = ev.target.value; });
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest && ev.target.closest("[data-agenda]"); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const a = b.dataset.agenda;
+  if (a === "toggle") { agendaAbierta = !agendaAbierta; try { localStorage.setItem("correo_agenda_abierta", agendaAbierta ? "1" : "0"); } catch(e) {} pintarAgenda(); return; }
+  if (a === "conectar") { CALC = {urls: (((D && D.calendario) || {}).urls || []).join("\n")}; pintarCalCapa(); return; }
+  if (a === "cerrar") { CALC = null; pintarCalCapa(); return; }
+  if (a === "guardar" && CALC) {
+    const urls = CALC.urls.split(/\s+/).map(x => x.trim()).filter(Boolean);
+    if (urls.some(u => !/^https:\/\/\S+$/.test(u))) { aviso("Eso no parece una dirección iCal (debe empezar con https://).", "mal", 6000); return; }
+    if (urls.some(u => /calendar\.google\.com/.test(u) && !/\.ics(\?|$)/.test(u))) { aviso("Esa dirección no es la iCal: copia la «Dirección secreta en formato iCal» (termina en .ics).", "mal", 7000); return; }
+    try { await pedidoOD({modo: "calendario", urls}); } catch(e) { aviso("No se pudo guardar: " + esc(e.message), "mal", 7000); return; }
+    try { localStorage.setItem("correo_cal_pend", String(Date.now())); } catch(e) {}
+    CALC = null; pintarCalCapa(); pintarAgenda();
+    aviso(urls.length ? "📅 Listo. En 1 a 2 minutos aparecen tus eventos." : "Se desconectó el calendario.", "ok", 6000);
+  }
+}, true);
+setInterval(() => { if (D) pintarAgenda(); }, 60000);
+
 function pintarLista(){
-  guardarVista(); pintarSele(); pintarPagos();
+  guardarVista(); pintarSele(); pintarPagos(); pintarAgenda();
   const terms = terminos(), ms = visibles();
   const nh = ms.filter(m => m.hist).length;
   const rc = busca ? resultadoCompleto() : null;
