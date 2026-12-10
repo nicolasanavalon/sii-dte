@@ -1222,9 +1222,14 @@ def recoger_suscripciones(estado, clave):
                 else:
                     est.pop(str(p["id"]), None)
                 cambio = True
+            if p.get("modo") == "calendario_gas" and str(p.get("url", "")).startswith("https://script.google"):
+                estado.setdefault("calendario", {})["gas"] = {"url": str(p["url"])[:300], "k": str(p.get("k") or "")[:80]}
+                cambio = True
+            if p.get("modo") == "agenda_refrescar":
+                _AGENDA["t"] = 0
             if p.get("modo") == "calendario":
                 urls = [str(u).strip() for u in (p.get("urls") or []) if str(u).strip().startswith("https://")][:6]
-                estado["calendario"] = {"urls": urls, "t": int(time.time() * 1000)}
+                estado["calendario"] = {**(estado.get("calendario") or {}), "urls": urls, "t": int(time.time() * 1000)}
                 estado.pop("agenda", None)
                 _AGENDA["t"] = 0                      # leerlo en esta misma vuelta
                 cambio = True
@@ -1719,7 +1724,7 @@ def actualizar_agenda(estado, cada=600):
                     s = s if s.tzinfo else s.replace(tzinfo=TZ)
                     e = (e if e.tzinfo else e.replace(tzinfo=TZ)) if isinstance(e, datetime) else s + timedelta(hours=1)
                     si, ei = s.astimezone(TZ).isoformat(), e.astimezone(TZ).isoformat()
-                eventos.append({"s": si, "e": ei, "dia": todo, "titulo": str(ev.get("SUMMARY") or "(sin título)")[:150],
+                eventos.append({"s": si, "e": ei, "dia": todo, "uid": str(ev.get("UID") or "")[:200], "titulo": str(ev.get("SUMMARY") or "(sin título)")[:150],
                                 "lugar": str(ev.get("LOCATION") or "")[:150], "cal": nombre_cal[:60]})
         except Exception as e:
             errores.append(f"{type(e).__name__}: {str(e)[:120]}")
