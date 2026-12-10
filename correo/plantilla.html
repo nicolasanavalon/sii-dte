@@ -300,6 +300,9 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .sele-bar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; background:var(--accent-soft); border-bottom:1px solid var(--line); font-size:14px; position:sticky; top:0; z-index:3}
 .sel-check{background:var(--panel)!important; border:2px solid var(--line); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700}
 .sel-check.on{background:var(--accent)!important; border-color:var(--accent)}
+.btn.imp-on{background:var(--ok-soft); color:var(--ok)}
+.pbtn.pimp{width:auto; padding:0 12px; font-size:14px; white-space:nowrap} .pbtn.pimp.on{background:var(--ok-soft); color:var(--ok)}
+#verImp .od-num{margin-left:4px}
 .agenda-bar{margin:0 0 10px; border:1px solid #b9cdf0; background:#eef4ff; border-radius:12px; overflow:hidden}
 .agenda-bar.apagada{background:var(--soft); border-color:var(--line); color:var(--muted)}
 .ag-dia{font-weight:600; font-size:13px; margin-top:4px; color:#2a4a8a}
@@ -439,7 +442,7 @@ textarea{font:inherit}
 <div class="pantalla" id="pantalla" hidden role="dialog" aria-modal="true" aria-label="Vista del archivo">
   <div class="pbar"><button class="pbtn" data-cerrarvisor aria-label="Cerrar">✕</button><strong class="pnombre" id="pNombre"></strong>
     <div class="pzoom"><button class="pbtn" data-zoomv="-1" aria-label="Alejar">−</button><span id="pZoom">100%</span><button class="pbtn" data-zoomv="1" aria-label="Acercar">+</button></div>
-    <button class="pbtn" data-bajarvisor aria-label="Descargar">⬇</button></div>
+    <button class="pbtn pimp" id="pImp" hidden>🖨️ Para imprimir</button><button class="pbtn" data-bajarvisor aria-label="Descargar">⬇</button></div>
   <div class="ptabs" id="pTabs" hidden></div>
   <div class="pcuerpo" id="pCuerpo"></div>
 </div>
@@ -456,6 +459,7 @@ textarea{font:inherit}
       <button class="btn" id="nuevo" data-nuevo>✉️<span class="pc"> Nuevo correo</span><span class="movil"> Nuevo</span></button>
       <button class="chip" id="avisos" hidden title="Activar burbuja y avisos">🔔<span class="pc"> Activar burbuja y avisos</span></button>
       <button class="chip" id="verOD" title="Facturas de la valija a OneDrive">☁️<span class="pc"> OneDrive</span><span id="odNum"></span></button>
+      <button class="chip" id="verImp" data-impver hidden title="Archivos para imprimir">🖨️</button>
       <button class="chip movil-ocultar" data-pago="nuevo" title="Anotar un pago o una deuda mensual">💰<span class="pc"> Pagos</span></button>
       <button class="chip" id="verAvance" title="Avance: correos indexados y analizados por la IA">📊<span class="pc"> Avance</span></button>
       <button class="chip" id="salir" title="Olvidar la contraseña en este dispositivo"><span class="pc">Cerrar sesión</span><span class="movil">Salir</span></button>
@@ -1152,8 +1156,76 @@ document.addEventListener("click", async ev => {
 }, true);
 setInterval(() => { if (D) pintarAgenda(); }, 60000);
 
+/* ---------- 🖨️ Para imprimir: archivos que marcas desde la vista previa; quedan en una lista (con número) hasta que los imprimes ---------- */
+const IMPL = (() => { try { return JSON.parse(localStorage.getItem("correo_imp_pend") || "{}") || {}; } catch(e) { return {}; } })();
+const guardarIMPL = () => { try { localStorage.setItem("correo_imp_pend", JSON.stringify(IMPL)); } catch(e) {} };
+let IMPV = false;              // panel abierto
+const idImp = f => "i" + String(f.ref || "").replace(/[^A-Za-z0-9]/g, "");
+function listaImprimir(){
+  const srv = (D && D.imprimir) || {}, out = {...srv};
+  for (const [id, l] of Object.entries(IMPL)) {
+    const s = srv[id];
+    if ((s && (s.t || 0) >= l.t) || Date.now() - l.t > 2 * 86400000) { delete IMPL[id]; guardarIMPL(); continue; }
+    out[id] = l;
+  }
+  return Object.values(out).filter(x => x && !x.borrado).sort((a, b) => (a.agregado || 0) - (b.agregado || 0));
+}
+const enImprimir = f => !!f && !!f.ref && listaImprimir().some(x => x.id === idImp(f));
+async function marcarImprimir(f, m, on){
+  const x = on ? {id: idImp(f), ref: f.ref, nombre: f.nombre, mid: m ? m.id : "", asunto: m ? m.asunto : "", de: m ? (m.de_nombre || m.de) : "", agregado: Date.now(), t: Date.now()}
+               : {id: idImp(f), borrado: true, t: Date.now()};
+  IMPL[x.id] = x; guardarIMPL(); pintarImp(); if (abierto) pintarCorreo(); pintarBotonImpVisor();
+  aviso(on ? `🖨️ «${esc(f.nombre)}» quedó en <b>Para imprimir</b>.` : `✓ «${esc(f.nombre)}» salió de la lista para imprimir.`, "ok", 3500);
+  try { await pedidoOD({modo: "imprimir", item: x}); }
+  catch(e) { aviso("No se pudo guardar en la nube: " + esc(e.message) + ". Quedó guardado en este equipo.", "mal", 7000); }
+}
+function pintarImp(){
+  const b = document.getElementById("verImp"); if (b) { const n = listaImprimir().length; b.hidden = !n; b.innerHTML = `🖨️<span class="pc"> Imprimir</span><span class="od-num">${n}</span>`; }
+  let cap = document.getElementById("impCapa");
+  if (!IMPV) { if (cap) cap.remove(); return; }
+  if (!cap) { cap = document.createElement("div"); cap.id = "impCapa"; cap.className = "ot-capa"; document.body.appendChild(cap); }
+  const xs = listaImprimir();
+  cap.innerHTML = `<div class="ot-caja" role="dialog" aria-label="Para imprimir" style="width:min(680px,100%)">
+    <div class="ot-cab"><b>🖨️ Para imprimir (${xs.length})</b><button class="chip" data-imp="cerrar" aria-label="Cerrar">✕</button></div>
+    ${xs.length ? xs.map(x => `<div class="pg-fila"><div class="pg-txt"><b>${esc(x.nombre)}</b><br><span class="small muted">${esc(x.asunto || "")}${x.de ? " · " + esc(x.de) : ""}</span></div>
+      <div class="pg-btns"><button class="btn" data-imp="abrir:${esc(x.id)}">🖨️ Abrir para imprimir</button><button class="btn sec" data-imp="listo:${esc(x.id)}">✓ Impreso</button>${x.mid ? `<button class="btn sec" data-imp="correo:${esc(x.id)}">Ver correo</button>` : ""}</div></div>`).join("")
+      : `<p class="muted" style="margin:0">No tienes archivos pendientes de imprimir.</p>`}
+    <p class="small muted" style="margin:0">Para agregar un archivo: ábrelo en un correo (vista previa) y aprieta «🖨️ Para imprimir». Al terminar de imprimirlo, aprieta «✓ Impreso».</p>
+  </div>`;
+}
+async function abrirParaImprimir(x){
+  const esPdf = /\.pdf$/i.test(x.nombre), esImg = /\.(png|jpe?g|gif|webp|heic)$/i.test(x.nombre);
+  const w = (esPdf || esImg) ? window.open("", "_blank") : null;      // se abre ya (si no, el navegador lo bloquea)
+  if (w) w.document.write(`<p style="font:16px sans-serif;padding:20px">Abriendo ${esc(x.nombre)}…</p>`);
+  try {
+    const blob = await archivo({ref: x.ref, nombre: x.nombre});
+    const url = URL.createObjectURL(esPdf ? new Blob([blob], {type: "application/pdf"}) : blob);
+    if (w && esImg) { w.document.open(); w.document.write(`<title>${esc(x.nombre)}</title><style>body{margin:0}img{max-width:100%}</style><img src="${url}" onload="setTimeout(()=>print(),300)">`); w.document.close(); }
+    else if (w) { w.location.href = url; aviso("Se abrió el PDF en otra pestaña: imprímelo con <b>⌘ + P</b> (o Ctrl + P).", "ok", 7000); }
+    else { descargar(url, x.nombre); aviso("Se descargó el archivo: ábrelo e imprímelo con <b>⌘ + P</b>.", "ok", 7000); }
+  } catch(e) { if (w) w.close(); aviso("No se pudo abrir: " + esc(e.message), "mal", 7000); }
+}
+function pintarBotonImpVisor(){
+  const b = document.getElementById("pImp"); if (!b) return;
+  const f = pantalla && pantalla.f; b.hidden = !(f && f.ref);
+  if (f) { const on = enImprimir(f); b.textContent = on ? "✓ Para imprimir" : "🖨️ Para imprimir"; b.classList.toggle("on", on); }
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest && ev.target.closest("[data-imp],[data-impver],#pImp"); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (b.id === "pImp") { const f = pantalla && pantalla.f; if (f) marcarImprimir(f, MSGS.find(y => y.id === pantalla.mid), !enImprimir(f)); return; }
+  if ("impver" in b.dataset) { IMPV = true; pintarImp(); return; }
+  const a = b.dataset.imp;
+  if (a === "cerrar") { IMPV = false; pintarImp(); return; }
+  if (a.startsWith("adj:")) { const m = MSGS.find(y => y.id === abierto), f = m && m.archivos[+a.slice(4)]; if (f) marcarImprimir(f, m, !enImprimir(f)); return; }
+  const x = listaImprimir().find(y => y.id === a.split(":")[1]); if (!x) return;
+  if (a.startsWith("abrir:")) abrirParaImprimir(x);
+  else if (a.startsWith("listo:")) marcarImprimir({ref: x.ref, nombre: x.nombre}, null, false);
+  else if (a.startsWith("correo:")) { IMPV = false; pintarImp(); abierto = x.mid; adjAbierto = null; pintarLista(); pintarCorreo(); if (innerWidth <= 860) scrollTo(0, 0); }
+}, true);
+
 function pintarLista(){
-  guardarVista(); pintarSele(); pintarPagos(); pintarAgenda();
+  guardarVista(); pintarSele(); pintarPagos(); pintarAgenda(); pintarImp();
   const terms = terminos(), ms = visibles();
   const nh = ms.filter(m => m.hist).length;
   const rc = busca ? resultadoCompleto() : null;
@@ -1473,7 +1545,7 @@ function panelAdjunto(m, i, terms){
   const v = visor.ref === f.ref ? visor : {};
   return `<div class="adj-texto">
     <div class="adj-acc"><strong class="small">${esc(f.nombre)}</strong>
-      ${f.ref ? `${sePuedeVer(f.nombre) ? `<button class="btn sec" data-ver="${i}">👁 Ver</button>` : ""}<button class="btn" data-bajar="${i}">⬇ Descargar / abrir</button>`
+      ${f.ref ? `${sePuedeVer(f.nombre) ? `<button class="btn sec" data-ver="${i}">👁 Ver</button>` : ""}<button class="btn" data-bajar="${i}">⬇ Descargar / abrir</button><button class="btn sec${enImprimir(f) ? " imp-on" : ""}" data-imp="adj:${i}">${enImprimir(f) ? "✓ En «Para imprimir»" : "🖨️ Para imprimir"}</button>`
               : `<span class="small muted">El archivo original se está guardando; estará disponible en la próxima sincronización.</span>`}</div>
     ${v.cargando ? `<p class="small muted">Abriendo el archivo…</p>` : ""}${v.error ? `<p class="small" style="color:var(--alta)">${esc(v.error)}</p>` : ""}
     <details open><summary class="small muted">Texto leído del archivo (lo que usa la IA)</summary>
@@ -1785,7 +1857,8 @@ function verImagenSuelta(src, nombre){
 async function abrirPantalla(f){
   const esPdf = /\.pdf$/i.test(f.nombre) || visor.tipo === "application/pdf";
   pantalla = { nombre: f.nombre, url: visor.url, tipo: esPdf ? "pdf" : visor.hojas ? "xls" : (visor.tipo || "").startsWith("image/") ? "img" : "txt",
-               zoom: visor.hojas ? (visor.zoom || 1) : 1, hojas: visor.hojas, hoja: visor.hoja || 0 };
+               zoom: visor.hojas ? (visor.zoom || 1) : 1, hojas: visor.hojas, hoja: visor.hoja || 0, f, mid: abierto };
+  pintarBotonImpVisor();
   $("#pNombre").textContent = f.nombre; $("#pantalla").hidden = false; document.body.style.overflow = "hidden";
   history.pushState({pantalla: 1}, "");          // el gesto "atrás" del celular cierra la vista
   await pintarPantalla(true);

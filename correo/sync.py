@@ -1228,6 +1228,16 @@ def recoger_suscripciones(estado, clave):
                 estado.pop("agenda", None)
                 _AGENDA["t"] = 0                      # leerlo en esta misma vuelta
                 cambio = True
+            if p.get("modo") == "imprimir" and isinstance(p.get("item"), dict):
+                x = p["item"]
+                iid = re.sub(r"[^A-Za-z0-9]", "", str(x.get("id", "")))[:40]
+                imp = estado.setdefault("imprimir", {})
+                if iid and int(x.get("t") or 0) >= int((imp.get(iid) or {}).get("t") or 0):
+                    imp[iid] = ({"id": iid, "borrado": True, "t": int(x.get("t") or 0)} if x.get("borrado") else
+                                {"id": iid, "t": int(x.get("t") or 0), "agregado": int(x.get("agregado") or 0),
+                                 "ref": re.sub(r"[^a-f0-9]", "", str(x.get("ref", "")))[:40], "nombre": str(x.get("nombre") or "")[:200],
+                                 "mid": str(x.get("mid") or "")[:200], "asunto": str(x.get("asunto") or "")[:200], "de": str(x.get("de") or "")[:120]})
+                    cambio = True
             if p.get("modo") == "pago" and isinstance(p.get("pago"), dict):
                 guardar_pago(estado, p["pago"])
                 cambio = True
