@@ -129,8 +129,10 @@
   .cargobar input { padding:6px 9px; border:1px solid var(--line); border-radius:7px; font-size:13px; min-width:180px; background:var(--card); color:var(--ink); }
   .cargobar input[readonly] { background:transparent; color:var(--ink-faint); }
   #provBody select.prov-bank { padding:5px 7px; border:1px solid var(--line); border-radius:7px; font-size:12.5px; background:var(--card); color:var(--ink); min-width:120px; }
-  .verfac { display:inline-block; padding:3px 10px; border-radius:6px; border:1px solid var(--accent); color:var(--accent-ink); text-decoration:none; font-size:12px; font-weight:600; }
-  .verfac:hover { background:var(--accent); color:#fff; }
+  .verfac, .vercomp { display:inline-block; padding:3px 10px; border-radius:6px; border:1px solid var(--accent); color:var(--accent-ink); text-decoration:none; font-size:12px; font-weight:600; }
+  th.colfac, td.colfac { padding-left:5px; padding-right:5px; text-align:center; }
+  td.colfac .verfac, td.colfac .vercomp { padding:2px 7px; font-size:11.5px; }
+  .verfac:hover, .vercomp:hover { background:var(--accent); color:#fff; }
   .updates { font-size: 11px; color: var(--ink-faint); margin-top: 5px; line-height: 1.5; }
   .updates b { color: var(--ink-soft); font-weight: 600; }
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -222,7 +224,8 @@
             <th>Fecha de pago</th>
             <th>Estado</th>
             <th>Estado Banco</th>
-            <th>Factura</th>
+            <th class="colfac">Factura</th>
+            <th class="colfac" title="Comprobante de transferencia">Comprob.</th>
           </tr>
         </thead>
         <tbody id="tbody"></tbody>
@@ -359,6 +362,7 @@
 <script>
 const RAW = /*__DATA__*/{};
 const IMG = /*__IMG__*/{};   // folio -> [webUrl de OneDrive, ...]
+const COMP = /*__COMP__*/{};  // "RUT|folio" -> webUrl del PDF del comprobante de transferencia (OneDrive)
 const IMGV = /*__IMGV__*/{};  // folio -> [[copia liviana .jpg, ...], ...] (paralelo a IMG), para verlas dentro de la app Platón
 const ULTIMA_ACTUALIZACION = "__ULTIMA_ACTUALIZACION__";
 const RUT_EMISOR = "__RUT__";
@@ -717,7 +721,8 @@ function renderTable(rows) {
       <td class="mono fac-fpago" data-id="${esc(id)}">${fpago}</td>
       <td>${(()=>{ const opts=["","Pagada","NC, Revisar","Revisada, pagar"]; const cur=f.estado||""; if(cur && !opts.includes(cur)) opts.push(cur); return '<select class="cell-input txt fac-estado" data-id="'+esc(id)+'">'+opts.map(o=>'<option value="'+esc(o)+'"'+(o===cur?' selected':'')+'>'+(o||'—')+'</option>').join('')+'</select>'; })()}</td>
       <td>${eb==="Aceptada" ? '<span class="eb-ok">Aceptada</span>' : ''}</td>
-      <td>${(IMG[r.folio]||[]).map((u,i)=>`<a class="verfac" href="${esc(u)}" target="_blank" rel="noopener" data-folio="${esc(r.folio)}" data-i="${i}" data-razon="${esc(r.razon)}">Ver${(IMG[r.folio]||[]).length>1?' '+(i+1):''}</a>`).join(' ')}</td>
+      <td class="colfac">${(IMG[r.folio]||[]).map((u,i)=>`<a class="verfac" href="${esc(u)}" target="_blank" rel="noopener" data-folio="${esc(r.folio)}" data-i="${i}" data-razon="${esc(r.razon)}">Ver${(IMG[r.folio]||[]).length>1?' '+(i+1):''}</a>`).join(' ')}</td>
+      <td class="colfac">${COMP[r.rut+"|"+r.folio] ? `<a class="vercomp" href="${esc(COMP[r.rut+"|"+r.folio])}" target="_blank" rel="noopener" title="Comprobante de transferencia">Ver</a>` : ''}</td>
     </tr>`; }).join("");
 
   document.querySelectorAll("#tbody .fac-dias").forEach(inp=> inp.addEventListener("change", e=>{

@@ -1397,6 +1397,65 @@ def facturas_onedrive(estado, clave, hasta):
     return cambio
 
 
+def _cuerpo_completo(estado, clave, m):
+    """(html, texto) completos de un correo: del estado, o del archivo cifrado aparte si ya fue 'aligerado'."""
+    if m.get("html") or not m.get("cuerpo"):
+        return m.get("html") or "", m.get("texto") or ""
+    import gzip
+    k = estado.get("sal_cuerpos")
+    if not k or not ADJ_DIR:
+        return "", m.get("texto") or ""
+    llave = _LLAVE_CUERPOS.get(k) or _LLAVE_CUERPOS.setdefault(k, cripto.llave_sesion(clave, k))
+    ruta = Path(ADJ_DIR) / f"{m['cuerpo']}.bin"
+    if not ruta.exists():
+        return "", m.get("texto") or ""
+    c = json.loads(gzip.decompress(cripto.descifrar_con_llave(ruta.read_bytes(), llave)))
+    return c.get("html") or "", c.get("texto") or m.get("texto") or ""
+
+
+def comprobantes_onedrive(estado, clave, hasta, maximo=12):
+    """Convierte en PDF cada 'Comprobante de Transferencia' del banco y lo sube a OneDrive/Comprobantes."""
+    import comprobantes as C
+    od = estado.get("onedrive") or {}
+    if not od.get("token"):
+        return False
+    hechos = od.setdefault("comp_hechos", {})
+    fallos = od.setdefault("comp_fallos", {})
+    pend = [m for m in sorted(estado["mensajes"].values(), key=lambda m: -m["fecha"])
+            if m["id"] not in hechos and fallos.get(m["id"], 0) < 4 and C.es_comprobante(m)]
+    if not pend:
+        return False
+    cli = _od_cliente(od)
+    if cli is None:
+        return False
+    cambio = False
+    for m in pend[:maximo]:
+        if time.time() > hasta:
+            break
+        try:
+            html, texto = _cuerpo_completo(estado, clave, m)
+            nombres = C.nombres(C.datos(texto))
+            if not nombres:                       # sin RUT beneficiario o sin N° de factura en el Mensaje
+                fallos[m["id"]] = fallos.get(m["id"], 0) + 1
+                print("::warning::Comprobante: no encontré el RUT del beneficiario o el N° de factura en el Mensaje.")
+                cambio = True
+                continue
+            pdf = C.a_pdf(html, texto)
+            carpeta = str(od.get("base") or "Anasep 2/Facturas").rsplit("/", 1)[0] + "/Comprobantes"
+            for n in nombres:
+                cli.subir(pdf, f"{carpeta}/{n}")
+            hechos[m["id"]] = nombres
+            print(f"Comprobantes: subido ({len(nombres)} archivo(s)).")
+        except Exception as e:
+            fallos[m["id"]] = fallos.get(m["id"], 0) + 1
+            print(f"::warning::Comprobante: {str(e)[:200]}")
+        cambio = True
+    if len(hechos) > 1500:
+        for k in list(hechos)[:300]:
+            hechos.pop(k, None)
+    return cambio or cli._token_al_dia()
+
+
 # ---------------------------------------------------------------- Stock diario a la app de compras (webhook)
 
 def _es_stock(m):
@@ -2255,6 +2314,11 @@ def una_vuelta(estado, clave, rapido):
             estado["_cambio_otro"] = True
     except Exception as e:
         print(f"::warning::Calendario: {str(e)[:200]}")
+    try:
+        if comprobantes_onedrive(estado, clave, hasta=time.time() + 60):
+            estado["_cambio_otro"] = True
+    except Exception as e:
+        print(f"::warning::Comprobantes: {str(e)[:200]}")
     aligerados = aligerar(estado, clave)          # (siempre se ejecuta: no dentro del "or")
     try:
         aligerados += arreglar_imagenes(estado, clave, hasta=max(time.time() + 3, LIMITE_VUELTA + 5))

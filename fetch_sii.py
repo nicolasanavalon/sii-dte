@@ -365,6 +365,52 @@ def mapear_con_cache(folios_set):
         pass
     return merged
 
+# ===== Comprobantes de transferencia (PDF que genera el correo y sube a OneDrive/Comprobantes) =====
+COMP_PATH = os.environ.get("ONEDRIVE_COMP_PATH", "Anasep 2/Comprobantes")
+COMP_CACHE = "data/comprobantes.json"
+
+def mapear_comprobantes():
+    """{ "RUT|folio": webUrl } leyendo la carpeta de comprobantes (archivos 76934499-3_7917.pdf)."""
+    at = _ms_token()
+    if not at:
+        return {}
+    import urllib.request
+    from urllib.parse import quote
+    def g(url):
+        req = urllib.request.Request(url, headers={"Authorization": "Bearer " + at})
+        return json.load(urllib.request.urlopen(req, timeout=60))
+    out = {}
+    try:
+        url = "https://graph.microsoft.com/v1.0/me/drive/root:/%s:/children?$select=name,webUrl&$top=200" % quote(COMP_PATH)
+        while url:
+            d = g(url)
+            for it in d.get("value", []):
+                m = re.fullmatch(r"(\d{6,9}-[\dK])_(\d+)\.pdf", it.get("name", ""), re.I)
+                if m:
+                    out[m.group(1).upper() + "|" + m.group(2)] = it["webUrl"]
+            url = d.get("@odata.nextLink")
+    except Exception as e:
+        print("Comprobantes: no pude leer la carpeta '%s': %s" % (COMP_PATH, e), file=sys.stderr)
+        return {}
+    print("Comprobantes: %d PDF en OneDrive." % len(out))
+    return out
+
+def comprobantes_con_cache():
+    prev = {}
+    try:
+        prev = json.load(open(COMP_CACHE, encoding="utf-8"))
+    except Exception:
+        pass
+    nuevo = mapear_comprobantes()
+    if not nuevo:
+        return prev
+    merged = dict(prev); merged.update(nuevo)
+    try:
+        json.dump(merged, open(COMP_CACHE, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass
+    return merged
+
 def folios_de(data):
     fol = set()
     for csv in data.values():
@@ -435,13 +481,14 @@ def copiar_facturas(img):
     return {f: [[FACT_IMG_URL + n for n in indice.get(u, [])] for u in urls] for f, urls in img.items()
             if any(u in indice for u in urls)}
 
-def construir_html(data, rut_display, img=None):
+def construir_html(data, rut_display, img=None, comp=None):
     with open(TEMPLATE, encoding="utf-8") as f:
         tpl = f.read()
     sello = datetime.datetime.now(TZ).strftime("%d/%m/%Y, %H:%M")
     html = tpl.replace("/*__DATA__*/{}", json.dumps(data, ensure_ascii=False))
     html = html.replace("/*__IMG__*/{}", json.dumps(img or {}, ensure_ascii=False))
     html = html.replace("/*__IMGV__*/{}", json.dumps(copiar_facturas(img or {}), ensure_ascii=False))
+    html = html.replace("/*__COMP__*/{}", json.dumps(comp or {}, ensure_ascii=False))
     html = html.replace("__ULTIMA_ACTUALIZACION__", sello)
     html = html.replace("__RUT__", rut_display)
     with open(OUTPUT, "w", encoding="utf-8") as f:
@@ -462,7 +509,7 @@ def main():
         data = cargar_csv_guardados()
         if not data:
             raise SystemExit("No hay CSV en data/. Corre sin --build-only para bajar del SII primero.")
-        construir_html(data, rut_display, mapear_con_cache(folios_de(data)))
+        construir_html(data, rut_display, mapear_con_cache(folios_de(data)), comprobantes_con_cache())
         return
 
     clave = os.environ.get("SII_CLAVE", "")
@@ -476,7 +523,7 @@ def main():
     guardar_csv(resultados)
     # Combina lo recién bajado con lo previamente guardado (para conservar meses anteriores)
     data = cargar_csv_guardados()
-    construir_html(data, rut_display, mapear_con_cache(folios_de(data)))
+    construir_html(data, rut_display, mapear_con_cache(folios_de(data)), comprobantes_con_cache())
 
 
 if __name__ == "__main__":
