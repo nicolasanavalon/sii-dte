@@ -2415,7 +2415,7 @@ async function sugerir(m){
     else pedido = `Escribe la respuesta al correo de ${m.de_nombre || m.de} con asunto "${m.asunto}" (el más reciente de la conversación).` + (idea ? `\nLo que Nicolás quiere decir (respétalo y mejóralo): ${idea}` : "");
     const t = await groq(REGLAS_BASE + guiaEstilo(borrador.para) + "\nDevuelve SOLO el texto del correo (con el saludo y la despedida que indica la guía; no inventes firma, cargo ni teléfono), sin asunto ni comentarios.",
       `Fecha de hoy: ${hoyISO()}.\n${contexto(m, 9000)}${pedido}`);
-    borrador.texto = t + cola;
+    borrador.texto = String(t).replace(/^\s*asunto\s*:[^\n]*\n+/i, "") + cola;
   } catch (e) { borrador.obs = `<p>${esc(e.message)}</p>`; }
   borrador.ocupado = ""; pintarCorreo();
 }
@@ -2433,14 +2433,19 @@ TAREA: CORREGIR el BORRADOR de Nicolás. NO es un resumen. PROHIBIDO acortar, re
 - Conserva todos los datos: montos, fechas, números, nombres, compromisos y pedidos.
 - Solo: corrige ortografía, tildes, puntuación y concordancia; separa en párrafos si ayuda; arregla frases enredadas para que se entiendan, cambiando lo mínimo.
 - El resultado debe tener prácticamente el MISMO LARGO que el borrador (nunca más corto).
-- No agregues información ni frases de cortesía nuevas; si falta saludo o despedida, agrégalos como los usa él.
+- No agregues información ni frases de cortesía nuevas. El saludo y la despedida se dejan COMO LOS ESCRIBIÓ ÉL: si no puso «¿cómo estás?» (u otra pregunta de cortesía), NO lo agregues; si no saludó, no inventes un saludo.
+- NO escribas la línea «Asunto:». Devuelve solo el cuerpo del correo.
 Devuelve SOLO el texto corregido, sin comentarios.`;
   const usuario = (m ? `Contexto (correo de referencia, solo para entender; NO lo resumas ni lo copies):\n${textoHilo(HILOS[m.hilo].slice(-1), 1200)}\n\n` : "") + `BORRADOR DE NICOLÁS (asunto: ${borrador.asunto}), ${palabras(nota)} palabras:\n${nota}`;
+  // Lo que la IA agrega sin que él lo haya escrito: la línea «Asunto:» y el «¿cómo estás?».
+  const limpiar = t => { t = String(t).replace(/^\s*asunto\s*:[^\n]*\n+/i, "");
+    if (!/c[oó]mo\s+(est[aá]s|est[aá]n|te\s+va|les\s+va)/i.test(nota)) t = t.replace(/[,\s]*¿?\s*c[oó]mo\s+(est[aá]s|est[aá]n|te\s+va|les\s+va)\s*\??/i, m => /^\s*,/.test(m) ? "," : "");
+    return t.trim(); };
   try {
-    let t = await groq(sistema, usuario, false, () => {}, true), ok = palabras(t) >= 0.85 * palabras(nota) && !faltan(t).length;
+    let t = limpiar(await groq(sistema, usuario, false, () => {}, true)), ok = palabras(t) >= 0.85 * palabras(nota) && !faltan(t).length;
     if (!ok) {     // la IA acortó o se comió datos: otra vez, con el modelo más cuidadoso y avisándole qué hizo mal
       borrador.ocupado = "revisando que no se pierda nada de lo que escribiste…"; pintarCorreo();
-      t = await groq(sistema, usuario + `\n\nATENCIÓN: un intento anterior acortó el texto${faltan(t).length ? " y perdió estos datos: " + faltan(t).join(", ") : ""}. Debe quedar con unas ${palabras(nota)} palabras y con TODO el contenido.`);
+      t = limpiar(await groq(sistema, usuario + `\n\nATENCIÓN: un intento anterior acortó el texto${faltan(t).length ? " y perdió estos datos: " + faltan(t).join(", ") : ""}. Debe quedar con unas ${palabras(nota)} palabras y con TODO el contenido.`));
       ok = palabras(t) >= 0.85 * palabras(nota) && !faltan(t).length;
     }
     if (ok) {
