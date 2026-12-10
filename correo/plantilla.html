@@ -303,6 +303,7 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .btn.imp-on{background:var(--ok-soft); color:var(--ok)}
 .pbtn.pimp{width:auto; padding:0 12px; font-size:14px; white-space:nowrap} .pbtn.pimp.on{background:var(--ok-soft); color:var(--ok)}
 #verImp .od-num{margin-left:4px}
+.ag-borrar{flex:none; border:0; background:none; cursor:pointer; font-size:15px; opacity:.55; padding:0 2px} .ag-borrar:hover{opacity:1}
 .agenda-bar{margin:0 0 10px; border:1px solid #b9cdf0; background:#eef4ff; border-radius:12px; overflow:hidden}
 .agenda-bar.apagada{background:var(--soft); border-color:var(--line); color:var(--muted)}
 .ag-dia{font-weight:600; font-size:13px; margin-top:4px; color:#2a4a8a}
@@ -1083,6 +1084,11 @@ document.addEventListener("click", ev => {
 /* ---------- 📅 Próximos eventos de Google Calendar (debajo de los pagos): siempre las próximas 48 horas ---------- */
 let agendaAbierta = (() => { try { return localStorage.getItem("correo_agenda_abierta") === "1"; } catch(e) { return false; } })();
 let CALC = null;                          // ventana para conectar el calendario
+let GASC = null;                          // ventana del «puente» para borrar eventos y avisar por correo
+let AG_LISTA = [];                        // eventos que se están mostrando (para el botón 🗑)
+const AG_BORR = (() => { try { return JSON.parse(localStorage.getItem("correo_ag_borrados") || "{}") || {}; } catch(e) { return {}; } })();
+const GAS_CODIGO = "// Calendario ↔ Bandeja de correo. Pegar TODO esto en script.google.com.\n// 1) Guardar. 2) Elegir la función «instalar» arriba y apretar ▶ Ejecutar (autorizar). 3) Implementar → Aplicación web.\nconst CLAVE = \"__CLAVE__\";          // contraseña de este puente (no la compartas)\nconst MINUTOS = 5;                  // cada cuántos minutos se revisa si empieza un evento\n\nfunction instalar() {               // crea la revisión automática de avisos por correo\n  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));\n  ScriptApp.newTrigger(\"avisar\").timeBased().everyMinutes(MINUTOS).create();\n  avisar();\n}\n\nfunction calendarios_() { return CalendarApp.getAllOwnedCalendars(); }\n\nfunction avisar() {                 // correo a tu Gmail cuando llega la hora de cada evento\n  const ahora = new Date(), hasta = new Date(ahora.getTime() + MINUTOS * 60000);\n  const props = PropertiesService.getScriptProperties(), ya = JSON.parse(props.getProperty(\"avisados\") || \"{}\");\n  const yo = Session.getEffectiveUser().getEmail();\n  calendarios_().forEach(cal => cal.getEvents(new Date(ahora.getTime() - 60000), hasta).forEach(ev => {\n    if (ev.isAllDayEvent()) return;\n    const ini = ev.getStartTime(); if (ini < new Date(ahora.getTime() - 60000) || ini >= hasta) return;\n    const clave = ev.getId() + \"|\" + ini.getTime(); if (ya[clave]) return;\n    const hora = Utilities.formatDate(ini, Session.getScriptTimeZone(), \"HH:mm\"), fin = Utilities.formatDate(ev.getEndTime(), Session.getScriptTimeZone(), \"HH:mm\");\n    const cuerpo = \"📅 \" + ev.getTitle() + \"\\nHora: \" + hora + \" a \" + fin + (ev.getLocation() ? \"\\nLugar: \" + ev.getLocation() : \"\")\n      + \"\\nCalendario: \" + cal.getName() + (ev.getDescription() ? \"\\n\\n\" + ev.getDescription().replace(/<[^>]+>/g, \" \") : \"\")\n      + \"\\n\\nAbrir la bandeja: https://nicolasanavalon.github.io/sii-dte/correo/\";\n    MailApp.sendEmail(yo, \"📅 Ahora (\" + hora + \"): \" + ev.getTitle(), cuerpo);\n    ya[clave] = ini.getTime();\n  }));\n  for (const k in ya) if (ya[k] < ahora.getTime() - 3 * 86400000) delete ya[k];\n  props.setProperty(\"avisados\", JSON.stringify(ya));\n}\n\nfunction responder_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction doGet(e) { return responder_({ok: e.parameter.k === CLAVE, puente: \"calendario\"}); }\nfunction doPost(e) {\n  let p = {}; try { p = JSON.parse(e.postData.contents); } catch (x) {}\n  if (p.k !== CLAVE) return responder_({ok: false, error: \"clave\"});\n  if (p.accion === \"borrar\") {      // borra SOLO esa vez del evento (si se repite, las otras quedan)\n    const uid = String(p.uid || \"\").replace(/@google\\.com$/, \"\"), ini = new Date(p.s), fin = new Date(p.e);\n    let n = 0;\n    calendarios_().forEach(cal => cal.getEvents(new Date(ini.getTime() - 60000), new Date(Math.max(fin.getTime(), ini.getTime() + 60000))).forEach(ev => {\n      const id = ev.getId().replace(/@google\\.com$/, \"\");\n      if (id === uid && Math.abs(ev.getStartTime().getTime() - ini.getTime()) < 60000 * 60 * 24) { ev.deleteEvent(); n++; }\n    }));\n    return responder_({ok: n > 0, borrados: n, error: n ? \"\" : \"No encontré ese evento (puede que ya no exista).\"});\n  }\n  return responder_({ok: false, error: \"acción desconocida\"});\n}\n";
+const gasCal = () => (((D && D.calendario) || {}).gas) || null;
 const calPend = () => { try { return +(localStorage.getItem("correo_cal_pend") || 0); } catch(e) { return 0; } };
 const diaClave = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function eventosProximos(){
@@ -1093,7 +1099,7 @@ function eventosProximos(){
     const ini = x.dia ? x.s : diaClave(s);
     // Evento de varios días que empezó antes y sigue: va en «Hoy», arriba (como los de todo el día), no en un «Hoy» aparte.
     return {...x, ds: s, de: e, clave: ini < hoy ? hoy : ini, curso: ini < hoy};
-  }).filter(x => x.de > ahora)
+  }).filter(x => x.de > ahora && !AG_BORR[(x.uid || "") + "|" + x.s])
     .sort((a, b) => a.clave.localeCompare(b.clave) || ((b.dia || b.curso) - (a.dia || a.curso)) || (a.ds - b.ds));
   return {en48: conFecha.filter(x => x.ds < tope), siguiente: conFecha.find(x => x.ds >= tope), hoy};
 }
@@ -1114,13 +1120,35 @@ function pintarAgenda(){
   const resumen = primero.length
     ? `📅 <b>${etiqueta}:</b> ${primero.slice(0, 2).map(x => `${x.dia || x.curso ? "" : "<b>" + horaEv(x) + "</b> "}${esc(x.titulo)}`).join(" · ")}${primero.length > 2 ? ` <span class="muted">+${primero.length - 2} más</span>` : ""}${en48.length > primero.length ? ` <span class="muted">· ${en48.length - primero.length} después</span>` : ""}`
     : `📅 Nada en las próximas 48 horas${siguiente ? ` · próximo: <b>${esc(nombreDia(siguiente.clave, hoy))}</b> ${siguiente.dia ? "" : horaEv(siguiente) + " "}${esc(siguiente.titulo)}` : ""}`;
-  const dias = [...new Set(en48.map(x => x.clave))];
+  const dias = [...new Set(en48.map(x => x.clave))]; AG_LISTA = en48; const gas = gasCal();
   caja.className = "agenda-bar";
   caja.innerHTML = `<button class="pagos-res" data-agenda="toggle" aria-expanded="${agendaAbierta}"><span>${resumen}</span><span class="pg-flecha">${agendaAbierta ? "▴" : "▾"}</span></button>
     ${agendaAbierta ? `<div class="pagos-lista">${dias.length ? dias.map(k => `<div class="ag-dia">${esc(nombreDia(k, hoy))}</div>${en48.filter(x => x.clave === k).map(x => `<div class="ag-ev">
-        <span class="ag-hora">${horaEv(x)}</span><span class="ag-tit">${esc(x.titulo)}${x.lugar ? `<span class="small muted"> · 📍 ${esc(x.lugar)}</span>` : ""}</span></div>`).join("")}`).join("")
+        <span class="ag-hora">${horaEv(x)}</span><span class="ag-tit">${esc(x.titulo)}${x.lugar ? `<span class="small muted"> · 📍 ${esc(x.lugar)}</span>` : ""}</span>${gas && x.uid ? `<button class="ag-borrar" data-agenda="borrar:${en48.indexOf(x)}" title="Borrar este evento de Google Calendar" aria-label="Borrar evento">🗑</button>` : ""}</div>`).join("")}`).join("")
         : `<p class="small muted" style="margin:0">No tienes eventos en las próximas 48 horas.</p>`}
-      <p class="small muted" style="margin:4px 2px 0">${D.agenda.error ? "⚠️ " + esc(D.agenda.error) + " · " : ""}Se actualiza cada 10 minutos. <button class="link-btn" data-agenda="conectar">Cambiar calendario</button></p></div>` : ""}`;
+      <p class="small muted" style="margin:4px 2px 0">${D.agenda.error ? "⚠️ " + esc(D.agenda.error) + " · " : ""}Se actualiza cada 10 minutos. <button class="link-btn" data-agenda="conectar">Cambiar calendario</button> · <button class="link-btn" data-agenda="gas">${gas ? "✉️ Avisos por correo y borrar: conectado" : "Activar: borrar eventos y aviso por correo"}</button></p></div>` : ""}`;
+}
+function pintarGasCapa(){
+  let cap = document.getElementById("gasCapa");
+  if (!GASC) { if (cap) cap.remove(); return; }
+  if (!cap) { cap = document.createElement("div"); cap.id = "gasCapa"; cap.className = "ot-capa"; document.body.appendChild(cap); }
+  const codigo = GAS_CODIGO.replace("__CLAVE__", GASC.k);
+  cap.innerHTML = `<div class="ot-caja" role="dialog" aria-label="Borrar eventos y avisos por correo" style="width:min(720px,100%)">
+    <div class="ot-cab"><b>📅 Borrar eventos y aviso por correo</b><button class="chip" data-agenda="gascerrar" aria-label="Cerrar">✕</button></div>
+    <p class="small" style="margin:0">Para esto hace falta un pequeño «puente» dentro de <b>tu</b> cuenta de Google (es gratis y solo tú lo controlas). Se hace una vez, en el <b>computador</b>:</p>
+    <ol style="margin:0;padding-left:20px;line-height:1.6;font-size:14px">
+      <li>Abre <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener"><b>script.google.com → Nuevo proyecto</b></a>.</li>
+      <li>Borra lo que aparece y <b>pega este código</b> (botón «Copiar código»). Aprieta 💾 Guardar.</li>
+      <li>Arriba, al lado de «Ejecutar», elige la función <b>instalar</b> y aprieta <b>▶ Ejecutar</b>. Google pide permiso: <i>Revisar permisos → tu cuenta → Configuración avanzada → Ir al proyecto → Permitir</i>.</li>
+      <li>Arriba a la derecha: <b>Implementar → Nueva implementación</b> → ⚙️ tipo <b>Aplicación web</b>. «Ejecutar como»: <b>Yo</b>. «Quién tiene acceso»: <b>Cualquier usuario</b>. Aprieta Implementar.</li>
+      <li>Copia la <b>URL de la aplicación web</b> (termina en <i>/exec</i>), pégala abajo y aprieta Guardar.</li>
+    </ol>
+    <textarea readonly rows="6" class="pg-datos" style="font-family:monospace;font-size:12px">${esc(codigo)}</textarea>
+    <button class="btn sec" data-agenda="gascopiar" style="align-self:flex-start">📋 Copiar código</button>
+    <label class="small">URL de la aplicación web<input data-gasurl value="${esc(GASC.url || "")}" placeholder="https://script.google.com/macros/s/…/exec" style="font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;width:100%;box-sizing:border-box;margin-top:4px"></label>
+    <p class="small muted" style="margin:0">Desde ahí: te llega un correo a tu Gmail a la hora de cada evento (los de «todo el día» no), y en la lista de eventos aparece 🗑 para borrar.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn sec" data-agenda="gascerrar">Cancelar</button><button class="btn" data-agenda="gasguardar">Guardar</button></div>
+  </div>`;
 }
 function pintarCalCapa(){
   let cap = document.getElementById("calCapa");
@@ -1140,7 +1168,8 @@ function pintarCalCapa(){
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn sec" data-agenda="cerrar">Cancelar</button><button class="btn" data-agenda="guardar">Guardar</button></div>
   </div>`;
 }
-document.addEventListener("input", ev => { if (CALC && ev.target.dataset && ev.target.dataset.calc) CALC.urls = ev.target.value; });
+document.addEventListener("input", ev => { if (CALC && ev.target.dataset && ev.target.dataset.calc) CALC.urls = ev.target.value;
+  if (GASC && ev.target.dataset && "gasurl" in ev.target.dataset) GASC.url = ev.target.value.trim(); });
 document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-agenda]"); if (!b) return;
   ev.preventDefault(); ev.stopPropagation();
@@ -1148,6 +1177,32 @@ document.addEventListener("click", async ev => {
   if (a === "toggle") { agendaAbierta = !agendaAbierta; try { localStorage.setItem("correo_agenda_abierta", agendaAbierta ? "1" : "0"); } catch(e) {} pintarAgenda(); return; }
   if (a === "conectar") { CALC = {urls: (((D && D.calendario) || {}).urls || []).join("\n")}; pintarCalCapa(); return; }
   if (a === "cerrar") { CALC = null; pintarCalCapa(); return; }
+  if (a === "gas") { const g = gasCal(); let k = (g && g.k) || "";
+    if (!k) { try { k = localStorage.getItem("correo_gas_k") || ""; } catch(e) {} }
+    if (!k) { k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, "0")).join(""); try { localStorage.setItem("correo_gas_k", k); } catch(e) {} }
+    GASC = {k, url: (g && g.url) || ""}; pintarGasCapa(); return; }
+  if (a === "gascerrar") { GASC = null; pintarGasCapa(); return; }
+  if (a === "gascopiar" && GASC) { try { await navigator.clipboard.writeText(GAS_CODIGO.replace("__CLAVE__", GASC.k)); aviso("📋 Código copiado. Pégalo en script.google.com.", "ok", 4000); }
+    catch(e) { const t = document.querySelector("#gasCapa textarea"); t.select(); aviso("Selecciona y copia el texto del recuadro (⌘ + C).", "mal", 5000); } return; }
+  if (a === "gasguardar" && GASC) {
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(GASC.url || "")) { aviso("La URL debe ser la de la aplicación web: empieza con https://script.google.com/macros/s/ y termina en /exec.", "mal", 7000); return; }
+    try { const r = await fetch(GASC.url + "?k=" + encodeURIComponent(GASC.k)); const j = await r.json(); if (!j.ok) throw new Error("el código pegado no coincide (vuelve a copiarlo y a implementar)"); }
+    catch(e) { aviso("No pude comprobar el puente: " + esc(e.message) + ". Revisa que en «Quién tiene acceso» diga «Cualquier usuario».", "mal", 9000); return; }
+    try { await pedidoOD({modo: "calendario_gas", url: GASC.url, k: GASC.k}); } catch(e) { aviso("No se pudo guardar: " + esc(e.message), "mal", 7000); return; }
+    D.calendario = {...(D.calendario || {}), gas: {url: GASC.url, k: GASC.k}};
+    GASC = null; pintarGasCapa(); pintarAgenda(); aviso("✅ Listo: te llegará un correo a la hora de cada evento, y puedes borrar eventos con 🗑.", "ok", 7000); return; }
+  if (a.startsWith("borrar:")) {
+    const x = AG_LISTA[+a.slice(7)], g = gasCal(); if (!x || !g) return;
+    if (!confirm(`¿Borrar «${x.titulo}» (${horaEv(x)}) de tu Google Calendar?` + (x.curso ? "" : ""))) return;
+    try {
+      const r = await fetch(g.url, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({k: g.k, accion: "borrar", uid: x.uid, s: x.s, e: x.e})});
+      const j = await r.json(); if (!j.ok) throw new Error(j.error || "no se pudo");
+      AG_BORR[(x.uid || "") + "|" + x.s] = Date.now(); try { localStorage.setItem("correo_ag_borrados", JSON.stringify(AG_BORR)); } catch(e) {}
+      pintarAgenda(); aviso(`🗑 «${esc(x.titulo)}» se borró de tu calendario.`, "ok", 5000);
+      pedidoOD({modo: "agenda_refrescar"}).catch(() => {});
+    } catch(e) { aviso("No se pudo borrar: " + esc(e.message), "mal", 7000); }
+    return;
+  }
   if (a === "guardar" && CALC) {
     const urls = CALC.urls.split(/\s+/).map(x => x.trim()).filter(Boolean);
     if (urls.some(u => !/^https:\/\/\S+$/.test(u))) { aviso("Eso no parece una dirección iCal (debe empezar con https://).", "mal", 6000); return; }
@@ -1552,7 +1607,7 @@ function panelAdjunto(m, i, terms){
       ${f.ref ? `${sePuedeVer(f.nombre) ? `<button class="btn sec" data-ver="${i}">👁 Ver</button>` : ""}<button class="btn" data-bajar="${i}">⬇ Descargar / abrir</button><button class="btn sec${enImprimir(f) ? " imp-on" : ""}" data-imp="adj:${i}">${enImprimir(f) ? "✓ En «Para imprimir»" : "🖨️ Para imprimir"}</button>`
               : `<span class="small muted">El archivo original se está guardando; estará disponible en la próxima sincronización.</span>`}</div>
     ${v.cargando ? `<p class="small muted">Abriendo el archivo…</p>` : ""}${v.error ? `<p class="small" style="color:var(--alta)">${esc(v.error)}</p>` : ""}
-    <details open><summary class="small muted">Texto leído del archivo (lo que usa la IA)</summary>
+    <details><summary class="small muted">Texto leído del archivo (lo que usa la IA)</summary>
       <pre>${legible ? resaltar(f.texto, terms) : "No se encontró texto en este archivo."}</pre></details></div>`;
 }
 
