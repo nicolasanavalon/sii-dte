@@ -1090,11 +1090,15 @@ function eventosProximos(){
   const evs = ((D && D.agenda) || {}).eventos || [];
   const conFecha = evs.map(x => {
     const s = x.dia ? new Date(x.s + "T00:00:00") : new Date(x.s), e = x.dia ? new Date(x.e + "T00:00:00") : new Date(x.e);
-    return {...x, ds: s, de: e, clave: x.dia ? x.s : diaClave(s)};
-  }).filter(x => x.de > ahora);
+    const ini = x.dia ? x.s : diaClave(s);
+    // Evento de varios días que empezó antes y sigue: va en «Hoy», arriba (como los de todo el día), no en un «Hoy» aparte.
+    return {...x, ds: s, de: e, clave: ini < hoy ? hoy : ini, curso: ini < hoy};
+  }).filter(x => x.de > ahora)
+    .sort((a, b) => a.clave.localeCompare(b.clave) || ((b.dia || b.curso) - (a.dia || a.curso)) || (a.ds - b.ds));
   return {en48: conFecha.filter(x => x.ds < tope), siguiente: conFecha.find(x => x.ds >= tope), hoy};
 }
-const horaEv = x => x.dia ? "Todo el día" : x.ds.toLocaleTimeString("es-CL", {hour: "2-digit", minute: "2-digit"});
+const horaEv = x => x.curso ? "Hasta " + new Date(x.de.getTime() - (x.dia ? 86400000 : 0)).toLocaleDateString("es-CL", {weekday: "short", day: "numeric"})
+  : x.dia ? "Todo el día" : x.ds.toLocaleTimeString("es-CL", {hour: "2-digit", minute: "2-digit"});
 const nombreDia = (clave, hoy) => { const d = new Date(clave + "T12:00:00"), m = new Date(hoy + "T12:00:00"); const n = Math.round((d - m) / 86400000);
   return n <= 0 ? "Hoy" : n === 1 ? "Mañana" : d.toLocaleDateString("es-CL", {weekday: "long", day: "numeric", month: "short"}).replace(/^./, c => c.toUpperCase()); };
 function pintarAgenda(){
@@ -1108,7 +1112,7 @@ function pintarAgenda(){
   const deHoy = en48.filter(x => x.clave <= hoy), primero = deHoy.length ? deHoy : en48.filter(x => x.clave === (en48[0] || {}).clave);
   const etiqueta = primero.length ? nombreDia(primero[0].clave, hoy) : "";
   const resumen = primero.length
-    ? `📅 <b>${etiqueta}:</b> ${primero.slice(0, 2).map(x => `${x.dia ? "" : "<b>" + horaEv(x) + "</b> "}${esc(x.titulo)}`).join(" · ")}${primero.length > 2 ? ` <span class="muted">+${primero.length - 2} más</span>` : ""}${en48.length > primero.length ? ` <span class="muted">· ${en48.length - primero.length} después</span>` : ""}`
+    ? `📅 <b>${etiqueta}:</b> ${primero.slice(0, 2).map(x => `${x.dia || x.curso ? "" : "<b>" + horaEv(x) + "</b> "}${esc(x.titulo)}`).join(" · ")}${primero.length > 2 ? ` <span class="muted">+${primero.length - 2} más</span>` : ""}${en48.length > primero.length ? ` <span class="muted">· ${en48.length - primero.length} después</span>` : ""}`
     : `📅 Nada en las próximas 48 horas${siguiente ? ` · próximo: <b>${esc(nombreDia(siguiente.clave, hoy))}</b> ${siguiente.dia ? "" : horaEv(siguiente) + " "}${esc(siguiente.titulo)}` : ""}`;
   const dias = [...new Set(en48.map(x => x.clave))];
   caja.className = "agenda-bar";
