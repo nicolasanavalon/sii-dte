@@ -237,6 +237,7 @@ header{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-b
 .ptabs{display:flex; gap:6px; overflow-x:auto; padding:8px 10px; background:#fff; border-bottom:1px solid var(--line)}
 .ptabs .chip{flex:none}
 .pcuerpo{flex:1; overflow:auto; -webkit-overflow-scrolling:touch; padding:10px; padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 10px)}
+.pcaja{width:max-content; min-width:100%; will-change:transform}
 .pcuerpo canvas{display:block; margin:0 auto 10px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .pcuerpo img.pimg{display:block; margin:0 auto; max-width:none}
 .pcuerpo pre{white-space:pre-wrap; background:#fff; padding:14px; border-radius:8px; font:13px/1.5 var(--f-mono)}
@@ -1707,6 +1708,30 @@ function leerOT(XLSX, buf, nombre){
   const esOT = hr >= 0 && filas.length > 0 && (!!cliente || !!ot) && F.some(r => r.some(v => nOT(v) === "REMITENTE"));
   return {ot, cliente, comuna, fCom, filas, esOT, problemas};
 }
+// Cola de OT: si apretas «Cargar OT» en varios correos seguidos, se cargan una tras otra (sin pisarse).
+// La cola queda guardada: si se cierra la app a medio camino, al volver a abrirla sigue con las que faltaban.
+const COLA_OT = (() => { try { return JSON.parse(localStorage.getItem("correo_cola_ot") || "[]") || []; } catch(e) { return []; } })();
+const guardarColaOT = () => { try { localStorage.setItem("correo_cola_ot", JSON.stringify(COLA_OT)); } catch(e) {} };
+let otTrabajando = false;
+function encolarOT(m){
+  if (!COLA_OT.includes(m.id)) { COLA_OT.push(m.id); guardarColaOT(); }
+  if (otTrabajando) aviso(`🧵 OT en fila (${COLA_OT.length - 1} antes). Se carga sola cuando termine la anterior; puedes seguir usando la app.`, "", 5000);
+  procesarColaOT();
+}
+async function procesarColaOT(){
+  if (otTrabajando) return; otTrabajando = true;
+  try {
+    while (COLA_OT.length) {
+      const id = COLA_OT[0], m = MSGS.find(x => x.id === id);
+      if (m) {
+        try { await cargarOT(m); } catch(e) { aviso("No se pudo cargar la OT: " + esc(e.message), "mal", 8000); }
+        // Si quedó una pregunta abierta (revisar, elegir), la siguiente espera a que la respondas.
+        while (OTC) await new Promise(r => setTimeout(r, 700));
+      }
+      COLA_OT.shift(); guardarColaOT();
+    }
+  } finally { otTrabajando = false; }
+}
 // Un toque: lee la planilla de la OT y agrega sus filas al taller (sin preguntar). Solo pregunta si el correo trae
 // más de una OT. Las filas que ya están (misma OT + producto + medida) no se repiten; nunca se borra ni cambia nada.
 async function cargarOT(m){
@@ -1929,7 +1954,11 @@ function cerrarPantalla(){
 }
 window.addEventListener("popstate", () => { if (pantalla) cerrarPantalla(); });
 async function pintarPantalla(nuevo){
-  const p = pantalla, cuerpo = $("#pCuerpo"); if (!p) return;
+  const p = pantalla, marco = $("#pCuerpo"); if (!p) return;
+  // Todo el contenido va dentro de una caja: así el zoom con los dedos la puede agrandar mientras pellizcas.
+  let cuerpo = marco.querySelector(":scope > .pcaja");
+  if (!cuerpo) { marco.innerHTML = ""; cuerpo = document.createElement("div"); cuerpo.className = "pcaja"; marco.appendChild(cuerpo); }
+  cuerpo.style.transform = "";
   $("#pZoom").textContent = Math.round(p.zoom * 100) + "%";
   $("#pTabs").hidden = !(p.tipo === "xls" && p.hojas && p.hojas.length > 1);
   if (p.tipo === "xls") {
@@ -1937,7 +1966,7 @@ async function pintarPantalla(nuevo){
     cuerpo.innerHTML = `<div class="xls-caja" style="zoom:${p.zoom}">${p.hojas[p.hoja].html}</div>`;
     requestAnimationFrame(posicionarImagenes);
   } else if (p.tipo === "img") {
-    cuerpo.innerHTML = `<img class="pimg" src="${p.url}" alt="" style="width:${Math.round((cuerpo.clientWidth - 20) * p.zoom)}px">`;
+    cuerpo.innerHTML = `<img class="pimg" src="${p.url}" alt="" style="width:${Math.round((marco.clientWidth - 20) * p.zoom)}px">`;
   } else if (p.tipo === "txt") {
     cuerpo.innerHTML = `<pre>${esc(await (await fetch(p.url)).text().catch(() => "No se pudo leer el archivo."))}</pre>`;
     cuerpo.firstElementChild.style.fontSize = Math.round(13 * p.zoom) + "px";
@@ -1946,7 +1975,7 @@ async function pintarPantalla(nuevo){
     try {
       const lib = await cargarPDFJS();
       p.pdf = p.pdf || await lib.getDocument(p.url).promise;
-      const ancho = cuerpo.clientWidth - 20, dpr = Math.min(3, window.devicePixelRatio || 1), turno = p.turno = (p.turno || 0) + 1;
+      const ancho = marco.clientWidth - 20, dpr = Math.min(3, window.devicePixelRatio || 1), turno = p.turno = (p.turno || 0) + 1;
       cuerpo.innerHTML = "";
       for (let n = 1; n <= Math.min(p.pdf.numPages, 80); n++) {
         if (pantalla !== p || p.turno !== turno) return;        // se cerró o cambió el zoom: dejar de dibujar
@@ -1968,6 +1997,40 @@ document.addEventListener("click", ev => {
   else if ("bajarvisor" in t.dataset) descargar(pantalla.url, pantalla.nombre);
   else if (t.dataset.phoja !== undefined) { pantalla.hoja = +t.dataset.phoja; pintarPantalla(); }
 });
+// Zoom con dos dedos (celular) o pellizcando el trackpad (Mac): mientras pellizcas se agranda al tiro, y al
+// soltar se vuelve a dibujar nítido en ese tamaño, quedando en el mismo punto donde estabas mirando.
+(() => {
+  const marco = () => $("#pCuerpo"), caja = () => marco().querySelector(":scope > .pcaja");
+  let g = null;
+  const empezar = (x, y) => { const m = marco(), r = m.getBoundingClientRect(), c = caja(); if (!pantalla || !c) return;
+    const mx = x - r.left, my = y - r.top;
+    g = {z0: pantalla.zoom, mx, my, fx: m.scrollLeft + mx, fy: m.scrollTop + my, r: 1};
+    c.style.transformOrigin = `${g.fx - c.offsetLeft}px ${g.fy - c.offsetTop}px`; };
+  const mover = r => { if (!g) return; g.r = Math.min(5 / g.z0, Math.max(0.3 / g.z0, r)); caja().style.transform = `scale(${g.r})`; };
+  const terminar = () => { if (!g || !pantalla) { g = null; return; }
+    const {z0, r, fx, fy, mx, my} = g; g = null;
+    const z = Math.round(z0 * r * 100) / 100; if (Math.abs(z - z0) < 0.02) { caja().style.transform = ""; return; }
+    pantalla.zoom = z; pintarPantalla();
+    const m = marco(), k = z / z0, fin = Date.now() + 3000;
+    const fijar = () => { m.scrollLeft = fx * k - mx; m.scrollTop = fy * k - my;
+      if (Date.now() < fin && Math.abs(m.scrollTop - (fy * k - my)) > 2) setTimeout(fijar, 150); };
+    requestAnimationFrame(fijar); };
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  let d0 = 0;
+  document.addEventListener("touchstart", ev => { if (!pantalla || ev.touches.length !== 2 || !marco().contains(ev.target)) return;
+    ev.preventDefault(); d0 = dist(ev.touches); empezar((ev.touches[0].clientX + ev.touches[1].clientX) / 2, (ev.touches[0].clientY + ev.touches[1].clientY) / 2); }, {passive: false});
+  document.addEventListener("touchmove", ev => { if (!g || ev.touches.length !== 2) return; ev.preventDefault(); mover(dist(ev.touches) / d0); }, {passive: false});
+  document.addEventListener("touchend", ev => { if (g && d0 && ev.touches.length < 2) { d0 = 0; terminar(); } });
+  document.addEventListener("touchcancel", () => { if (d0) { d0 = 0; terminar(); } });
+  // Trackpad en Chrome (y Ctrl + rueda): llegan como rueda con ctrlKey.
+  let tr = 0;
+  document.addEventListener("wheel", ev => { if (!pantalla || !ev.ctrlKey || !marco().contains(ev.target)) return; ev.preventDefault();
+    if (!g) empezar(ev.clientX, ev.clientY); mover(g.r * Math.exp(-ev.deltaY / 100)); clearTimeout(tr); tr = setTimeout(terminar, 250); }, {passive: false});
+  // Trackpad en Safari del Mac.
+  document.addEventListener("gesturestart", ev => { if (!pantalla || !marco().contains(ev.target)) return; ev.preventDefault(); if (!g) empezar(ev.clientX, ev.clientY); });
+  document.addEventListener("gesturechange", ev => { if (!g) return; ev.preventDefault(); if (!d0) mover(ev.scale); });
+  document.addEventListener("gestureend", ev => { if (!g) return; ev.preventDefault(); terminar(); });
+})();
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && pantalla) { history.back(); setTimeout(cerrarPantalla, 50); } });
 
 async function abrirAdjunto(m, i, ver){
@@ -2506,8 +2569,29 @@ const visible = () => document.visibilityState === "visible" ? Promise.resolve()
   : new Promise(ok => { const f = () => { if (document.visibilityState === "visible") { document.removeEventListener("visibilitychange", f); ok(); } }; document.addEventListener("visibilitychange", f); });
 // Envío en segundo plano: el editor se cierra AL TIRO y el correo queda en la lista como "enviando…";
 // los adjuntos se suben de fondo y, si el iPhone pausa la app, el envío sigue al volver a ella.
-async function enviar(m){
-  const b = borrador, gh = D._envio, id = Math.random().toString(36).slice(2, 10);
+// Bandeja de salida guardada en el equipo: si cierras la app mientras se envía, al volver a abrirla sigue enviando.
+const SALIDA = {
+  db: () => new Promise((ok, mal) => { const r = indexedDB.open("correo_salida", 1); r.onupgradeneeded = () => r.result.createObjectStore("s", {keyPath: "id"}); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); }),
+  async op(modo, f){ const db = await this.db(); return new Promise((ok, mal) => { const tx = db.transaction("s", modo), q = f(tx.objectStore("s")); tx.oncomplete = () => ok(q && q.result); tx.onerror = () => mal(tx.error); }); },
+  poner(x){ return this.op("readwrite", s => s.put(x)).catch(() => {}); },
+  quitar(id){ return this.op("readwrite", s => s.delete(id)).catch(() => {}); },
+  todos(){ return this.op("readonly", s => s.getAll()).catch(() => []); },
+};
+const ENVIANDO = new Set();
+async function reanudarSalida(){
+  const xs = (await SALIDA.todos()) || [];
+  for (const x of xs) {
+    if (ENVIANDO.has(x.id)) continue;
+    if (Date.now() - x.t > 3 * 86400000) { SALIDA.quitar(x.id); continue; }
+    const m = x.mid ? MSGS.find(y => y.id === x.mid) || null : null;
+    aviso(`📤 Retomando un envío que quedó pendiente (${esc(x.b.asunto || "sin asunto")})…`, "", 5000);
+    const antes = borrador; borrador = x.b; enviar(m, x.id).catch(() => {}); borrador = antes; pintarCorreo();
+  }
+}
+async function enviar(m, idPrevio){
+  const b = borrador, gh = D._envio, id = idPrevio || Math.random().toString(36).slice(2, 10);
+  ENVIANDO.add(id);
+  SALIDA.poner({id, mid: m ? m.id : "", t: Date.now(), b: {...b, ocupado: "", confirmar: false, estado: "", obs: null}});
   const nombreAccion = {responder: "Respuesta", reenviar: "Reenvío", nuevo: "Correo"}[b.modo];
   const nuevos = b.nuevos || [];
   if (nuevos.reduce((t, f) => t + f.datos.length, 0) > MAX_ADJ) { b.estado = "✗ Los adjuntos suman más de 5 MB."; b.clase = "mal"; b.confirmar = false; pintarCorreo(); return; }
@@ -2543,6 +2627,7 @@ async function enviar(m){
       if (!(r && r.ok)) await new Promise(ok => setTimeout(ok, 3000 * (intento + 1)));
     }
     if (!(r && r.ok)) throw new Error(`GitHub no aceptó el envío${r ? " (" + r.status + ")" : ""}.`);
+    SALIDA.quitar(id);      // ya salió del equipo: el servidor lo envía aunque cierres la app
     local.vista_previa = b.texto.slice(0, 160); pintarLista();
     aviso(`📤 Enviando ${nombreAccion.toLowerCase()} a ${para}…`, "", 0);
     for (let i = 0; i < 80; i++) {
@@ -2564,6 +2649,7 @@ async function enviar(m){
 }
 
 function falla(local, copia, m, motivo){
+  SALIDA.quitar(local.id.replace(/^local-/, ""));
   LOCALES = LOCALES.filter(x => x !== local); MSGS = MSGS.filter(x => x !== local);
   if (HILOS[local.hilo]) HILOS[local.hilo] = HILOS[local.hilo].filter(x => x !== local);
   recuperable = {copia, mid: m ? m.id : null}; pintarLista();
@@ -2946,7 +3032,7 @@ document.addEventListener("click", ev => {
   if ("buscartodo" in t.dataset) { buscarTodo(); return; }
   if ("sele" in t.dataset) { SELE = SELE ? null : new Set(); if (SELE) { abierto = null; pintarCorreo(); } pintarFiltros(); pintarLista(); return; }
   if (t.dataset.selea) { accionSele(t.dataset.selea); return; }
-  if ("cargarot" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (mo) cargarOT(mo); return; }
+  if ("cargarot" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (mo) encolarOT(mo); return; }
   if (t.dataset.ot) { accionOT(t.dataset.ot); return; }
   if ("zipall" in t.dataset) { const mz = MSGS.find(x => x.id === abierto); if (mz) zipTodos(mz); return; }
   if (t.dataset.estrella) { ev.preventDefault(); ev.stopPropagation(); alternarEstrella(t.dataset.estrella); return; }
@@ -3294,6 +3380,7 @@ async function entrar(clave, recordar){
   construir(); restaurarVista(); irA("correos"); pintarFiltros(); pintarLista(); pintarCorreo(); abrirPendiente(); pagoDesdeEnlace();
   revisarZoho(false);
   prepararAvisos();
+  setTimeout(() => { reanudarSalida(); if (COLA_OT.length) { aviso("🧵 Sigo cargando las OT que quedaron en fila…", "", 5000); procesarColaOT(); } }, 4000);
 }
 $("#salir").addEventListener("click", () => { ss.del("correo_clave"); location.reload(); });
 $("#formClave").addEventListener("submit", async ev => {
