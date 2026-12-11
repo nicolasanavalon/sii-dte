@@ -138,6 +138,11 @@ header{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-b
 .estrella{cursor:pointer; color:#b9bfcc; font-size:17px; line-height:1; padding:0 2px 0 6px; user-select:none}
 .estrella.on{color:#f2b01e}
 .row .r1{display:flex; align-items:baseline}
+.row.desliz{position:relative; overflow:hidden; background:linear-gradient(to right, #dfe6fb var(--dx, 0px), var(--panel, #fff) var(--dx, 0px))}
+.row.desliz.listo{background:linear-gradient(to right, #2548be var(--dx, 0px), var(--panel, #fff) var(--dx, 0px))}
+.row.desliz::before{content:attr(data-sw); position:absolute; left:16px; top:50%; transform:translateY(-50%); font-weight:600; font-size:14px; color:#2548be}
+.row.desliz.listo::before{color:#fff}
+.row.desliz > *{transform:translateX(var(--dx, 0px)); transition:transform .18s ease-out}
 .row .r1 .when{margin-left:auto}
 .row .avatar.mini, .row .clip{display:none}
 /* App en la pantalla de inicio del iPhone: el iPhone difumina la franja de arriba; el contenido parte más abajo. */
@@ -3309,6 +3314,38 @@ async function revisarZoho(manual){
       else { const b = document.querySelector("#read [data-back]"); if (b) b.click(); }
     }, 170);
   }, {passive: true});
+})();
+// Deslizar un correo de la lista hacia la derecha: lo marca como leído (o como no leído, si ya estaba leído).
+(() => {
+  let fila = null, x0 = 0, y0 = 0, dx = 0, modo = "", anulaClick = 0;
+  addEventListener("touchstart", ev => {
+    const t = ev.touches[0], r = ev.target.closest && ev.target.closest("#rows .row[data-m]");
+    fila = null; if (!r || ev.touches.length !== 1 || t.clientX <= 28 || SELE) return;
+    fila = r; x0 = t.clientX; y0 = t.clientY; dx = 0; modo = "";
+  }, {passive: true});
+  addEventListener("touchmove", ev => {
+    if (!fila) return;
+    const t = ev.touches[0], ddx = t.clientX - x0, ddy = t.clientY - y0;
+    if (!modo) { if (Math.abs(ddy) > 10 && Math.abs(ddy) > Math.abs(ddx)) { fila = null; return; } if (ddx > 12) modo = "desliz"; else return; }
+    dx = Math.max(0, Math.min(ddx, fila.offsetWidth * 0.6));
+    const m = MSGS.find(x => x.id === fila.dataset.m);
+    fila.classList.add("desliz"); fila.dataset.sw = m && noLeido(m) ? "✓ Leído" : "✉️ No leído";
+    fila.classList.toggle("listo", dx > 90); fila.style.setProperty("--dx", dx + "px");
+  }, {passive: true});
+  const soltar = () => {
+    if (!fila) return; const r = fila, ok = modo && dx > 90; fila = null;
+    r.style.setProperty("--dx", "0px"); setTimeout(() => r.classList.remove("desliz", "listo"), 180);
+    if (!modo) return;
+    anulaClick = Date.now();
+    if (!ok) return;
+    const m = MSGS.find(x => x.id === r.dataset.m); if (!m) return;
+    if (noLeido(m)) marcarLeido(m.id); else marcarNoLeido(m.id);
+    setTimeout(() => { pintarFiltros(); pintarLista(); }, 200);
+  };
+  addEventListener("touchend", soltar, {passive: true});
+  addEventListener("touchcancel", soltar, {passive: true});
+  // Que soltar después de deslizar no abra el correo.
+  addEventListener("click", ev => { if (Date.now() - anulaClick < 400 && ev.target.closest && ev.target.closest("#rows .row")) { ev.stopPropagation(); ev.preventDefault(); } }, true);
 })();
 $("#buscarAhora").addEventListener("click", () => { buscando = false; revisarZoho(true); });
 
