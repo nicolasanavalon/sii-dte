@@ -1363,7 +1363,7 @@ function pintarCorreo(){
   const legible = f => f.texto && !String(f.texto).startsWith("(");
   const nombre = m.de_nombre || m.de, conHtml = !!m.html && !verTexto;
   $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button>
-      <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ Responder a todos</button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button>${!m.enviado && !m.local ? '<button class="btn sec" data-noleido>✉️ Marcar como no leído</button>' : ""}
+      <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ Responder a todos</button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button>${(!m.enviado || m.en_entrada) && !m.local ? '<button class="btn sec" data-noleido>✉️ Marcar como no leído</button>' : ""}
       ${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 Cargar OT al taller</button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : "Anotar pago/cuotas"}</button>`}</div></div>
     ${estadoPago(m)}<h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
     <div class="remite">
