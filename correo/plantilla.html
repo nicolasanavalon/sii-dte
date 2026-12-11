@@ -1754,6 +1754,12 @@ const filaTaller = (o, x) => ({uid: "r" + Date.now().toString(36) + Math.random(
   comuna: o.comuna, fCom: o.fCom, foto: "", producto: x.producto, medida: x.medida, tela: x.tela, cant: (+String(x.cant).replace(",", ".") || x.cant),
   obs: x.obs, etapa: "", sinOC: false, sublimacion: false, aplicada: false, entregada: false});
 // Si el celular no alcanza (red lenta), la OT se manda al vigilante del correo, que la agrega desde el servidor.
+// Pide al servidor que haga ya la copia rápida (imágenes) de los anexos nuevos del taller, sin esperar la revisión de cada 15 min.
+function lanzarCopiasAnexos(){
+  const gh = (D && D._envio) || {}; if (!gh.token) return;
+  fetch(`https://api.github.com/repos/${gh.repo || "nicolasanavalon/sii-dte"}/actions/workflows/taller_anexos.yml/dispatches`,
+    {method: "POST", headers: {"Authorization": "Bearer " + gh.token, "Accept": "application/vnd.github+json"}, body: JSON.stringify({ref: "main"})}).catch(() => {});
+}
 async function subirOTServidor(o, forzar){
   const id = "ot" + Math.random().toString(36).slice(2, 9);
   aviso(`🧵 Cargando OT ${esc(o.ot)} al taller desde el servidor… (unos segundos)`, "", 0);
@@ -1768,6 +1774,7 @@ async function subirOTServidor(o, forzar){
       if (r.error) aviso(`No se pudo cargar la OT ${esc(o.ot)}: ${esc(r.error)}`, "mal", 9000);
       else aviso(r.agregadas ? `🧵 OT ${esc(o.ot)} cargada: ${r.agregadas} fila${r.agregadas === 1 ? "" : "s"} agregada${r.agregadas === 1 ? "" : "s"} al taller${r.ya ? ` (${r.ya} ya estaba${r.ya === 1 ? "" : "n"})` : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`
         : `🧵 La OT ${esc(o.ot)} ya estaba cargada en el taller (no se repitió nada)${r.anexo ? "; agregué la planilla a Anexos" : ""}.`, r.agregadas || r.anexo ? "bien" : "", 9000);
+      if (r.anexo || r.agregadas) setTimeout(lanzarCopiasAnexos, 90000);
       return;
     }
   }
@@ -1861,6 +1868,7 @@ async function accionOT(a){
     const ya = OTC.filas.length - filas.length, ot = OTC.ot;
     OTC = null; pintarOT();
     const conAnexo = ops.some(x => x.op === "addAnexo");
+    if (conAnexo) setTimeout(lanzarCopiasAnexos, 90000);     // la copia rápida del anexo (para abrirlo al tiro en el taller)
     aviso(`🧵 OT ${esc(ot)}: ${filas.length ? `${filas.length} fila${filas.length === 1 ? "" : "s"} agregada${filas.length === 1 ? "" : "s"}` : "las filas ya estaban"}${ya && filas.length ? ` (${ya} ya estaba${ya === 1 ? "" : "n"})` : ""}${conAnexo ? " y la planilla quedó en Anexos" : ""}. <a href="${TALLER_APP}" target="_blank" rel="noopener">Abrir el taller ↗</a>`, "bien", 9000);
     return;
   } catch(e) {

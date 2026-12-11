@@ -1,0 +1,46 @@
+name: Taller - copias rápidas de los anexos
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # revisa si hay anexos nuevos en las OT
+  workflow_dispatch: {}       # la bandeja de correo lo lanza al cargar una OT
+
+permissions:
+  contents: write
+
+concurrency:
+  group: taller-anexos
+  cancel-in-progress: false
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: taller
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pillow pypdfium2
+      - name: Traer las copias (rama taller-anexos)
+        env:
+          REPO_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          if ! git clone -q --depth 1 --branch taller-anexos "$REPO_URL" "$RUNNER_TEMP/ta"; then
+            mkdir -p "$RUNNER_TEMP/ta" && cd "$RUNNER_TEMP/ta" && git init -q -b taller-anexos && git remote add origin "$REPO_URL"
+          fi
+      - name: Convertir los anexos nuevos
+        env:
+          ANEXOS_DIR: ${{ runner.temp }}/ta
+        run: python taller/anexos.py
+      - name: Guardar las copias
+        working-directory: ${{ runner.temp }}/ta
+        run: |
+          git config user.name "sii-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Taller: copias de anexos ($(TZ=America/Santiago date '+%Y-%m-%d %H:%M'))" || { echo "Sin copias nuevas"; exit 0; }
+          for i in 1 2 3; do git push -q origin HEAD:taller-anexos && exit 0; sleep 5; done
+          echo "::warning::No pude guardar las copias de los anexos"
