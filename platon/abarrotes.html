@@ -99,6 +99,7 @@ function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify({casa, dias
 const num = v => (v === null || v === undefined || v === "" || isNaN(+v)) ? null : +v;
 const fmt = (n, d = 1) => n == null ? "—" : n.toLocaleString("es-CL", {maximumFractionDigits: d});
 const leer = s => { const t = String(s || "").trim().replace(/\./g, "").replace(",", "."); return t === "" ? null : (isNaN(+t) ? null : +t); };
+const diaAntes = iso => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - 1); return d.toLocaleDateString("es-CL", {day: "2-digit", month: "2-digit"}); };
 const titulo = s => String(s).replace(/\s*\n\s*/g, " ").trim();
 
 function productos(d){
@@ -109,11 +110,13 @@ function productos(d){
     const venta = fila("Venta"), stock = fila("Stock");
     // Venta: últimos HISTORIA días anteriores a hoy con dato.
     const vs = [];
-    for (let i = iHoy - 1; i >= 0 && vs.length < HISTORIA; i--) { const v = num(venta[i]); if (v != null) vs.push(v); }
+    // El Stock diario guarda cada conteo nocturno en el día siguiente (stock con que parte ese día), así que la
+    // venta de "hoy" ya es real y el conteo más nuevo está en mañana.
+    for (let i = iHoy; i >= 0 && vs.length < HISTORIA; i--) { const v = num(venta[i]); if (v != null) vs.push(v); }
     const diaria = vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
     // Stock Platón: el último registrado hasta hoy.
     let st = null, fst = "";
-    for (let i = iHoy; i >= 0; i--) { const v = num(stock[i]); if (v != null) { st = v; fst = fechas[i]; break; } }
+    for (let i = Math.min(iHoy + 1, fechas.length - 1); i >= 0; i--) { const v = num(stock[i]); if (v != null) { st = v; fst = fechas[i]; break; } }
     return {grupo: p.group, nombre: titulo(p.name), diaria, n: vs.length, stock: st, fecha: fst};
   });
 }
@@ -132,7 +135,7 @@ function pintar(){
     tr.appendChild(nom);
     const td = (txt, cls) => { const x = document.createElement("td"); x.textContent = txt; if (cls) x.className = cls; tr.appendChild(x); return x; };
     td(fmt(p.diaria, 2), "vd"); td(fmt(ideal));
-    const ts = td(fmt(p.stock)); if (p.fecha) ts.title = "Stock al " + p.fecha.split("-").reverse().join("/");
+    const ts = td(fmt(p.stock)); if (p.fecha) ts.title = "Conteo del " + diaAntes(p.fecha);
     const tc = td(""); const inp = document.createElement("input");
     inp.className = "n"; inp.inputMode = "decimal"; inp.id = "casa-" + i; inp.setAttribute("aria-label", "Stock casa " + p.nombre);
     inp.value = casa[p.nombre] ?? ""; inp.placeholder = "0";
@@ -157,7 +160,7 @@ s.onload = () => {
   if (!d || !d.products) { $("status").textContent = "El Stock diario no trae datos."; $("status").className = "status warn"; return; }
   LISTA = productos(d);
   const ult = LISTA.map(p => p.fecha).filter(Boolean).sort().pop();
-  $("meta").textContent = "Stock Platón al " + (ult ? ult.split("-").reverse().join("/") : "—") +
+  $("meta").textContent = "Stock Platón: conteo del " + (ult ? diaAntes(ult) : "—") + " en la noche" +
     " · datos del Stock diario actualizados el " + new Date(d.generatedAt).toLocaleString("es-CL", {dateStyle: "short", timeStyle: "short"});
   pintar();
 };
