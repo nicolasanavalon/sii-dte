@@ -1,6 +1,6 @@
 // App Platón: guarda la "cáscara" de la app (cabecera, pestañas, logos) para que abra al tiro.
 // Los módulos (páginas de ChatGPT, etc.) se cargan siempre desde internet.
-const CACHE = "platon-app-v23";
+const CACHE = "platon-app-v24";
 const ARCHIVOS = ["./", "manifest.json", "logo-simbolo.png", "logo-anasep.png", "icono-192.png"];
 
 self.addEventListener("install", e => {
