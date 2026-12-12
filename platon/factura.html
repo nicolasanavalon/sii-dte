@@ -41,7 +41,7 @@ if (/^https:\/\/([a-z0-9-]+\.)*(onedrive\.live\.com|1drv\.ms|sharepoint\.com)\//
 const main = document.getElementById("paginas");
 if (imgs.length) imgs.forEach((u, i) => { const im = document.createElement("img"); im.src = u; im.alt = titulo + " · página " + (i + 1); main.append(im); });
 else { const p = document.createElement("p"); p.className = "vacio";
-  p.textContent = "Esta factura todavía no tiene copia. Se copia sola en la próxima actualización diaria del DTE; mientras tanto, usa “Original”.";
+  p.textContent = (/^Comprobante/.test(titulo) ? "Este comprobante" : "Esta factura") + " todavía no tiene copia. Se copia sola en la próxima actualización diaria del DTE; mientras tanto, usa “Original”.";
   main.append(p); }
 </script>
 </body>
