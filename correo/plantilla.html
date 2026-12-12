@@ -3264,6 +3264,20 @@ function pintarAvance(){
 $("#verAvance").addEventListener("click", () => { const p = $("#panelAvance"); p.hidden = !p.hidden;
   if (!p.hidden) { pintarAvance(); deDatos("arch_version.json", "correo-archivo").then(leerAvance).catch(() => {}); } });
 
+// Si el vigilante del servidor se cayó (la revisión tiene más de 12 min), la app lo vuelve a encender sola.
+let ultimoDespertar = 0;
+async function despertarVigilante(){
+  const gh = (D && D._envio) || {}; if (!gh.token || Date.now() - ultimoDespertar < 10 * 60000) return;
+  ultimoDespertar = Date.now();
+  const api = `https://api.github.com/repos/${gh.repo || "nicolasanavalon/sii-dte"}/actions/workflows/correo_sync.yml`, h = {"Authorization": "Bearer " + gh.token, "Accept": "application/vnd.github+json"};
+  try {
+    const j = await (await fetch(api + "/runs?per_page=5", {headers: h, cache: "no-store"})).json();
+    const vivo = (j.workflow_runs || []).some(r => r.status !== "completed" && Date.now() - Date.parse(r.created_at) < 6 * 3600000);
+    if (vivo) return;
+    const r = await fetch(api + "/dispatches", {method: "POST", headers: h, body: JSON.stringify({ref: "main"})});
+    if (r.ok) sinc("🔄 Volviendo a encender la revisión de correos… (1-2 min)");
+  } catch(e) {}
+}
 async function revisarZoho(manual){
   if (!D) return;
   if (buscando && Date.now() - buscando < 120000) return;       // si una revisión quedó pegada, a los 2 min se ignora
@@ -3286,6 +3300,7 @@ async function revisarZoho(manual){
     const atraso = Date.now() - (v.ms || 0);
     sinc(n ? `${n} correo${n > 1 ? "s" : ""} nuevo${n > 1 ? "s" : ""} · ${horaTxt()}`
            : atraso < 5 * 60000 ? `Al día · revisado ${horaTxt(v.ms)}` : `⚠️ Revisado ${horaTxt(v.ms)}`);
+    if (atraso > 12 * 60000) despertarVigilante();
   } catch(e) { sinc(`⚠️ Sin conexión (${e.message}); reintento en 30 s`); }
   buscando = false;
 }
