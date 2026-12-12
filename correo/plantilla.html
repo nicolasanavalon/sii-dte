@@ -426,6 +426,15 @@ textarea{font:inherit}
   .read > *{flex-shrink:0}
 }
 @media (min-width:1700px){ .split{grid-template-columns:minmax(420px, 28%) minmax(0, 1fr)} }
+/* Pantalla completa para leer un correo (botón ⤢ o celular horizontal). */
+body.lectura-full{overflow:hidden}
+body.lectura-full .read{position:fixed; inset:0; z-index:300; display:flex !important; border:0; border-radius:0; overflow:auto; -webkit-overflow-scrolling:touch;
+  padding:calc(env(safe-area-inset-top, 0px) + 52px) calc(env(safe-area-inset-right, 0px) + 10px) calc(env(safe-area-inset-bottom, 0px) + 10px) calc(env(safe-area-inset-left, 0px) + 10px); gap:10px}
+body.lectura-full .read .readbar{display:none}
+#salirFull{position:fixed; z-index:301; top:calc(env(safe-area-inset-top, 0px) + 8px); right:calc(env(safe-area-inset-right, 0px) + 10px); box-shadow:0 2px 10px rgba(0,0,0,.18)}
+/* Tirar para actualizar */
+.tirar{position:fixed; z-index:60; left:50%; top:calc(env(safe-area-inset-top, 0px) + 8px); transform:translate(-50%, 0); background:var(--panel); border:1px solid var(--line);
+  border-radius:999px; padding:6px 14px; font-size:13px; font-weight:600; color:var(--accent); box-shadow:0 4px 14px rgba(0,0,0,.15)}
 /* iPhone: con letra de menos de 16 px acerca la página al escribir. */
 @media (max-width:1024px), (pointer:coarse){ input, textarea, select{font-size:16px!important} }
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
@@ -446,6 +455,7 @@ textarea{font:inherit}
 
 <div class="avance" id="panelAvance" hidden></div>
 <div class="avance od" id="panelOD" hidden></div>
+<button class="btn sec" id="salirFull" data-full hidden>✕ Salir de pantalla completa</button>
 <div class="pantalla" id="pantalla" hidden role="dialog" aria-modal="true" aria-label="Vista del archivo">
   <div class="pbar"><button class="pbtn" data-cerrarvisor aria-label="Cerrar">✕</button><strong class="pnombre" id="pNombre"></strong>
     <div class="pzoom"><button class="pbtn" data-zoomv="-1" aria-label="Alejar">−</button><span id="pZoom">100%</span><button class="pbtn" data-zoomv="1" aria-label="Acercar">+</button></div>
@@ -1369,7 +1379,7 @@ function pintarCorreo(){
   const legible = f => f.texto && !String(f.texto).startsWith("(");
   const nombre = m.de_nombre || m.de, conHtml = !!m.html && !verTexto;
   $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button>
-      <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ Responder a todos</button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button>${(!m.enviado || m.en_entrada) && !m.local ? '<button class="btn sec" data-noleido>✉️ Marcar como no leído</button>' : ""}
+      <div class="actions"><button class="btn sec" data-full title="Ver el correo en toda la pantalla">⤢<span class="pc"> Pantalla completa</span></button><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ Responder a todos</button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button>${(!m.enviado || m.en_entrada) && !m.local ? '<button class="btn sec" data-noleido>✉️ Marcar como no leído</button>' : ""}
       ${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 Cargar OT al taller</button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : "Anotar pago/cuotas"}</button>`}</div></div>
     ${estadoPago(m)}<h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
     <div class="remite">
@@ -1391,8 +1401,9 @@ function pintarCorreo(){
     ${m.html ? `<button class="enlace small" data-vertexto>${verTexto ? "Ver con el formato original" : "Ver como texto simple" + (terms.length ? " (con lo buscado resaltado)" : "")}</button>` : ""}
     ${hilo.length > 1 ? `<h3>Conversación (${hilo.length} correos)</h3><div class="hilo">${[...hilo].reverse().map(x => fila(x)).join("")}</div>` : ""}`;
   if (document.querySelector(".xls-img")) requestAnimationFrame(posicionarImagenes);
+  requestAnimationFrame(aplicarFull);
   const fr = $("#read iframe.correo-html");
-  if (fr) fr.addEventListener("load", () => { try { const d = fr.contentDocument; fr.style.height = Math.max(120, d.documentElement.scrollHeight, d.body.scrollHeight) + 2 + "px";
+  if (fr) fr.addEventListener("load", () => { if (document.body.classList.contains("lectura-full")) setTimeout(ajustarFull, 50); try { const d = fr.contentDocument; fr.style.height = Math.max(120, d.documentElement.scrollHeight, d.body.scrollHeight) + 2 + "px";
       d.querySelectorAll("a[href]").forEach(x => { x.target = "_blank"; x.rel = "noopener"; });
       // Imágenes dentro del correo (tablas pegadas, fotos): al tocarlas se abren en grande, con zoom.
       // El correo va en un recuadro aislado donde Safari no deja reaccionar a los toques, así que se ponen
@@ -3346,6 +3357,62 @@ async function revisarZoho(manual){
   addEventListener("touchcancel", soltar, {passive: true});
   // Que soltar después de deslizar no abra el correo.
   addEventListener("click", ev => { if (Date.now() - anulaClick < 400 && ev.target.closest && ev.target.closest("#rows .row")) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+})();
+// Pantalla completa para leer un correo: con el botón ⤢, o sola al poner el celular horizontal.
+// Si el contenido (una tabla, un cuadro) es más ancho que la pantalla, se achica para que se vea entero.
+let FULL = false;
+const horizontalCel = () => matchMedia("(orientation:landscape) and (max-height:500px)").matches;
+function aplicarFull(){
+  const leyendo = !!abierto && abierto !== "__nuevo__" && !document.body.classList.contains("escribiendo") && !!$("#read .readbar");
+  if (!abierto) FULL = false;
+  const on = leyendo && (FULL || horizontalCel()), antes = document.body.classList.contains("lectura-full");
+  document.body.classList.toggle("lectura-full", on); $("#salirFull").hidden = !on;
+  if (on !== antes || on) requestAnimationFrame(ajustarFull);
+}
+function ajustarFull(){
+  const fr = $("#read iframe.correo-html"); if (!fr) return;
+  try {
+    const d = fr.contentDocument, html = d.documentElement, full = document.body.classList.contains("lectura-full"); html.style.zoom = "";
+    // En pantalla completa las tablas tienen su ancho real (no se aprietan) y después se achica todo para que quepa.
+    let st = d.getElementById("estiloFull");
+    if (full && !st) { st = d.createElement("style"); st.id = "estiloFull"; st.textContent = "table{max-width:none!important}body{overflow-wrap:normal}"; d.head.appendChild(st); }
+    if (!full && st) st.remove();
+    fr.style.height = "60px";
+    const alto = Math.max(html.scrollHeight, d.body.scrollHeight);        // alto sin achicar
+    let z = 1;
+    if (full) {
+      const w = fr.clientWidth, sw = Math.max(html.scrollWidth, d.body.scrollWidth);
+      if (sw > w + 4) { z = w / sw; html.style.zoom = z.toFixed(3); }
+    }
+    fr.style.height = Math.max(120, Math.ceil(alto * z)) + 4 + "px";
+    capasImagenes(fr);
+  } catch(e) {}
+}
+document.addEventListener("click", ev => {
+  const t = ev.target.closest && ev.target.closest("[data-full]"); if (!t) return;
+  ev.stopPropagation(); FULL = !document.body.classList.contains("lectura-full");
+  if (!FULL && horizontalCel()) aviso("Gira el celular a vertical para salir de la pantalla completa.", "", 3500);
+  aplicarFull(); $("#read").scrollTop = 0;
+}, true);
+addEventListener("resize", () => aplicarFull());
+// Tirar la lista hacia abajo (estando arriba de todo) busca correos nuevos, como en las apps del iPhone.
+(() => {
+  let y0 = 0, x0 = 0, tirando = false, dy = 0;
+  const ind = document.createElement("div"); ind.className = "tirar"; ind.hidden = true; document.body.appendChild(ind);
+  const puede = ev => !abierto && innerWidth <= 860 && scrollY <= 0 && ev.touches.length === 1 && $("#pantalla").hidden &&
+    !document.querySelector(".ot-capa, .confirm-bg") && ev.target.closest && ev.target.closest("#vCorreos");
+  addEventListener("touchstart", ev => { tirando = false; dy = 0; if (!puede(ev)) return; tirando = true; y0 = ev.touches[0].clientY; x0 = ev.touches[0].clientX; }, {passive: true});
+  addEventListener("touchmove", ev => {
+    if (!tirando) return;
+    const t = ev.touches[0]; dy = t.clientY - y0;
+    if (scrollY > 0 || dy < 0 || Math.abs(t.clientX - x0) > Math.abs(dy)) { tirando = false; ind.hidden = true; return; }
+    if (dy > 15) { ind.hidden = false; ind.textContent = dy > 80 ? "↻ Suelta para actualizar" : "↓ Tira para actualizar"; ind.style.transform = `translate(-50%, ${Math.min(dy, 120) / 2}px)`; }
+  }, {passive: true});
+  addEventListener("touchend", () => {
+    if (!tirando) return; tirando = false;
+    if (dy > 80) { ind.textContent = "🔄 Buscando correos nuevos…"; buscando = false; Promise.resolve(revisarZoho(true)).finally(() => setTimeout(() => { ind.hidden = true; }, 600)); }
+    else ind.hidden = true;
+  }, {passive: true});
 })();
 $("#buscarAhora").addEventListener("click", () => { buscando = false; revisarZoho(true); });
 
