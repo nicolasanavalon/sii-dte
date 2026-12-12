@@ -363,18 +363,21 @@
 const RAW = /*__DATA__*/{};
 const IMG = /*__IMG__*/{};   // folio -> [webUrl de OneDrive, ...]
 const COMP = /*__COMP__*/{};  // "RUT|folio" -> webUrl del PDF del comprobante de transferencia (OneDrive)
+const COMPV = /*__COMPV__*/{}; // "RUT|folio" -> [copia liviana .jpg, ...] del comprobante (mismo visor que las facturas)
 const IMGV = /*__IMGV__*/{};  // folio -> [[copia liviana .jpg, ...], ...] (paralelo a IMG), para verlas dentro de la app Platón
 const ULTIMA_ACTUALIZACION = "__ULTIMA_ACTUALIZACION__";
 const RUT_EMISOR = "__RUT__";
 /* Dentro de la app Platón (computador): "Ver" abre la factura en el panel derecho, como pestaña. */
 document.addEventListener("click", e => {
-  const a = e.target.closest && e.target.closest("a.verfac");
+  const a = e.target.closest && e.target.closest("a.verfac, a.vercomp");
   if (!a) return;
   let visor = null;
   try { visor = window.parent !== window && window.parent.platonVisor; } catch (_) {}
   const f = a.dataset.folio, i = +a.dataset.i || 0, n = (IMG[f] || []).length;
-  const fac = { id: a.href, titulo: "N° " + f + (n > 1 ? " (" + (i + 1) + ")" : ""), detalle: a.dataset.razon || "",
-                imagenes: (IMGV[f] || [])[i] || [], enlace: a.href };
+  const fac = a.classList.contains("vercomp")
+    ? { id: a.href, titulo: "Comprobante N° " + f, detalle: a.dataset.razon || "", imagenes: COMPV[a.dataset.key] || [], enlace: a.href }
+    : { id: a.href, titulo: "N° " + f + (n > 1 ? " (" + (i + 1) + ")" : ""), detalle: a.dataset.razon || "",
+        imagenes: (IMGV[f] || [])[i] || [], enlace: a.href };
   if (visor && visor.activo()) { e.preventDefault(); visor.abrir(fac); return; }
   // iPhone/iPad con la app instalada: abrir en Safari de verdad (cada factura queda como pestaña).
   let instalada = false;
@@ -722,7 +725,7 @@ function renderTable(rows) {
       <td>${(()=>{ const opts=["","Pagada","NC, Revisar","Revisada, pagar"]; const cur=f.estado||""; if(cur && !opts.includes(cur)) opts.push(cur); return '<select class="cell-input txt fac-estado" data-id="'+esc(id)+'">'+opts.map(o=>'<option value="'+esc(o)+'"'+(o===cur?' selected':'')+'>'+(o||'—')+'</option>').join('')+'</select>'; })()}</td>
       <td>${eb==="Aceptada" ? '<span class="eb-ok">Aceptada</span>' : ''}</td>
       <td class="colfac">${(IMG[r.folio]||[]).map((u,i)=>`<a class="verfac" href="${esc(u)}" target="_blank" rel="noopener" data-folio="${esc(r.folio)}" data-i="${i}" data-razon="${esc(r.razon)}">Ver${(IMG[r.folio]||[]).length>1?' '+(i+1):''}</a>`).join(' ')}</td>
-      <td class="colfac">${COMP[r.rut+"|"+r.folio] ? `<a class="vercomp" href="${esc(COMP[r.rut+"|"+r.folio])}" target="_blank" rel="noopener" title="Comprobante de transferencia">Ver</a>` : ''}</td>
+      <td class="colfac">${COMP[r.rut+"|"+r.folio] ? `<a class="vercomp" href="${esc(COMP[r.rut+"|"+r.folio])}" target="_blank" rel="noopener" title="Comprobante de transferencia" data-key="${esc(r.rut+"|"+r.folio)}" data-folio="${esc(r.folio)}" data-razon="${esc(r.razon)}">Ver</a>` : ''}</td>
     </tr>`; }).join("");
 
   document.querySelectorAll("#tbody .fac-dias").forEach(inp=> inp.addEventListener("change", e=>{

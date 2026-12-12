@@ -381,13 +381,14 @@ def mapear_comprobantes():
         return json.load(urllib.request.urlopen(req, timeout=60))
     out = {}
     try:
-        url = "https://graph.microsoft.com/v1.0/me/drive/root:/%s:/children?$select=name,webUrl&$top=200" % quote(COMP_PATH)
+        url = "https://graph.microsoft.com/v1.0/me/drive/root:/%s:/children?$select=id,name,webUrl&$top=200" % quote(COMP_PATH)
         while url:
             d = g(url)
             for it in d.get("value", []):
                 m = re.fullmatch(r"(\d{6,9}-[\dK])_(\d+)\.pdf", it.get("name", ""), re.I)
                 if m:
                     out[m.group(1).upper() + "|" + m.group(2)] = it["webUrl"]
+                    _OD["items"][it["webUrl"]] = (it["id"], it["name"])   # para copiarlo como las facturas
             url = d.get("@odata.nextLink")
     except Exception as e:
         print("Comprobantes: no pude leer la carpeta '%s': %s" % (COMP_PATH, e), file=sys.stderr)
@@ -489,6 +490,9 @@ def construir_html(data, rut_display, img=None, comp=None):
     html = html.replace("/*__IMG__*/{}", json.dumps(img or {}, ensure_ascii=False))
     html = html.replace("/*__IMGV__*/{}", json.dumps(copiar_facturas(img or {}), ensure_ascii=False))
     html = html.replace("/*__COMP__*/{}", json.dumps(comp or {}, ensure_ascii=False))
+    # Comprobantes: copia liviana igual que las facturas, para abrirlos con el mismo visor (platon/factura.html).
+    compv = {k: v[0] for k, v in copiar_facturas({k: [u] for k, u in (comp or {}).items()}).items() if v and v[0]}
+    html = html.replace("/*__COMPV__*/{}", json.dumps(compv, ensure_ascii=False))
     html = html.replace("__ULTIMA_ACTUALIZACION__", sello)
     html = html.replace("__RUT__", rut_display)
     with open(OUTPUT, "w", encoding="utf-8") as f:
