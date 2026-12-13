@@ -328,6 +328,10 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .ag-ev{display:flex; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:6px 10px; font-size:14px; line-height:1.35}
 .ag-hora{flex:none; min-width:74px; font-weight:600; font-variant-numeric:tabular-nums}
 .ag-tit{flex:1; min-width:0}
+.ot-bar{margin:0 0 10px; border:1px solid var(--alta); background:var(--alta-soft); border-radius:12px; padding:8px 12px; font-size:14px; line-height:1.4; display:flex; flex-direction:column; gap:6px}
+.ot-fila{display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap}
+.ot-correo{border:1px solid var(--alta); background:var(--alta-soft); border-radius:12px; padding:10px 12px; margin:10px 0; font-size:14px; line-height:1.45}
+.ot-correo ul{margin:4px 0 6px; padding-left:20px}
 .pagos-bar{margin:0 0 10px; border:1px solid #e6cf8f; background:#fff8e6; border-radius:12px; overflow:hidden}
 .pagos-bar.pg-nar{border-color:#f0b35a; background:#fff1dc}
 .pagos-bar.pg-rojo{border-color:var(--alta); background:var(--alta-soft)}
@@ -361,7 +365,7 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 /* Celular: al abrir un correo se esconden las barras de arriba (casillas, búsqueda, filtros, pagos y agenda). */
 @media (max-width:860px){
   body:has(#split.abierto) header, body:has(#split.abierto) #vCorreos > .toolbar,
-  body:has(#split.abierto) #pagosBar, body:has(#split.abierto) #agendaBar{display:none !important}
+  body:has(#split.abierto) #pagosBar, body:has(#split.abierto) #agendaBar, body:has(#split.abierto) #otBar{display:none !important}
   body:has(#split.abierto) .read{border:0; padding:4px 2px 18px}
 }
 .seguir-escribiendo{position:sticky; bottom:12px; align-self:center; box-shadow:0 6px 18px rgba(20,26,40,.25)}
@@ -518,7 +522,7 @@ body.lectura-full .read .readbar{display:none}
       <div class="chips" id="filtros"></div>
     </div>
     <div class="barras-fijas" id="barrasFijas"><div class="pagos-bar" id="pagosBar" hidden></div>
-    <div class="agenda-bar" id="agendaBar" hidden></div></div>
+    <div class="agenda-bar" id="agendaBar" hidden></div><div class="ot-bar" id="otBar" hidden></div></div>
     <div class="split" id="split">
       <div class="list"><div class="count" id="count"></div><div class="sele-bar" id="seleBar" hidden></div><div class="rows" id="rows"></div></div>
       <article class="read" id="read"></article>
@@ -1063,6 +1067,38 @@ function pintarPagoCapa(){
       <div style="display:flex;gap:8px"><button class="btn sec" data-pago="cerrar">Cancelar</button><button class="btn" data-pago="guardar">Guardar</button></div></div>
   </div>`;
 }
+/* OT que llegaron a la casilla de Gary y NO se cargaron solas al taller (algo por revisar): aviso arriba y en el correo. */
+const OT_VISTAS = (() => { try { return JSON.parse(localStorage.getItem("correo_ot_vistas") || "{}") || {}; } catch(e) { return {}; } })();
+const marcarOTVista = id => { OT_VISTAS[id] = Date.now(); try { localStorage.setItem("correo_ot_vistas", JSON.stringify(OT_VISTAS)); } catch(e) {} pintarOTBar(); if (abierto) pintarCorreo(); };
+function otSinCargar(){
+  const h = ((D && D.ot_auto) || {}).hechos || {}, out = [];
+  for (const [id, r] of Object.entries(h)) {
+    const malas = (r.ots || []).filter(o => o.revisar || o.error);
+    if (!malas.length || OT_VISTAS[id]) continue;
+    const m = MSGS.find(x => x.id === id);
+    out.push({id, m, malas, t: r.t});
+  }
+  return out.sort((a, b) => b.t - a.t);
+}
+const motivosOT = o => o.error ? ["No hubo conexión con el taller."] : (Array.isArray(o.revisar) ? o.revisar : [o.revisar]);
+function pintarOTBar(){
+  const caja = document.getElementById("otBar"); if (!caja) return;
+  const l = otSinCargar();
+  if (!l.length) { caja.hidden = true; caja.innerHTML = ""; return; }
+  caja.hidden = false;
+  caja.innerHTML = `<div><b>🧵 ${l.length === 1 ? "Una OT no se cargó sola" : l.length + " OT no se cargaron solas"} al taller</b> · revísala${l.length === 1 ? "" : "s"}:</div>` +
+    l.map(x => `<div class="ot-fila"><span>OT <b>${x.malas.map(o => esc(o.ot)).join(", ")}</b>${x.m ? " · " + esc(x.m.asunto).slice(0, 60) : ""}</span>
+      <span class="pg-btns">${x.m ? `<button class="btn sec" data-otv="ver:${esc(x.id)}">Ver correo</button>` : ""}<button class="btn sec" data-otv="vista:${esc(x.id)}">✓ Listo</button></span></div>`).join("");
+}
+function estadoOTAuto(m){
+  const r = (((D && D.ot_auto) || {}).hechos || {})[m.id]; if (!r) return "";
+  const malas = (r.ots || []).filter(o => o.revisar || o.error), buenas = (r.ots || []).filter(o => !o.revisar && !o.error);
+  let h = buenas.length ? `<p class="od-ok">🧵 OT ${buenas.map(o => esc(o.ot)).join(", ")} cargada sola al taller${buenas.some(o => o.agregadas) ? ` (${buenas.reduce((a, o) => a + (o.agregadas || 0), 0)} fila(s))` : ""}.</p>` : "";
+  if (malas.length && !OT_VISTAS[m.id]) h = `<div class="ot-correo"><b>⚠️ ${malas.length === 1 ? "Esta OT no se cargó sola" : "Estas OT no se cargaron solas"} al taller. Revísala${malas.length === 1 ? "" : "s"}:</b>
+    ${malas.map(o => `<div>OT <b>${esc(o.ot)}</b>:<ul>${motivosOT(o).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>`).join("")}
+    <div class="pg-btns"><button class="btn" data-cargarot>🧵 Revisar y cargar la OT</button><button class="btn sec" data-otv="vista:${esc(m.id)}">✓ Ya la revisé</button></div></div>` + h;
+  return h;
+}
 function estadoPago(m){
   const p = pagoDeCorreo(m); if (!p) return "";
   return `<div class="pg-correo"><div><b>💰 Cuotas por pagar${p.quien ? " · " + esc(p.quien) : ""}</b></div>
@@ -1323,7 +1359,7 @@ document.addEventListener("click", ev => {
 }, true);
 
 function pintarLista(){
-  guardarVista(); pintarSele(); pintarPagos(); pintarAgenda(); pintarImp();
+  guardarVista(); pintarSele(); pintarPagos(); pintarAgenda(); pintarImp(); pintarOTBar();
   const terms = terminos(), ms = visibles();
   const nh = ms.filter(m => m.hist).length;
   const rc = busca ? resultadoCompleto() : null;
@@ -1404,7 +1440,7 @@ function pintarCorreo(){
   $("#read").innerHTML = `<div class="readbar lectura"><button class="back" data-back>← Volver a la lista</button>
       <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ <span class="lg">Responder a todos</span><span class="sh">Todos</span></button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button><button class="btn sec" data-full title="Ver el correo en toda la pantalla">⤢<span class="lg"> Pantalla completa</span></button>${(!m.enviado || m.en_entrada) && !m.local ? '<button class="btn sec" data-noleido>✉️ <span class="lg">Marcar como no leído</span><span class="sh">No leído</span></button>' : ""}
       ${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? '★<span class="lg"> Destacado</span>' : '☆<span class="lg"> Destacar</span>'}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️<span class="lg"> Subir a OneDrive</span></button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 <span class="lg">Cargar OT al taller</span><span class="sh">OT</span></button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : '<span class="lg">Anotar pago/cuotas</span><span class="sh">Pago</span>'}</button>`}</div></div>
-    ${estadoPago(m)}<h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
+    ${estadoOTAuto(m)}${estadoPago(m)}<h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
     <div class="remite">
       <span class="avatar" style="--h:${tono(m.de)}">${esc(iniciales(nombre))}</span>
       <div class="remite-txt"><div><strong>${resaltar(nombre, terms)}</strong> <span class="muted small">&lt;${esc(m.de)}&gt;</span></div>
@@ -3065,7 +3101,7 @@ function irA(v){
   if (v === "preguntar") { pintarCtx(); $("#qAsk").focus(); }
 }
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo],[data-zipall],[data-sele],[data-selea],[data-cargarot],[data-ot]");
+  const t = ev.target.closest("[data-v],[data-m],[data-f],[data-cu],[data-back],[data-more],[data-askthread],[data-noctx],[data-sug],[data-responder],[data-r],[data-adj],[data-vertexto],[data-ver],[data-bajar],[data-nuevo],[data-recuperar],[data-noleido],[data-hoja],[data-quitaradj],[data-veradj],[data-carpeta],[data-zoomxls],[data-traer],[data-cerraravance],[data-subirod],[data-od],[data-estrella],[data-buscartodo],[data-zipall],[data-sele],[data-selea],[data-cargarot],[data-ot],[data-otv]");
   if (!t) return;
   if (t.dataset.adj !== undefined) { const i = +t.dataset.adj; leerBorrador(); adjAbierto = adjAbierto === i ? null : i; pintarCorreo(); return; }
   if (t.dataset.ver !== undefined || t.dataset.bajar !== undefined) { const mm = MSGS.find(x => x.id === abierto); if (mm) abrirAdjunto(mm, +(t.dataset.ver ?? t.dataset.bajar), t.dataset.ver !== undefined); return; }
@@ -3079,8 +3115,11 @@ document.addEventListener("click", ev => {
   if ("buscartodo" in t.dataset) { buscarTodo(); return; }
   if ("sele" in t.dataset) { SELE = SELE ? null : new Set(); if (SELE) { abierto = null; pintarCorreo(); } pintarFiltros(); pintarLista(); return; }
   if (t.dataset.selea) { accionSele(t.dataset.selea); return; }
-  if ("cargarot" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (mo) encolarOT(mo); return; }
+  if ("cargarot" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (mo) { encolarOT(mo); if (OT_VISTAS[mo.id] == null && otSinCargar().some(x => x.id === mo.id)) marcarOTVista(mo.id); } return; }
   if (t.dataset.ot) { accionOT(t.dataset.ot); return; }
+  if (t.dataset.otv) { const [q, id] = [t.dataset.otv.slice(0, t.dataset.otv.indexOf(":")), t.dataset.otv.slice(t.dataset.otv.indexOf(":") + 1)];
+    if (q === "vista") { marcarOTVista(id); return; }
+    abierto = id; adjAbierto = null; pintarLista(); pintarCorreo(); if (innerWidth <= 860) scrollTo(0, 0); return; }
   if ("zipall" in t.dataset) { const mz = MSGS.find(x => x.id === abierto); if (mz) zipTodos(mz); return; }
   if (t.dataset.estrella) { ev.preventDefault(); ev.stopPropagation(); alternarEstrella(t.dataset.estrella); return; }
   if ("subirod" in t.dataset) { const mo = MSGS.find(x => x.id === abierto); if (!mo) return; t.disabled = true;
