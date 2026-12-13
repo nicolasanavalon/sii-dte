@@ -3473,6 +3473,18 @@ function abrirPendiente(){
   if (m) { carpeta = m.enviado ? "enviados" : "entrada"; marcarLeido(m.id); pendienteAbrir = null; history.replaceState(null, "", location.pathname + location.search); }
   pintarFiltros(); pintarLista(); pintarCorreo(); if (innerWidth <= 860) scrollTo(0, 0);
 }
+// Correo tocado en una notificación (anotado por el service worker): se abre al despertar la app.
+async function abrirDeNotificacion(){
+  try {
+    if (!("caches" in window)) return;
+    const c = await caches.open("correo-abrir"), r = await c.match("abrir"); if (!r) return;
+    const x = await r.json(); await c.delete("abrir");
+    if (!x.id || Date.now() - (x.t || 0) > 5 * 60000) return;
+    pendienteAbrir = String(x.id); if (D) { abrirPendiente(); buscando = false; revisarZoho(true); }
+  } catch(e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") abrirDeNotificacion(); });
+addEventListener("focus", abrirDeNotificacion); addEventListener("pageshow", abrirDeNotificacion);
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", ev => {
   if (ev.data && ev.data.abrir) { pendienteAbrir = String(ev.data.abrir); abrirPendiente(); buscando = false; revisarZoho(true); }
 });
@@ -3506,7 +3518,7 @@ async function entrar(clave, recordar){
   $("#bloqueo").hidden = true; $("#appwrap").hidden = false; acomodarCelular(); medirCabecera();
   construir(); restaurarVista(); irA("correos"); pintarFiltros(); pintarLista(); pintarCorreo(); abrirPendiente(); pagoDesdeEnlace();
   revisarZoho(false);
-  prepararAvisos();
+  prepararAvisos(); abrirDeNotificacion();
   setTimeout(() => { reanudarSalida(); if (COLA_OT.length) { aviso("🧵 Sigo cargando las OT que quedaron en fila…", "", 5000); procesarColaOT(); } }, 4000);
 }
 $("#salir").addEventListener("click", () => { ss.del("correo_clave"); location.reload(); });

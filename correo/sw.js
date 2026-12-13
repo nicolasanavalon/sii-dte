@@ -31,8 +31,11 @@ self.addEventListener("push", e => {
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const id = (e.notification.data || {}).id;
-  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(lista => {
+  // El iPhone a veces no le entrega el mensaje a la app que estaba dormida: el correo a abrir queda anotado
+  // también aquí, y la app lo lee al despertar.
+  const anotar = id ? caches.open("correo-abrir").then(c => c.put("abrir", new Response(JSON.stringify({id, t: Date.now()})))).catch(() => {}) : Promise.resolve();
+  e.waitUntil(anotar.then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(lista => {
     for (const c of lista) if ("focus" in c) { if (id) c.postMessage({ abrir: id }); return c.focus(); }
     return self.clients.openWindow(id ? "./#m=" + encodeURIComponent(id) : "./");
-  }));
+  })));
 });
