@@ -355,6 +355,12 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 .ot-pie{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap}
 .cc-link{align-self:flex-start; border:0; background:none; color:var(--accent); font:inherit; font-size:13.5px; cursor:pointer; padding:0}
 .compose-top{display:none}
+/* Celular: al abrir un correo se esconden las barras de arriba (casillas, búsqueda, filtros, pagos y agenda). */
+@media (max-width:860px){
+  body:has(#split.abierto) header, body:has(#split.abierto) #vCorreos > .toolbar,
+  body:has(#split.abierto) #pagosBar, body:has(#split.abierto) #agendaBar{display:none !important}
+  body:has(#split.abierto) .read{border:0; padding:4px 2px 18px}
+}
 .seguir-escribiendo{position:sticky; bottom:12px; align-self:center; box-shadow:0 6px 18px rgba(20,26,40,.25)}
 /* Celular: al responder, el editor ocupa toda la pantalla y el mensaje usa todo el espacio libre. */
 @media (max-width:860px){
@@ -365,7 +371,12 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
     margin:0 -14px; padding:calc(env(safe-area-inset-top, 0px) + 8px) 14px 8px; border-bottom:1px solid var(--line)}
   .compose-top strong{flex:1; min-width:0; text-align:center; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .compose-top .btn{padding:8px 12px}
-  .compose #rTexto{min-height:max(260px, calc(100dvh - 400px))}
+  .compose #rTexto{min-height:170px}
+  .compose .nota-hist{display:none}
+  /* Enviar, Cancelar y Dictar ya están arriba: abajo quedan solo las ayudas de IA, chicas, para ver luego el correo anterior. */
+  .compose > .actions [data-r="enviar"], .compose > .actions [data-r="cancelar"], .compose > .actions [data-r="dictar"]{display:none}
+  .compose > .actions{gap:6px} .compose > .actions .btn{padding:6px 10px; font-size:13.5px}
+  .compose .adjuntar .btn{padding:6px 10px; font-size:13.5px}
   body.escribiendo{overflow:hidden}
 }
 .compose textarea{min-height:190px; resize:vertical; line-height:1.5}
@@ -374,7 +385,7 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
 /* Historial debajo de tu respuesta (como en Gmail): solo en el celular, donde el editor tapa el correo. */
 .compose-hist{display:none}
 @media (max-width:860px){
-  .compose-hist{display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--line); padding-top:12px; margin-top:6px}
+  .compose-hist{display:flex; flex-direction:column; gap:10px; border-top:2px solid var(--line); padding-top:14px; margin-top:10px}
   .compose-hist .hm{border-left:3px solid var(--line); padding:2px 0 2px 10px; font-size:14px}
   .compose-hist .hm-cab{color:var(--muted); font-size:12.5px; margin-bottom:4px}
   .compose-hist .hm-tx{white-space:pre-wrap; word-break:break-word; color:var(--ink)}
@@ -2178,7 +2189,7 @@ function redactor(){
   const b = borrador, envio = D._envio && D._envio.token;
   const titulo = {responder: "Tu respuesta", reenviar: "Reenviar", nuevo: "Correo nuevo"}[b.modo];
   return `<section class="compose" aria-label="Responder">
-    <div class="compose-top">${b.modo === "nuevo" ? '<button class="btn sec" data-r="cancelar">✕</button>' : '<button class="btn sec" data-r="minimizar">↓ Ver correo</button>'}
+    <div class="compose-top"><button class="btn sec" data-r="cancelar">Cancelar</button>
       <strong>${titulo}${b.ocupado ? " · " + esc(b.ocupado) : ""}</strong>
       <button class="btn sec mic-r${DICTADO.grabando ? " grabando" : ""}" data-r="dictar" aria-label="Dictar">${DICTADO.grabando ? "⏹" : "🎤"}</button>
       <button class="btn" data-r="enviar" ${b.ocupado || !envio ? "disabled" : ""}>Enviar</button></div>
@@ -2188,7 +2199,7 @@ function redactor(){
     ${b.cc || b.verCc ? `<label>Cc ${campoDest("rCc", b.cc, "(opcional)")}</label>` : '<button type="button" class="cc-link" data-r="vercc">+ Agregar Cc</button>'}
     <label>Asunto <input id="rAsunto" value="${esc(b.asunto)}" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true"></label>
     ${b.modo === "reenviar" && (MSGS.find(x => x.id === b.id) || {archivos: []}).archivos.length ? `<label class="check"><input type="checkbox" id="rAdj" ${b.con_adjuntos ? "checked" : ""}> Incluir los adjuntos originales (${MSGS.find(x => x.id === b.id).archivos.length})</label>` : ""}
-    ${b.modo !== "nuevo" ? `<p class="small muted" style="margin:0">${b.modo === "reenviar" ? "↪ Debajo de tu nota va el correo original completo, con su historial." : "↩ Debajo de tu respuesta va el historial de la conversación, como en Outlook."}</p>` : ""}
+    ${b.modo !== "nuevo" ? `<p class="small muted nota-hist" style="margin:0">${b.modo === "reenviar" ? "↪ Debajo de tu nota va el correo original completo, con su historial." : "↩ Debajo de tu respuesta va el historial de la conversación, como en Outlook."}</p>` : ""}
     <div class="lbl-ed">Mensaje</div>
     <div id="rTexto" class="editor" contenteditable="true" role="textbox" aria-multiline="true" autocorrect="on" autocapitalize="sentences" spellcheck="true" data-ph="Escribe tu respuesta, o usa «Sugerir respuesta». Puedes pegar imágenes (Cmd/Ctrl + V).">${editorHTML(b)}</div>
     <div class="adjuntar">
@@ -3103,7 +3114,7 @@ document.addEventListener("click", ev => {
       if (falta) { borrador.estado = falta; borrador.clase = "mal"; } else { borrador.estado = ""; enviar(m); return; } pintarCorreo(); }
     else if (a === "noenviar") { borrador.confirmar = false; pintarCorreo(); }
     else if (a === "confirmar") enviar(m);
-    else if (a === "cancelar") { if (borrador.modo === "nuevo") { abierto = null; pintarLista(); } borrador = null; pintarCorreo(); }
+    else if (a === "cancelar") { leerBorrador(); if ((borrador.texto || "").trim() && !confirm("¿Descartar lo que escribiste?")) return; if (borrador.modo === "nuevo") { abierto = null; pintarLista(); } borrador = null; pintarCorreo(); }
     return;
   }
   if (t.dataset.v) irA(t.dataset.v);
