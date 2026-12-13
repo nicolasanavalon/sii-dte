@@ -2020,6 +2020,276 @@ def cargar_ot_taller(estado, p):
         c.pop(k)
 
 
+# ---------------------------------------------------------------- OT de Gary: carga automática al taller
+
+def _ot_n(t):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", "" if t is None else str(t)).encode("ascii", "ignore").decode().upper()
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _ot_txt(v):
+    """Celda como texto (los números enteros sin ".0", como los muestra Excel)."""
+    if v is None:
+        return ""
+    if isinstance(v, datetime):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()
+
+
+def _ot_oracion(t):
+    t = str(t or "").strip().lower()
+    return t[:1].upper() + t[1:] if t else ""
+
+
+def _ot_titulo(t):
+    t = re.sub(r"(^|[\s(/-])(\w)", lambda m: m.group(1) + m.group(2).upper(), str(t or "").strip().lower())
+    return re.sub(r"(?!^)\b(De|Del|Y|E|En|Para)\b", lambda m: m.group(0).lower(), t)
+
+
+def _ot_fecha(v):
+    from datetime import date
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    if isinstance(v, (int, float)) and 30000 < v < 80000:
+        return (datetime(1899, 12, 30) + timedelta(days=float(v))).date()
+    m = re.search(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})", str(v or ""))
+    if m:
+        y = int(m.group(3))
+        try:
+            return datetime(2000 + y if y < 100 else y, int(m.group(2)), int(m.group(1))).date()
+        except ValueError:
+            return None
+    return None
+
+
+def _ot_hojas(datos, nombre):
+    """Primera hoja como lista de filas (desde A1), igual que la lee la página."""
+    import io
+    if nombre.lower().endswith(".xls"):
+        import xlrd
+        lib = xlrd.open_workbook(file_contents=datos)
+        h = lib.sheet_by_index(0)
+        filas = []
+        for r in range(h.nrows):
+            fila = []
+            for c in range(h.ncols):
+                cel = h.cell(r, c)
+                if cel.ctype == xlrd.XL_CELL_DATE:
+                    try:
+                        fila.append(xlrd.xldate.xldate_as_datetime(cel.value, lib.datemode))
+                        continue
+                    except Exception:
+                        pass
+                fila.append(cel.value)
+            filas.append(fila)
+        return filas
+    import openpyxl
+    lib = openpyxl.load_workbook(io.BytesIO(datos), data_only=True)
+    return [list(f) for f in lib.worksheets[0].iter_rows(values_only=True)]
+
+
+def leer_ot(datos, nombre):
+    """Planilla de OT de Gary (REMITENTE / CIUDAD / FECHA / ENTREGA y tabla BANDERA · MEDIDA · CANTIDAD · TELA).
+    Misma lógica que leerOT() de la página."""
+    F = [[_ot_txt(v) for v in fila] for fila in _ot_hojas(datos, nombre)]
+    vacio = lambda v: not isinstance(v, datetime) and str(v).strip() == ""
+
+    def buscar(rot, abajo=False):
+        for r, fila in enumerate(F):
+            for c, v in enumerate(fila):
+                if _ot_n(v) != rot:
+                    continue
+                if not abajo:
+                    for k in range(c + 1, len(fila)):
+                        if not vacio(fila[k]):
+                            return fila[k]
+                for rr in range(r + 1, min(len(F), r + 4)):
+                    for k in (c, c - 1, c + 1):
+                        if 0 <= k < len(F[rr]) and not vacio(F[rr][k]):
+                            return F[rr][k]
+        return ""
+
+    ot = ""
+    for fila in F[:4]:
+        for v in fila:
+            if not isinstance(v, datetime) and re.fullmatch(r"\d{3,5}", str(v).strip()):
+                ot = str(v).strip()
+                break
+        if ot:
+            break
+    if not ot:
+        m = re.search(r"(\d{3,5})", nombre or "")
+        ot = m.group(1) if m else ""
+    cliente, comuna = _ot_titulo(buscar("REMITENTE")), _ot_titulo(buscar("CIUDAD"))
+    fecha, entrega = _ot_fecha(buscar("FECHA", True)), buscar("ENTREGA", True)
+    fcom = ""
+    fe = _ot_fecha(entrega)
+    if fe:
+        fcom = fe.isoformat()
+    elif fecha:
+        m = re.search(r"(\d+)", str(entrega))
+        if m:
+            d, k, hab = fecha, 0, "HAB" in str(entrega).upper()
+            while k < int(m.group(1)):
+                d += timedelta(days=1)
+                if not hab or d.weekday() < 5:
+                    k += 1
+            fcom = d.isoformat()
+        else:
+            fcom = fecha.isoformat()
+    hr, col = -1, {}
+    for r, fila in enumerate(F):
+        f = [_ot_n(x) for x in fila]
+        ib = next((i for i, x in enumerate(f) if x in ("BANDERA", "PRODUCTO", "DESCRIPCION")), -1)
+        if ib >= 0 and "MEDIDA" in f:
+            idx = lambda x: f.index(x) if x in f else -1
+            hr, col = r, {"prod": ib, "med": f.index("MEDIDA"), "cant": idx("CANTIDAD"), "tela": idx("TELA"),
+                          "faz": next((i for i, x in enumerate(f) if re.match(r"^D\s*/\s*FAZ|DOBLE FAZ", x)), -1),
+                          "apli": idx("APLICADO")}
+            break
+    cel = lambda fila, k: str(fila[k]).strip() if 0 <= k < len(fila) and not isinstance(fila[k], datetime) else ""
+    filas, notas, problemas = [], [], []
+    if hr >= 0:
+        for fila in F[hr + 1:]:
+            med, cant = cel(fila, col["med"]), cel(fila, col["cant"])
+            prod = ""
+            for k in range(max(0, col["prod"] - 1), col["med"]):
+                v = cel(fila, k)
+                if v and not re.match(r"^\d+\s*[.\-)]*\s*-?$", v):
+                    prod = v
+                    break
+            if prod and (med or cant):
+                extra = []
+                if cel(fila, col["faz"]):
+                    extra.append("doble faz")
+                if cel(fila, col["apli"]):
+                    extra.append("aplicado: " + cel(fila, col["apli"]).lower())
+                try:
+                    q = float(cant.replace(",", "."))
+                    q = int(q) if q.is_integer() else q
+                except ValueError:
+                    q = cant or 1
+                filas.append({"producto": _ot_oracion(prod), "medida": re.sub(r"\s*X\s*", " X ", med.upper(), count=1),
+                              "tela": _ot_titulo(cel(fila, col["tela"])), "cant": q or cant or 1, "extra": extra})
+            else:
+                t = " ".join(str(v).strip() for v in fila if not isinstance(v, datetime) and str(v).strip())
+                numerada = any(re.match(r"^\d+\s*[.\-)]+", cel(fila, k)) for k in range(max(1, col["prod"] + 1)))
+                if prod and numerada:
+                    problemas.append(f"El producto «{_ot_oracion(prod)}» no tiene medida ni cantidad.")
+                elif t and t.upper() != "PEDIR IMAGEN":
+                    notas.append(_ot_oracion(t))
+    for f in filas:
+        o = "; ".join(x for x in [f["tela"], *f.pop("extra"), *[n.lower() for n in notas]] if x)
+        f["obs"] = o[:1].upper() + o[1:]
+    if not ot:
+        problemas.append("sin número de OT")
+    if not cliente:
+        problemas.append("sin cliente")
+    if not comuna:
+        problemas.append("sin comuna")
+    if not fcom:
+        problemas.append("sin fecha de compromiso")
+    else:
+        from datetime import date
+        d, hoy = date.fromisoformat(fcom), date.today()
+        if d < hoy - timedelta(days=60) or d > hoy.replace(year=hoy.year + 1):
+            problemas.append("fecha de compromiso rara")
+    for i, f in enumerate(filas):
+        if not f["medida"] or not re.search(r"\d", f["medida"]):
+            problemas.append(f"fila {i + 1} sin medida")
+        if not (isinstance(f["cant"], (int, float)) and f["cant"] > 0):
+            problemas.append(f"fila {i + 1} sin cantidad")
+        if not f["tela"]:
+            problemas.append(f"fila {i + 1} sin tela")
+    es_ot = hr >= 0 and bool(filas) and bool(cliente or ot) and any(_ot_n(v) == "REMITENTE" for fila in F for v in fila)
+    return {"ot": ot, "cliente": cliente, "comuna": comuna, "fCom": fcom, "filas": filas, "esOT": es_ot, "problemas": problemas}
+
+
+def _es_ot_correo(estado, m):
+    es_txt = lambda t: bool(re.search(r"\bot\b|^ot|ot[\s_-]*\d{3,5}|orden de trabajo", str(t or ""), re.I))
+    cuenta = m.get("cuenta") or ""
+    gary = (estado.get("etiquetas") or {}).get(cuenta) == "Gary" or "gary" in cuenta.lower()
+    xl = [f for f in m.get("archivos", []) if re.search(r"\.xls[xm]?$", f.get("nombre", ""), re.I)]
+    if m.get("enviado") or not gary or not xl:
+        return []
+    return xl if es_txt(m.get("asunto")) or any(es_txt(f["nombre"]) for f in xl) else []
+
+
+def ot_a_taller(estado, clave):
+    """Cada OT que llega a la casilla de Gary se carga sola al taller (como el stock diario y las facturas).
+    Si la planilla tiene algo raro (falta medida, tela, fecha…) no se carga: queda el botón «Cargar OT» para revisarla."""
+    if not ADJ_DIR:
+        return False
+    st = estado.setdefault("ot_auto", {})
+    st.setdefault("desde_ms", int(time.time() * 1000))     # solo las que lleguen desde hoy (las anteriores ya se cargaron a mano)
+    hechos, cambio = st.setdefault("hechos", {}), False
+    for m in sorted(estado["mensajes"].values(), key=lambda m: m["fecha"]):
+        if m["fecha"] < st["desde_ms"] or m["id"] in hechos:
+            continue
+        xl = _es_ot_correo(estado, m)
+        if not xl:
+            continue
+        if any(not f.get("ref") or not (Path(ADJ_DIR) / f"{f['ref']}.bin").exists() for f in xl):
+            if time.time() * 1000 - m["fecha"] < 6 * 3600 * 1000:
+                continue                                 # el adjunto aún no se baja: próxima vuelta
+        ots = []
+        for f in xl:
+            ruta = Path(ADJ_DIR) / f"{f.get('ref')}.bin"
+            if not ruta.exists():
+                continue
+            try:
+                d = leer_ot(cripto.descifrar_bytes(ruta.read_bytes(), clave), f["nombre"])
+                if d["esOT"]:
+                    ots.append((f, d))
+            except Exception as e:
+                print(f"::warning::OT automática: no pude leer una planilla ({type(e).__name__}).")
+        res = {"t": int(time.time() * 1000), "ots": []}
+        for f, d in ots:
+            n_archivo = re.findall(r"\d{3,5}", f["nombre"])
+            if n_archivo and d["ot"] not in n_archivo:
+                d["problemas"].append(f"el archivo dice OT {n_archivo[0]} y la planilla dice {d['ot']}")
+            if d["problemas"]:
+                res["ots"].append({"ot": d["ot"], "revisar": d["problemas"][:5]})
+                print(f"OT automática: la OT {d['ot']} tiene cosas por revisar; queda para cargar a mano.")
+                continue
+            filas = [{"uid": "r" + base64.b32encode(os.urandom(8)).decode().lower()[:11], "ot": d["ot"], "cliente": d["cliente"],
+                      "comuna": d["comuna"], "fCom": d["fCom"], "foto": "", "producto": x["producto"], "medida": x["medida"],
+                      "tela": x["tela"], "cant": x["cant"], "obs": x["obs"], "etapa": "", "sinOC": False, "sublimacion": False,
+                      "aplicada": False, "entregada": False} for x in d["filas"]]
+            cargar_ot_taller(estado, {"id": f"auto-{m['id']}-{d['ot']}", "ot": d["ot"], "archivo": f["nombre"],
+                                      "ref": f["ref"], "filas": filas})
+            r = estado.get("ot_cargas", {}).get(f"auto-{m['id']}-{d['ot']}"[:40], {})
+            res["ots"].append({"ot": d["ot"], **{k: r[k] for k in ("agregadas", "ya", "revisar", "error", "anexo") if k in r}})
+            if r.get("error"):
+                return True                              # sin conexión con el taller: se reintenta en la próxima vuelta
+        hechos[m["id"]] = res
+        cambio = True
+        if any(o.get("anexo") for o in res["ots"]):
+            _copias_anexos()
+    if len(hechos) > 200:
+        st["hechos"] = dict(sorted(hechos.items(), key=lambda kv: kv[1]["t"])[-150:])
+    return cambio
+
+
+def _copias_anexos():
+    """Pide al servidor la copia rápida (imágenes) de los anexos nuevos del taller."""
+    token, repo = env("GH_TOKEN_ENVIO") or env("GITHUB_TOKEN"), env("GITHUB_REPOSITORY") or "nicolasanavalon/sii-dte"
+    if not token:
+        return
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/workflows/taller_anexos.yml/dispatches",
+                                     data=b'{"ref":"main"}', method="POST",
+                                     headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"})
+        urllib.request.urlopen(req, timeout=30).read()
+    except Exception as e:
+        print(f"::warning::No pude pedir las copias de anexos ({type(e).__name__}).")
+
+
 def buscar_en_casillas(estado, q, pid):
     """Búsqueda pedida desde la página en TODO el contenido de los correos (texto y adjuntos), con el buscador de
     Zoho y el de Gmail. La página solo tiene un índice liviano (asunto, remitente, extracto): esto encuentra el resto."""
@@ -2299,6 +2569,11 @@ def una_vuelta(estado, clave, rapido):
             estado["_cambio_otro"] = True
     except Exception as e:
         print(f"::warning::Stock: {str(e)[:200]}")
+    try:
+        if ot_a_taller(estado, clave):
+            estado["_cambio_otro"] = True
+    except Exception as e:
+        print(f"::warning::OT automática: {str(e)[:200]}")
     try:
         if caja_a_webhook(estado, clave):
             estado["_cambio_otro"] = True
