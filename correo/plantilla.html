@@ -210,6 +210,15 @@ header{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-b
 
 /* Lectura tipo Outlook */
 .readbar{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap}
+.readbar .sh{display:none}
+/* Celular: sin «Volver a la lista» (se vuelve deslizando desde el borde izquierdo) y botones cortos en 2 filas. */
+@media (max-width:600px){
+  .readbar.lectura .back{display:none}
+  .readbar.lectura .lg{display:none} .readbar.lectura .sh{display:inline}
+  .readbar.lectura .actions{display:flex; flex-wrap:wrap; gap:6px; width:100%}
+  .readbar.lectura .actions{gap:5px}
+  .readbar.lectura .actions .btn{flex:1 1 auto; padding:7px 9px; font-size:14px; white-space:nowrap; justify-content:center; min-width:40px}
+}
 .asunto{font-size:21px; line-height:1.3}
 .remite{display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center}
 .avatar{width:42px; height:42px; border-radius:50%; display:grid; place-items:center; font-weight:600; font-size:15px; color:#fff; background:hsl(var(--h) 45% 45%)}
@@ -1378,9 +1387,9 @@ function pintarCorreo(){
   const terms = terminos(), hilo = HILOS[m.hilo] || [m], h = (D.hilos || {})[m.hilo] || {}, a = m.analisis || {};
   const legible = f => f.texto && !String(f.texto).startsWith("(");
   const nombre = m.de_nombre || m.de, conHtml = !!m.html && !verTexto;
-  $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button>
-      <div class="actions"><button class="btn sec" data-full title="Ver el correo en toda la pantalla">⤢<span class="pc"> Pantalla completa</span></button><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ Responder a todos</button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button>${(!m.enviado || m.en_entrada) && !m.local ? '<button class="btn sec" data-noleido>✉️ Marcar como no leído</button>' : ""}
-      ${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? "★ Destacado" : "☆ Destacar"}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️ Subir a OneDrive</button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 Cargar OT al taller</button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : "Anotar pago/cuotas"}</button>`}</div></div>
+  $("#read").innerHTML = `<div class="readbar lectura"><button class="back" data-back>← Volver a la lista</button>
+      <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ <span class="lg">Responder a todos</span><span class="sh">Todos</span></button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button><button class="btn sec" data-full title="Ver el correo en toda la pantalla">⤢<span class="lg"> Pantalla completa</span></button>${(!m.enviado || m.en_entrada) && !m.local ? '<button class="btn sec" data-noleido>✉️ <span class="lg">Marcar como no leído</span><span class="sh">No leído</span></button>' : ""}
+      ${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? '★<span class="lg"> Destacado</span>' : '☆<span class="lg"> Destacar</span>'}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️<span class="lg"> Subir a OneDrive</span></button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 <span class="lg">Cargar OT al taller</span><span class="sh">OT</span></button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : '<span class="lg">Anotar pago/cuotas</span><span class="sh">Pago</span>'}</button>`}</div></div>
     ${estadoPago(m)}<h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
     <div class="remite">
       <span class="avatar" style="--h:${tono(m.de)}">${esc(iniciales(nombre))}</span>
