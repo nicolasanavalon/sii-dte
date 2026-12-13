@@ -1295,22 +1295,39 @@ const IMPL = (() => { try { return JSON.parse(localStorage.getItem("correo_imp_p
 const guardarIMPL = () => { try { localStorage.setItem("correo_imp_pend", JSON.stringify(IMPL)); } catch(e) {} };
 let IMPV = false;              // panel abierto
 const idImp = f => "i" + String(f.ref || "").replace(/[^A-Za-z0-9]/g, "");
+// Lo que marcas en este equipo (agregar o «✓ Impreso») se guarda aquí por 60 días y manda sobre la nube mientras la nube
+// no tenga algo más nuevo. Así, si el servidor pierde un cambio (se reinició a medio guardar), lo impreso no vuelve a aparecer:
+// se le reenvía solo hasta que lo tenga.
 function listaImprimir(){
   const srv = (D && D.imprimir) || {}, out = {...srv};
   for (const [id, l] of Object.entries(IMPL)) {
     const s = srv[id];
-    if ((s && (s.t || 0) >= l.t) || Date.now() - l.t > 2 * 86400000) { delete IMPL[id]; guardarIMPL(); continue; }
+    if ((s && (s.t || 0) > l.t) || Date.now() - l.t > 60 * 86400000) { delete IMPL[id]; guardarIMPL(); continue; }
     out[id] = l;
   }
   return Object.values(out).filter(x => x && !x.borrado).sort((a, b) => (a.agregado || 0) - (b.agregado || 0));
 }
+// Reenvía al servidor lo marcado aquí que la nube todavía no tiene (cada 15 min como máximo por archivo).
+async function reenviarImprimir(){
+  if (!D) return;
+  const srv = D.imprimir || {};
+  for (const l of Object.values(IMPL)) {
+    const s = srv[l.id];
+    if (s && (s.t || 0) >= l.t) continue;
+    if (Date.now() - (l.env || 0) < 15 * 60000 || Date.now() - l.t < 3 * 60000) continue;
+    l.env = Date.now(); guardarIMPL();
+    const {env, ...item} = l;
+    try { await pedidoOD({modo: "imprimir", item}); } catch(e) {}
+  }
+}
+setInterval(reenviarImprimir, 5 * 60000); setTimeout(reenviarImprimir, 60000);
 const enImprimir = f => !!f && !!f.ref && listaImprimir().some(x => x.id === idImp(f));
 async function marcarImprimir(f, m, on){
   const x = on ? {id: idImp(f), ref: f.ref, nombre: f.nombre, mid: m ? m.id : "", asunto: m ? m.asunto : "", de: m ? (m.de_nombre || m.de) : "", agregado: Date.now(), t: Date.now()}
                : {id: idImp(f), borrado: true, t: Date.now()};
-  IMPL[x.id] = x; guardarIMPL(); pintarImp(); if (abierto) pintarCorreo(); pintarBotonImpVisor();
+  x.env = Date.now(); IMPL[x.id] = x; guardarIMPL(); pintarImp(); if (abierto) pintarCorreo(); pintarBotonImpVisor();
   aviso(on ? `🖨️ «${esc(f.nombre)}» quedó en <b>Para imprimir</b>.` : `✓ «${esc(f.nombre)}» salió de la lista para imprimir.`, "ok", 3500);
-  try { await pedidoOD({modo: "imprimir", item: x}); }
+  try { const {env, ...item} = x; await pedidoOD({modo: "imprimir", item}); }
   catch(e) { aviso("No se pudo guardar en la nube: " + esc(e.message) + ". Quedó guardado en este equipo.", "mal", 7000); }
 }
 function pintarImp(){
