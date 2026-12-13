@@ -2187,25 +2187,25 @@ def leer_ot(datos, nombre):
         o = "; ".join(x for x in [f["tela"], *f.pop("extra"), *[n.lower() for n in notas]] if x)
         f["obs"] = o[:1].upper() + o[1:]
     if not ot:
-        problemas.append("sin número de OT")
+        problemas.append("No encontré el número de la OT.")
     if not cliente:
-        problemas.append("sin cliente")
+        problemas.append("No encontré el cliente (REMITENTE).")
     if not comuna:
-        problemas.append("sin comuna")
+        problemas.append("No encontré la comuna (CIUDAD).")
     if not fcom:
-        problemas.append("sin fecha de compromiso")
+        problemas.append("No pude calcular la fecha de entrega (revisa FECHA y ENTREGA).")
     else:
         from datetime import date
         d, hoy = date.fromisoformat(fcom), date.today()
         if d < hoy - timedelta(days=60) or d > hoy.replace(year=hoy.year + 1):
-            problemas.append("fecha de compromiso rara")
+            problemas.append(f"La fecha de entrega ({d.strftime('%d-%m-%Y')}) se ve rara.")
     for i, f in enumerate(filas):
         if not f["medida"] or not re.search(r"\d", f["medida"]):
-            problemas.append(f"fila {i + 1} sin medida")
+            problemas.append(f"Fila {i + 1} ({f['producto']}): no tiene medida.")
         if not (isinstance(f["cant"], (int, float)) and f["cant"] > 0):
-            problemas.append(f"fila {i + 1} sin cantidad")
+            problemas.append(f"Fila {i + 1} ({f['producto']}): no tiene cantidad.")
         if not f["tela"]:
-            problemas.append(f"fila {i + 1} sin tela")
+            problemas.append(f"Fila {i + 1} ({f['producto']}): no tiene tela.")
     es_ot = hr >= 0 and bool(filas) and bool(cliente or ot) and any(_ot_n(v) == "REMITENTE" for fila in F for v in fila)
     return {"ot": ot, "cliente": cliente, "comuna": comuna, "fCom": fcom, "filas": filas, "esOT": es_ot, "problemas": problemas}
 
@@ -2252,7 +2252,7 @@ def ot_a_taller(estado, clave):
         for f, d in ots:
             n_archivo = re.findall(r"\d{3,5}", f["nombre"])
             if n_archivo and d["ot"] not in n_archivo:
-                d["problemas"].append(f"el archivo dice OT {n_archivo[0]} y la planilla dice {d['ot']}")
+                d["problemas"].append(f"El nombre del archivo dice OT {n_archivo[0]}, pero dentro de la planilla dice {d['ot']}.")
             if d["problemas"]:
                 res["ots"].append({"ot": d["ot"], "revisar": d["problemas"][:5]})
                 print(f"OT automática: la OT {d['ot']} tiene cosas por revisar; queda para cargar a mano.")
