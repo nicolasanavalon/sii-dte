@@ -123,7 +123,10 @@ def _post(url, token, cuerpo):
         "User-Agent": "BandejaZoho-vigilante/1.0", "Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status
+            try:   # una ruta que no existe responde 200 con la página (HTML): eso no es recibido
+                return r.status if json.loads(r.read()).get("ok") else 404
+            except Exception:
+                return 404
     except urllib.error.HTTPError as e:
         return e.code
     except Exception:
