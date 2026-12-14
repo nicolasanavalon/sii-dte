@@ -1,0 +1,276 @@
+/* Flujo de caja · almacenamiento privado.
+ *
+ * Los datos viven en el repositorio PRIVADO nicolasanavalon/flujo-caja-datos (carpeta datos/).
+ * Esta página (pública) no trae ningún dato: los lee con una llave de GitHub que solo da acceso a ese
+ * repositorio. La llave queda guardada en este teléfono cifrada con el PIN (AES-GCM + PBKDF2); sin el PIN
+ * no sirve. Además, aquí se atienden las mismas rutas /api/... que usaba la versión anterior, para que el
+ * resto de la app funcione igual.
+ */
+(() => {
+  const OWNER = "nicolasanavalon", REPO = "flujo-caja-datos", RAMA = "main";
+  const LLAVE = "flujoCaja.llave.v1";
+  const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
+  const RUTAS = { matriz: "datos/matriz.json", ejecutivo: "datos/ejecutivo.json", banco: "datos/banco.json" };
+  let token = null;
+  const cache = {};   // ruta -> {etag, sha, datos}
+
+  // ------------------------------------------------------------------ cifrado de la llave con el PIN
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const deb64 = (txt) => Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
+  async function clave(pin, sal) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: sal, iterations: 310000, hash: "SHA-256" }, base,
+      { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function guardarLlave(tk, pin) {
+    const sal = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await clave(pin, sal), new TextEncoder().encode(tk));
+    localStorage.setItem(LLAVE, JSON.stringify({ sal: b64(sal), iv: b64(iv), ct: b64(ct) }));
+  }
+  async function abrirLlave(pin) {
+    const g = JSON.parse(localStorage.getItem(LLAVE) || "null");
+    if (!g) return null;
+    try {
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deb64(g.iv) }, await clave(pin, deb64(g.sal)), deb64(g.ct));
+      return new TextDecoder().decode(pt);
+    } catch { return null; }
+  }
+
+  // ------------------------------------------------------------------ GitHub (contents API)
+  const utf8a64 = (txt) => { const b = new TextEncoder().encode(txt); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+  const de64utf8 = (txt) => new TextDecoder().decode(deb64(txt.replace(/\n/g, "")));
+  async function gh(url, opts = {}) {
+    const r = await fetch(url, { ...opts, cache: "no-store", headers: { Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(opts.headers || {}) } });
+    return r;
+  }
+  async function leer(ruta, { fresco = false } = {}) {
+    const c = cache[ruta];
+    const r = await gh(`${API}${ruta}?ref=${RAMA}`, { headers: c && !fresco ? { "If-None-Match": c.etag } : {} });
+    if (r.status === 304 && c) return c.datos;
+    if (r.status === 404) { cache[ruta] = { etag: "", sha: null, datos: null }; return null; }
+    if (r.status === 401 || r.status === 403) throw new Error("La llave de GitHub no tiene acceso a los datos");
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    const j = await r.json();
+    let texto = j.content ? de64utf8(j.content) : "";
+    if (!texto && j.size) {   // > 1 MB: pedirlo crudo
+      const r2 = await gh(`${API}${ruta}?ref=${RAMA}`, { headers: { Accept: "application/vnd.github.raw+json" } });
+      texto = await r2.text();
+    }
+    const datos = texto ? JSON.parse(texto) : null;
+    cache[ruta] = { etag: r.headers.get("ETag") || "", sha: j.sha, datos };
+    return datos;
+  }
+  async function escribir(ruta, datos, mensaje) {
+    const c = cache[ruta] || {};
+    const r = await gh(`${API}${ruta}`, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: mensaje, branch: RAMA, content: utf8a64(JSON.stringify(datos, null, 1)), ...(c.sha ? { sha: c.sha } : {}) }) });
+    if (r.status === 409 || r.status === 422) return false;   // alguien escribió antes: reintentar
+    if (!r.ok) throw new Error(`GitHub ${r.status} al guardar`);
+    const j = await r.json();
+    cache[ruta] = { etag: "", sha: j.content.sha, datos };
+    return true;
+  }
+  /** Lee lo último, aplica fn (que modifica y devuelve el resultado) y guarda; si hubo choque, repite. */
+  async function cambiar(ruta, fn, mensaje, vacio) {
+    for (let i = 0; i < 5; i++) {
+      const leido = (await leer(ruta, { fresco: true })) ?? vacio;
+      const actual = structuredClone(leido);
+      const res = fn(actual);
+      if (JSON.stringify(actual) === JSON.stringify(leido)) return res;   // nada cambió: no escribir
+      if (await escribir(ruta, actual, mensaje)) return res;
+      await new Promise((ok) => setTimeout(ok, 400 + Math.random() * 600));
+    }
+    throw new Error("No se pudo guardar (otro cambio al mismo tiempo). Intenta de nuevo.");
+  }
+  async function respaldo(nombre, datos) {
+    const ruta = `respaldos/${new Date().toISOString().replace(/[:.]/g, "-")}-${nombre}.json`;
+    const r = await gh(`${API}${ruta}`, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: `Respaldo ${nombre}`, branch: RAMA, content: utf8a64(JSON.stringify(datos)) }) });
+    if (!r.ok) throw new Error("No se pudo guardar el respaldo; no se cambió nada");
+    return ruta;
+  }
+
+  // ------------------------------------------------------------------ banco (misma lógica que la versión anterior)
+  const normal = (t) => String(t || "").normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("es-CL");
+  function vistaBanco(b) {
+    b = b || { estado: null, movimientos: [] };
+    const corte = b.fecha_corte || null;
+    const conVariable = b.movimientos.filter((m) => m.variable);
+    const movimientos = b.movimientos.map((m) => {
+      let registrado = false, motivo = null, asociado = null;
+      if (m.registrado_manual === true) { registrado = true; motivo = "manual"; }
+      else if (m.registrado_manual === false) registrado = false;
+      else if (corte && m.fecha <= corte) { registrado = true; motivo = "corte"; }
+      else if (!m.variable) {   // cruce: mismo monto y tipo, ±3 días, ya clasificado
+        const t = Date.parse(m.fecha);
+        const par = conVariable.find((o) => o.id !== m.id && o.cargo === m.cargo && o.abono === m.abono &&
+          Math.abs(Date.parse(o.fecha) - t) <= 3 * 864e5);
+        if (par) { registrado = true; motivo = "cruce"; asociado = { id: par.id, fecha: par.fecha, descripcion: par.descripcion, cargo: par.cargo, abono: par.abono, variable: par.variable }; }
+      }
+      return { ...m, registrado, motivo, asociado, pendiente: !registrado && !m.variable };
+    }).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const tot = new Map();
+    for (const m of movimientos) {
+      if (m.registrado || !m.variable || m.variable === "No considerar") continue;
+      const k = `${m.mes}|${m.variable}`;
+      const t = tot.get(k) || { mes: m.mes, variable: m.variable, cargos: 0, abonos: 0 };
+      t.cargos += m.cargo; t.abonos += m.abono; tot.set(k, t);
+    }
+    const matriz = cache[RUTAS.matriz]?.datos;
+    const variables = matriz ? matriz.rows.filter((r) => r.kind === "line").map((r) => r.label).filter((l, i, a) => a.indexOf(l) === i) : [];
+    return { estado: b.estado, movimientos, totales: [...tot.values()].sort((a, c) => c.mes.localeCompare(a.mes) || a.variable.localeCompare(c.variable)),
+      variables, canEdit: true, fecha_corte: corte, fecha_manual: b.fecha_manual || null,
+      pendientes: movimientos.filter((m) => m.pendiente).length, registrados: movimientos.filter((m) => m.registrado).length };
+  }
+  function cambioBanco(b, cuerpo) {
+    if (cuerpo.fecha_corte) { b.fecha_corte = cuerpo.fecha_corte; return; }
+    const ids = new Set(cuerpo.ids || [cuerpo.id]);
+    for (const m of b.movimientos) {
+      if (!ids.has(m.id)) continue;
+      if ("variable" in cuerpo) m.variable = cuerpo.variable || null;
+      if ("mes" in cuerpo && /^\d{4}-\d{2}$/.test(cuerpo.mes)) m.mes = cuerpo.mes;
+      if ("registrado" in cuerpo) m.registrado_manual = !!cuerpo.registrado;
+    }
+  }
+  // Fotos: une lo confirmado con lo guardado sin duplicar (misma fecha, monto, tipo y saldo si lo hay).
+  async function idFoto(m) {
+    const base = [m.fecha, m.descripcion, "", "", m.cargo, m.abono, m.saldo ?? ""].join("|");
+    const h = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(base));
+    return "f" + [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 15);
+  }
+  async function confirmarFotos(cuerpo) {
+    const nuevos = [];
+    for (const f of cuerpo.movimientos || []) {
+      const m = { fecha: f.fecha, descripcion: String(f.descripcion || "").trim(), canal: "Foto", documento: "",
+        cargo: f.tipo === "cargo" ? f.monto : 0, abono: f.tipo === "abono" ? f.monto : 0, saldo: f.saldo ?? null,
+        variable: null, mes: f.fecha.slice(0, 7), origen: "foto" };
+      m.id = await idFoto(m);
+      nuevos.push(m);
+    }
+    let resultado;
+    const ruta = await respaldo("banco-antes-fotos", (await leer(RUTAS.banco, { fresco: true })) || {});
+    await cambiar(RUTAS.banco, (b) => {
+      b.movimientos ||= [];
+      let n = 0, ya = 0;
+      for (const m of nuevos) {
+        const igual = b.movimientos.some((o) => o.id === m.id || (o.fecha === m.fecha && o.cargo === m.cargo && o.abono === m.abono &&
+          (m.saldo == null || o.saldo == null || o.saldo === m.saldo)));
+        if (igual) ya++; else { b.movimientos.push(m); n++; }
+      }
+      if (Number.isSafeInteger(cuerpo.saldo_disponible) || Number.isSafeInteger(cuerpo.saldo_contable)) {
+        b.estado = { ...(b.estado || {}), actualizado: cuerpo.cargado || new Date().toISOString(),
+          saldo_disponible: cuerpo.saldo_disponible ?? b.estado?.saldo_disponible ?? null,
+          saldo_contable: cuerpo.saldo_contable ?? cuerpo.saldo_disponible ?? b.estado?.saldo_contable ?? null };
+      }
+      resultado = { nuevos: n, ya_estaban: ya, respaldo_id: ruta };
+    }, "Banco: movimientos cargados desde fotos", { estado: null, movimientos: [] });
+    return resultado;
+  }
+
+  // ------------------------------------------------------------------ rutas /api/... atendidas aquí
+  const json = (datos, status = 200) => new Response(JSON.stringify(datos), { status, headers: { "Content-Type": "application/json" } });
+  async function atender(url, opts) {
+    const metodo = (opts.method || "GET").toUpperCase();
+    const cuerpo = opts.body ? JSON.parse(opts.body) : null;
+    const ruta = url.pathname.replace(/^.*\/api\//, "/api/");
+    if (ruta === "/api/executive") {
+      if (metodo === "GET") return json({ canEdit: true, fields: ((await leer(RUTAS.ejecutivo)) || {}).fields || {} });
+      const fields = cuerpo?.fields || {};
+      if (!Object.keys(fields).length) return json({ canEdit: true, fields: ((await leer(RUTAS.ejecutivo)) || {}).fields || {} });
+      const res = await cambiar(RUTAS.ejecutivo, (e) => {
+        e.fields ||= {};
+        for (const [k, v] of Object.entries(fields)) if (metodo === "PATCH" || !(k in e.fields)) e.fields[k] = v;
+        return e.fields;
+      }, "Ejecutivo: cambios desde la app", { fields: {} });
+      return json({ canEdit: true, fields: res });
+    }
+    if (ruta === "/api/banco") {
+      if (metodo === "PATCH") {
+        await cambiar(RUTAS.banco, (b) => { b.movimientos ||= []; cambioBanco(b, cuerpo); }, "Banco: clasificación", { estado: null, movimientos: [] });
+        return json({ ok: true });
+      }
+      return json(vistaBanco(await leer(RUTAS.banco)));
+    }
+    if (ruta === "/api/banco-fotos/confirmar") return json(await confirmarFotos(cuerpo));
+    if (ruta === "/api/banco-fotos/respaldo") {
+      const r = await gh(`${API}${url.searchParams.get("id")}?ref=${RAMA}`, { headers: { Accept: "application/vnd.github.raw+json" } });
+      return r.ok ? json(await r.json()) : json({ error: "Respaldo no encontrado" }, 404);
+    }
+    return json({ error: "Ruta desconocida" }, 404);
+  }
+  const fetchOriginal = window.fetch.bind(window);
+  window.fetch = async (entrada, opts = {}) => {
+    const url = new URL(typeof entrada === "string" ? entrada : entrada.url, location.href);
+    if (url.origin === location.origin && url.pathname.includes("/api/")) {
+      try { return await atender(url, opts); }
+      catch (e) { return json({ error: e.message }, 500); }
+    }
+    return fetchOriginal(entrada, opts);
+  };
+
+  // ------------------------------------------------------------------ pantalla de acceso y arranque
+  const $ = (id) => document.getElementById(id);
+  function cargarScript(src, modulo = false) {
+    return new Promise((ok, mal) => {
+      const s = document.createElement("script");
+      if (modulo) s.type = "module";
+      s.src = src; s.async = false; s.onload = ok; s.onerror = () => mal(new Error(`No cargó ${src}`));
+      document.body.append(s);
+    });
+  }
+  async function arrancar() {
+    $("acceso").hidden = true;
+    $("subtitle").textContent = "Cargando datos privados…";
+    const matriz = await leer(RUTAS.matriz);
+    if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
+    window.FLUJO_CAJA_DATA = matriz;
+    const v = "?v=20261214-gh1";
+    await cargarScript(`./app.js${v}`);
+    await cargarScript(`./cloud-sync.js${v}`);
+    await cargarScript(`./bank.js${v}`, true);
+    $("statusText").textContent = "Datos privados (GitHub)";
+  }
+  async function probar(tk) {
+    token = tk;
+    const r = await gh(`https://api.github.com/repos/${OWNER}/${REPO}`);
+    if (!r.ok) { token = null; throw new Error(r.status === 404 || r.status === 401 ? "La llave no sirve o no tiene acceso a flujo-caja-datos" : `GitHub ${r.status}`); }
+  }
+  function mostrarAcceso() {
+    const hay = !!localStorage.getItem(LLAVE);
+    $("acceso").hidden = false;
+    $("accesoNueva").hidden = hay;
+    $("accesoPin2Label").hidden = hay;
+    $("accesoTitulo").textContent = hay ? "Ingresa tu PIN" : "Configurar este teléfono";
+    $("accesoOlvidar").hidden = !hay;
+    $("accesoPin").focus();
+  }
+  $("accesoForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const pin = $("accesoPin").value.trim();
+    $("accesoError").textContent = "";
+    if (!/^\d{4,8}$/.test(pin)) { $("accesoError").textContent = "El PIN debe tener entre 4 y 8 números."; return; }
+    $("accesoEntrar").disabled = true;
+    try {
+      if (localStorage.getItem(LLAVE)) {
+        const tk = await abrirLlave(pin);
+        if (!tk) throw new Error("PIN incorrecto");
+        await probar(tk);
+      } else {
+        const tk = $("accesoLlave").value.trim();
+        if (!/^github_pat_\w{20,}$/.test(tk)) throw new Error("Pega la llave completa (empieza con github_pat_).");
+        if (pin !== $("accesoPin2").value.trim()) throw new Error("Los dos PIN no coinciden.");
+        await probar(tk);
+        await guardarLlave(tk, pin);
+      }
+      await arrancar();
+    } catch (e) {
+      $("accesoError").textContent = e.message;
+    } finally { $("accesoEntrar").disabled = false; }
+  });
+  $("accesoOlvidar").addEventListener("click", () => {
+    if (!confirm("¿Borrar la llave de este teléfono? Tendrás que pegarla de nuevo.")) return;
+    localStorage.removeItem(LLAVE); $("accesoPin").value = ""; mostrarAcceso();
+  });
+  mostrarAcceso();
+})();

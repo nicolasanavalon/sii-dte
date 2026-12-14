@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101820" />
+    <title>Flujo de caja ANASEP</title>
+    <meta name="description" content="Flujo de caja completo ANASEP / Platón desde octubre 2023." />
+    <link rel="stylesheet" href="./styles.css?v=20261214-gh1" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">ANASEP · PLATÓN</p>
+          <h1>Flujo de caja</h1>
+          <p class="subtitle" id="subtitle">Ingresa tu PIN para ver el flujo</p>
+        </div>
+        <div class="top-actions">
+          <button id="executiveViewButton" class="view-button" type="button">Ejecutivo</button>
+          <button id="matrixViewButton" class="view-button active" type="button">Matriz completa</button>
+          <button id="bankViewButton" class="view-button" type="button">Banco</button>
+        </div>
+      </header>
+
+      <section class="status-line">
+        <span class="status-dot"></span>
+        <span id="statusText">Bloqueado</span>
+        <span class="status-separator">·</span>
+        <span id="updatedAt">—</span>
+      </section>
+      <section id="bankView" hidden aria-labelledby="bankHeading">
+        <div class="bank-heading"><h2 id="bankHeading">Banco</h2><div class="bank-commands"><button id="bankEdit" type="button">Editar</button><button id="bankUpload" type="button" disabled>Cargar fotos</button><input id="bankPhotoFiles" type="file" accept="image/*" multiple hidden></div></div>
+        <dl class="bank-balances"><div><dt>Saldo disponible</dt><dd id="bankAvailable">—</dd></div><div><dt>Saldo contable</dt><dd id="bankAccounting">—</dd></div><div><dt>Última actualización</dt><dd id="bankUpdated">Sin datos recibidos</dd></div></dl>
+        <p id="bankPhotoStatus" class="bank-status" role="status" aria-live="polite"></p><button id="bankPhotoBackup" type="button" hidden>Descargar respaldo</button>
+        <div class="bank-cutoff"><strong>Flujo registrado hasta: <span id="bankCutoffLabel">—</span></strong><label>Cambiar fecha de corte<input id="bankCutoff" type="date" aria-label="Fecha de corte del flujo" disabled></label></div>
+        <div class="bank-filters"><label>Mes asignado<select id="bankMonthFilter" aria-label="Filtrar por mes asignado"><option value="">Todos los meses</option></select></label><label class="bank-checkbox"><input id="bankShowAll" type="checkbox" role="switch">Ver todos</label><span id="bankCount"></span></div>
+        <div class="bank-bulk"><span id="bankSelectedCount">0 seleccionados</span><button id="bankAssignSelected" type="button" disabled>Asignar seleccionados</button></div>
+        <p id="bankSaveStatus" class="bank-status" role="status" aria-live="polite">Cargando movimientos…</p>
+        <div class="bank-table-wrap"><table class="bank-table" aria-label="Movimientos bancarios"><thead><tr><th><input id="bankSelectPage" type="checkbox" aria-label="Seleccionar pendientes de esta página" title="Seleccionar pendientes de esta página"></th><th>Fecha</th><th>Descripción</th><th>Cargo</th><th>Abono</th><th>Estado</th><th>Variable</th><th>Mes asignado</th></tr></thead><tbody id="bankRows"></tbody></table></div>
+        <div class="bank-pagination"><button id="bankPrevious" type="button" aria-label="Página anterior">Anterior</button><span id="bankPage"></span><button id="bankNext" type="button" aria-label="Página siguiente">Siguiente</button></div>
+        <h3 class="bank-totals-heading">Totales por variable y mes</h3>
+        <div class="bank-table-wrap bank-totals-wrap"><table class="bank-totals" aria-label="Totales bancarios clasificados"><thead><tr><th>Mes asignado</th><th>Variable</th><th>Cargos</th><th>Abonos</th><th>Neto</th></tr></thead><tbody id="bankTotals"></tbody></table></div>
+      </section>
+
+      <section id="executiveView" hidden>
+        <div class="cloud-sync-line"><span id="cloudSyncStatus" role="status" aria-live="polite">Conectando con la nube…</span><button id="cloudEditButton" type="button">Editar</button><button id="cloudForgetPin" type="button" hidden>Olvidar PIN</button><button id="cloudSyncRetry" type="button" hidden>Reintentar</button></div>
+        <section class="executive-summary">
+          <div class="summary-inputs">
+            <div>
+              <span>Mes a analizar</span>
+              <select id="executiveMonthSelect" class="summary-control"></select>
+            </div>
+            <div>
+              <span>Saldo x entrar</span>
+              <input id="pendingBalanceInput" class="summary-control" type="text" readonly aria-label="Saldo por entrar calculado" />
+            </div>
+            <div><span>Pagos pendientes</span><input id="pendingPaymentsBalance" class="summary-control" type="text" readonly aria-label="Total pagos pendientes"></div>
+            <div><span>Ventas proyectadas</span><input id="projectedSalesBalance" class="summary-control" type="text" readonly aria-label="Total ventas proyectadas"></div>
+          </div>
+
+          <div class="executive-table-wrap">
+            <table class="executive-table" aria-label="Resumen ejecutivo">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Inicio</th>
+                  <th>Diferencial</th>
+                  <th>Término</th>
+                </tr>
+              </thead>
+              <tbody id="executiveRows"></tbody>
+            </table>
+          </div>
+        </section>
+        <div id="planningSection">
+        <section id="pendingSalesSection" class="pending-sales">
+          <h2 id="pendingSalesHeading">Ventas por ingresar</h2>
+          <div class="pending-sales-wrap">
+            <table class="pending-sales-table" aria-label="Ventas por ingresar del mes">
+              <thead><tr><th>Fecha</th><th>Venta total</th><th>Venta en efectivo</th><th>Venta Transbank</th><th>Pendiente<br>efectivo</th><th>Pendiente<br>Transbank</th></tr></thead>
+              <tbody id="pendingSalesRows"></tbody>
+              <tfoot id="pendingSalesTotals"></tfoot>
+            </table>
+          </div>
+        </section>
+        <section class="pending-sales">
+          <h2>Pagos pendientes</h2>
+          <div class="pending-sales-wrap planning-compact">
+            <table class="planning-table" aria-label="Pagos pendientes">
+              <thead><tr><th>Concepto</th><th>Monto pendiente</th><th>Total</th></tr></thead>
+              <tbody id="paymentsRows"></tbody>
+              <tfoot><tr><th colspan="2">Total</th><td id="paymentsTotal" class="numeric"></td></tr></tfoot>
+            </table>
+          </div>
+        </section>
+        <section class="pending-sales">
+          <h2>Ventas proyectadas</h2>
+          <div class="pending-sales-wrap planning-compact">
+            <table class="planning-table" aria-label="Ventas proyectadas">
+              <thead><tr><th>Fecha</th><th>Venta meta</th><th>Variación %</th><th>Venta proyectada</th><th>Efectivo 25%</th><th>Transbank 75%</th><th>Por ingresar neto</th></tr></thead>
+              <tbody id="projectionsRows"></tbody>
+              <tfoot><tr><th colspan="6">Total por ingresar</th><td id="projectionsTotal" class="numeric"></td></tr></tfoot>
+            </table>
+          </div>
+        </section>
+        </div>
+      </section>
+
+      <section id="matrixView">
+        <section class="sheet-card">
+          <div class="sheet-wrap" id="sheetWrap">
+            <table id="cashMatrix" aria-label="Flujo de caja completo por mes"></table>
+          </div>
+        </section>
+      </section>
+    </main>
+    <dialog id="bankPinDialog" aria-labelledby="bankPinTitle"><form id="bankPinForm"><h3 id="bankPinTitle">Habilitar edición</h3><label>PIN<input id="bankPinInput" type="password" inputmode="numeric" autocomplete="off" required></label><p id="bankPinError" role="alert"></p><div><button id="bankPinCancel" type="button">Cancelar</button><button type="submit">Continuar</button></div></form></dialog>
+    <dialog id="bankBulkDialog" aria-labelledby="bankBulkTitle"><form id="bankBulkForm"><h3 id="bankBulkTitle">Asignar seleccionados</h3><p id="bankBulkCount"></p><label>Variable<select id="bankBulkVariable" required></select></label><label>Mes asignado<select id="bankBulkMonth" required></select></label><p id="bankBulkError" role="alert"></p><div><button id="bankBulkCancel" type="button">Cancelar</button><button id="bankBulkSubmit" type="submit">Asignar</button></div></form></dialog>
+    <dialog id="bankPhotoDialog" aria-labelledby="bankPhotoTitle">
+      <header class="photo-review-header"><h3 id="bankPhotoTitle">Revisar movimientos</h3><span id="bankPhotoCount"></span><button id="bankPhotoCancel" type="button">Cancelar</button></header>
+      <details class="photo-sources"><summary>Capturas originales</summary><div id="bankPhotoSources"></div></details>
+      <div class="photo-review-balances"><label>Saldo disponible<input id="bankPhotoAvailable" type="number" step="1" inputmode="numeric"></label><label>Saldo contable<input id="bankPhotoAccounting" type="number" step="1" inputmode="numeric"></label><label id="bankPhotoBalanceChoiceLabel" hidden>Saldo de la captura<select id="bankPhotoBalanceChoice" aria-label="Saldo de la captura"></select></label><span id="bankPhotoLoadedAt"></span></div>
+      <div class="bank-table-wrap photo-review-table"><table aria-label="Revisión de fotos del banco"><thead><tr><th>Fecha</th><th>Descripción</th><th>Tipo</th><th>Monto</th><th>Saldo</th><th>Estado</th><th></th></tr></thead><tbody id="bankPhotoRows"></tbody></table></div>
+      <footer class="photo-review-footer"><label id="bankPhotoAcknowledgeLabel" hidden><input id="bankPhotoAcknowledge" type="checkbox">Revisé los movimientos y saldos leídos y confirmo estos valores</label><p id="bankPhotoError" role="alert"></p><button id="bankPhotoConfirm" type="button">Confirmar</button></footer>
+    </dialog>
+
+    <section id="acceso" class="acceso" hidden>
+      <form id="accesoForm" class="acceso-card" autocomplete="off">
+        <h2 id="accesoTitulo">Ingresa tu PIN</h2>
+        <p class="acceso-nota">Los datos del flujo están en un repositorio privado. Este teléfono los abre con tu llave, guardada cifrada con el PIN.</p>
+        <label id="accesoNueva">Llave de GitHub (github_pat_…)<input id="accesoLlave" type="password" autocomplete="off" spellcheck="false"></label>
+        <label>PIN<input id="accesoPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
+        <label id="accesoPin2Label">Repite el PIN<input id="accesoPin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
+        <p id="accesoError" class="acceso-error" role="alert"></p>
+        <button id="accesoEntrar" type="submit">Entrar</button>
+        <button id="accesoOlvidar" type="button" class="acceso-olvidar" hidden>Usar otra llave</button>
+      </form>
+    </section>
+    <script src="./store.js?v=20261214-gh1"></script>
+  </body>
+</html>

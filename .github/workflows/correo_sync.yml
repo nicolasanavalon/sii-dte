@@ -116,6 +116,7 @@ jobs:
           STOCK_WEBHOOK_TOKEN: ${{ secrets.STOCK_WEBHOOK_TOKEN }}
           FLUJO_WEBHOOK_URL: ${{ secrets.FLUJO_WEBHOOK_URL }}       # Flujo de caja: recibe venta total y efectivo de cada día
           FLUJO_WEBHOOK_TOKEN: ${{ secrets.FLUJO_WEBHOOK_TOKEN }}
+          FLUJO_DATOS_TOKEN: ${{ secrets.FLUJO_DATOS_TOKEN }}
           GROQ_MODELO: ${{ vars.GROQ_MODELO }}
           CORREO_DIAS_INICIALES: ${{ vars.CORREO_DIAS_INICIALES }}
           CORREO_MAX_POR_CORRIDA: ${{ vars.CORREO_MAX_POR_CORRIDA }}
