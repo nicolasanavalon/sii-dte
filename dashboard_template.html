@@ -901,7 +901,21 @@ function toast(msg, err){
 // a veces demora por arranque en frío; por eso: callback ÚNICO por llamada que PERSISTE entre
 // reintentos (una respuesta que llega tarde igual resuelve, sin el error "callback is not defined"),
 // espera larga (15 s por intento) y hasta 6 intentos que se solapan (gana el primero que llega).
-function loadCfgRemote(){
+// Cambios hechos en esta página: la nube (Google Sheets) tarda unos segundos en reflejarlos. Si se recarga en
+// ese rato, lo que llega de la nube pisaba el cambio (y un guardado posterior de la misma fila lo revertía).
+// Por eso se espera a que terminen los guardados y se vuelven a aplicar los cambios de los últimos 3 minutos.
+const PEND = new Set(), RECIENTES = [];   // RECIENTES: {t, tabla:"prov"|"fac", id, datos}
+function anotarCambio(tabla, id, datos, prom){
+  RECIENTES.push({ t: Date.now(), tabla, id, datos: JSON.parse(JSON.stringify(datos||{})) });
+  PEND.add(prom); prom.finally(()=> PEND.delete(prom));
+}
+function reaplicarRecientes(){
+  const lim = Date.now() - 180000;
+  while (RECIENTES.length && RECIENTES[0].t < lim) RECIENTES.shift();
+  for (const c of RECIENTES) (c.tabla === "prov" ? CFG : FAC)[c.id] = JSON.parse(JSON.stringify(c.datos));
+}
+async function loadCfgRemote(){
+  if (PEND.size) await Promise.allSettled([...PEND]);
   return new Promise((resolve)=>{
     if (!API_OK) { setProvStatus("Guardado en la nube no configurado", true); return resolve(); }
     const cb = "__cfg_cb_" + Date.now();
@@ -911,6 +925,7 @@ function loadCfgRemote(){
       if (settled) return; settled = true;
       data = data || {};
       CFG = data.prov || {}; FAC = data.fac || {}; TRANSF = data.transf || {};
+      reaplicarRecientes();
       buildTransfIdx(); cfgLoaded = true;
       setProvStatus("");
       resolve();
@@ -944,8 +959,10 @@ async function saveRow(rut, razon){
   const c = CFG[rut] || {};
   setProvStatus("Guardando…");
   try {
-    await fetch(API_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
+    const envio = fetch(API_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
       body: JSON.stringify({ tipo:"prov", rut, razon, dias: c.dias!=null?c.dias:"", credito: c.credito!=null?c.credito:"" }) });
+    anotarCambio("prov", rut, c, envio);
+    await envio;
     setProvStatus("Guardado ✓");
   } catch(e){ setProvStatus("Error al guardar", true); }
 }
@@ -954,8 +971,10 @@ async function saveFactura(id){
   const f = FAC[id] || {};
   toast("Guardando…");
   try {
-    await fetch(API_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
+    const envio = fetch(API_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
       body: JSON.stringify({ tipo:"factura", id, dias: f.dias!=null?f.dias:"", estado: f.estado!=null?f.estado:"", estadoBanco:"" }) });
+    anotarCambio("fac", id, f, envio);
+    await envio;
     toast("Guardado ✓");
   } catch(e){ toast("Error al guardar", true); }
 }
