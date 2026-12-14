@@ -1,0 +1,43 @@
+name: Banco de Chile (movimientos)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [claude/dreamy-hypatia-rza3ly]   # mientras se arma: cada cambio en banco/ prueba de nuevo
+    paths: ["banco/**", ".github/workflows/banco.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: banco
+  cancel-in-progress: false
+
+jobs:
+  banco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias
+        run: |
+          pip install -q cryptography playwright
+          python -m playwright install --with-deps chromium >/dev/null
+      - name: Entrar al banco
+        env:
+          BANCO_RUT: ${{ secrets.BANCO_RUT }}
+          BANCO_CLAVE: ${{ secrets.BANCO_CLAVE }}
+          # Llave pública de la sesión de Claude que lo está armando: lo que se guarda va sellado para ella.
+          BANCO_DEBUG_PUB: "qbumzSqVqNQkHEJ9TBpJtLOMCM9B7ho/elMJFhuiFQ8="
+          BANCO_SALIDA: banco-salida
+        run: python banco/banco.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: banco-sellado
+          path: banco-salida/sellado.json
+          retention-days: 2
+          if-no-files-found: ignore
