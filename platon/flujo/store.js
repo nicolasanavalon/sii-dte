@@ -290,12 +290,14 @@
     });
   }
   async function arrancar() {
+    document.activeElement?.blur();   // cierra el teclado: iOS deja de mantener el zoom
     $("acceso").hidden = true;
+    window.scrollTo(0, 0);
     $("subtitle").textContent = "Cargando datos privados…";
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = matriz;
-    const v = "?v=20261214-gh3";
+    const v = "?v=20261214-gh4";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
