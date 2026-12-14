@@ -382,6 +382,8 @@ details.resumen summary{cursor:pointer; list-style:none} details.resumen summary
   .compose-top strong{flex:1; min-width:0; text-align:center; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .compose-top .btn{padding:8px 12px}
   .compose #rTexto{min-height:170px}
+  /* La caja es una columna de alto fijo: sin esto, el mensaje se "encoge" y el texto que no cabe se monta sobre los botones. */
+  .compose > *{flex-shrink:0}
   .compose .nota-hist{display:none}
   /* Enviar, Cancelar y Dictar ya están arriba: abajo quedan solo las ayudas de IA, chicas, para ver luego el correo anterior. */
   .compose > .actions [data-r="enviar"], .compose > .actions [data-r="cancelar"], .compose > .actions [data-r="dictar"]{display:none}
