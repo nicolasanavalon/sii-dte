@@ -11,7 +11,8 @@
   const LLAVE = "flujoCaja.llave.v1";
   const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
   const RUTAS = { matriz: "datos/matriz.json", ejecutivo: "datos/ejecutivo.json", banco: "datos/banco.json" };
-  let token = null;
+  let token = null, pinActual = null;
+  const BANCO = "flujoCaja.bancoClave.v1";
   const cache = {};   // ruta -> {etag, sha, datos}
 
   // ------------------------------------------------------------------ cifrado de la llave con el PIN
@@ -21,6 +22,19 @@
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
     return crypto.subtle.deriveKey({ name: "PBKDF2", salt: sal, iterations: 310000, hash: "SHA-256" }, base,
       { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function cifrarConPin(texto, pin) {
+    const sal = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await clave(pin, sal), new TextEncoder().encode(texto));
+    return JSON.stringify({ sal: b64(sal), iv: b64(iv), ct: b64(ct) });
+  }
+  async function descifrarConPin(guardado, pin) {
+    const g = JSON.parse(guardado || "null");
+    if (!g) return null;
+    try {
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deb64(g.iv) }, await clave(pin, deb64(g.sal)), deb64(g.ct));
+      return new TextDecoder().decode(pt);
+    } catch { return null; }
   }
   async function guardarLlave(tk, pin) {
     const sal = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -209,6 +223,38 @@
     return fetchOriginal(entrada, opts);
   };
 
+  // ------------------------------------------------------------------ para el botón "Actualizar ahora" (banco-robot.js)
+  window.FlujoPrivado = {
+    tieneClaveBanco: () => !!localStorage.getItem(BANCO),
+    async guardarClaveBanco(rut, claveBanco) {
+      if (!pinActual) throw new Error("Vuelve a entrar con tu PIN");
+      localStorage.setItem(BANCO, await cifrarConPin(JSON.stringify({ rut, clave: claveBanco }), pinActual));
+    },
+    borrarClaveBanco: () => localStorage.removeItem(BANCO),
+    async claveBanco() {
+      const t = await descifrarConPin(localStorage.getItem(BANCO), pinActual || "");
+      if (!t) throw new Error("No pude abrir la clave del banco guardada; vuelve a ingresarla");
+      return JSON.parse(t);
+    },
+    async leerArchivo(ruta) {
+      const r = await gh(`${API}${ruta}?ref=${RAMA}`, { headers: { Accept: "application/vnd.github.raw+json" } });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`GitHub ${r.status}`);
+      return r.json();
+    },
+    async crearArchivo(ruta, datos, mensaje) {
+      const r = await gh(`${API}${ruta}`, { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: mensaje, branch: RAMA, content: utf8a64(JSON.stringify(datos)) }) });
+      if (!r.ok) throw new Error(`GitHub ${r.status} al enviar`);
+    },
+    async lanzarRobot(pedido) {
+      const r = await gh(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/banco.yml/dispatches`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: RAMA, inputs: { pedido } }) });
+      if (r.status === 403 || r.status === 404) throw new Error("La llave de GitHub no tiene permiso para Actions (agrega Actions: Read and write)");
+      if (r.status !== 204) throw new Error(`GitHub ${r.status} al iniciar`);
+    },
+  };
+
   // ------------------------------------------------------------------ pantalla de acceso y arranque
   const $ = (id) => document.getElementById(id);
   function cargarScript(src, modulo = false) {
@@ -230,6 +276,7 @@
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
     $("statusText").textContent = "Datos privados (GitHub)";
+    await cargarScript(`./banco-robot.js${v}`, true);
   }
   async function probar(tk) {
     token = tk;
@@ -256,12 +303,14 @@
         const tk = await abrirLlave(pin);
         if (!tk) throw new Error("PIN incorrecto");
         await probar(tk);
+        pinActual = pin;
       } else {
         const tk = $("accesoLlave").value.trim();
         if (!/^github_pat_\w{20,}$/.test(tk)) throw new Error("Pega la llave completa (empieza con github_pat_).");
         if (pin !== $("accesoPin2").value.trim()) throw new Error("Los dos PIN no coinciden.");
         await probar(tk);
         await guardarLlave(tk, pin);
+        pinActual = pin;
       }
       await arrancar();
     } catch (e) {
