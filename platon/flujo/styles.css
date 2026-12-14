@@ -240,3 +240,9 @@ thead .selected-month{color:var(--ink);background:#ffd69b!important}
 .acceso-card .acceso-olvidar{background:transparent;color:#5b6670;font-weight:500;text-decoration:underline}
 .acceso-nota{margin:0;color:#5b6670;font-size:.85rem}
 .acceso-error{margin:0;min-height:1em;color:#b42318;font-size:.9rem}
+#bancoClaveDialog{width:min(400px,calc(100% - 32px));padding:24px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink)}
+#bancoClaveDialog::backdrop{background:rgba(16,24,32,.4)}#bancoClaveForm{display:grid;gap:14px}#bancoClaveForm h3{margin:0}
+#bancoClaveForm label{display:grid;gap:6px;letter-spacing:0;text-transform:none;font-size:13px;font-weight:600}
+#bancoClaveForm input{box-sizing:border-box;width:100%;border:1px solid var(--line);border-radius:4px;padding:9px;font:inherit}
+#bancoClaveForm .dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}#bancoClaveForm button{padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:white;font:inherit}
+#bancoClaveForm button[type=submit]{background:var(--ink);color:#fff}#bancoClaveBorrar{margin-right:auto;color:var(--red)!important}
