@@ -1686,11 +1686,83 @@ def _post_json(url, token, cuerpo):
         return 0
 
 
+_MES_CORTO = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+FLUJO_DATOS = "https://api.github.com/repos/nicolasanavalon/flujo-caja-datos/contents/datos/ejecutivo.json"
+
+
+def _campos_flujo(cuerpo):
+    """Payload de caja → campos del ejecutivo, con las mismas claves que usa la app ("Dic-26|rows|7|total")."""
+    def clave(fecha):
+        a, m, d = (int(x) for x in fecha.split("-"))
+        return f"{_MES_CORTO[m - 1]}-{a % 100:02d}", d
+    campos = {}
+    for x in cuerpo.get("dias") or []:
+        mes, d = clave(x["fecha"])
+        campos[f"{mes}|rows|{d}|total"] = int(x["venta_total"])
+        campos[f"{mes}|rows|{d}|cash"] = int(x["venta_efectivo"])
+    if cuerpo.get("facturas_pendiente") is not None:
+        a, m = (int(x) for x in cuerpo["mes"].split("-"))
+        mes = f"{_MES_CORTO[m - 1]}-{a % 100:02d}"
+        campos[f"{mes}|payments|0"] = int(cuerpo["facturas_pendiente"])
+        campos[f"{mes}|paymentExpressions|0"] = int(cuerpo["facturas_pendiente"])
+    for x in cuerpo.get("metas") or []:
+        mes, d = clave(x["fecha"])
+        campos[f"{mes}|targets|{d}"] = int(x["meta"])
+        campos[f"{mes}|variations|{d}"] = x["variacion"]
+    return campos
+
+
+def _flujo_privado(token, cuerpo):
+    """Escribe los campos en el repositorio PRIVADO flujo-caja-datos (lo que lee la app del Flujo de caja)."""
+    import base64
+    campos = _campos_flujo(cuerpo)
+    if not campos:
+        return 200
+    h = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "BandejaZoho-vigilante/1.0"}
+    for _ in range(5):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(FLUJO_DATOS + "?ref=main", headers=h), timeout=60) as r:
+                j = json.loads(r.read())
+            datos = json.loads(base64.b64decode(j["content"]).decode() or "{}")
+            datos.setdefault("fields", {})
+            if all(datos["fields"].get(k) == v for k, v in campos.items()):
+                return 200
+            datos["fields"].update(campos)
+            cuerpo_put = {"message": f"Caja {cuerpo.get('mes')}: {len(campos)} campos", "branch": "main", "sha": j["sha"],
+                          "content": base64.b64encode(json.dumps(datos, ensure_ascii=False, indent=1).encode()).decode()}
+            req = urllib.request.Request(FLUJO_DATOS, data=json.dumps(cuerpo_put).encode(), method="PUT",
+                                         headers={**h, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            if e.code in (409, 422):
+                time.sleep(2)
+                continue
+            print(f"::warning::Caja: el repositorio privado del Flujo respondió {e.code}.")
+            return e.code
+        except Exception as e:
+            print(f"::warning::Caja: sin conexión con el repositorio privado ({type(e).__name__}).")
+            return 0
+    return 409
+
+
+def _enviar_flujo(url, token, cuerpo):
+    """Manda a la app nueva (repositorio privado) y, mientras siga configurada, también a la de ChatGPT."""
+    privado = env("FLUJO_DATOS_TOKEN")
+    codigo = _flujo_privado(privado, cuerpo) if privado else None
+    if url.startswith("https://") and token:
+        viejo = _post_json(url, token, cuerpo)
+        if codigo is None:
+            codigo = viejo
+    return codigo or 0
+
+
 def caja_a_webhook(estado, clave):
     """El correo diario "CAJA MES DE …" trae el Excel de caja del mes: se leen la venta total y la venta en
     efectivo de cada día y se mandan al Flujo de caja (que llena la tabla del mes)."""
     url, token = env("FLUJO_WEBHOOK_URL"), env("FLUJO_WEBHOOK_TOKEN")
-    if not (url.startswith("https://") and token and ADJ_DIR):
+    if not (((url.startswith("https://") and token) or env("FLUJO_DATOS_TOKEN")) and ADJ_DIR):
         return False
     st = estado.setdefault("caja", {})
     st.setdefault("desde_ms", int(time.time() * 1000) - 3 * 86400000)   # al activarlo toma también los últimos días
@@ -1724,14 +1796,14 @@ def caja_a_webhook(estado, clave):
                 cuerpo["metas"] = metas_mes(anio, mes, {x["fecha"]: x["venta_total"] for x in dias})
             except Exception as e:
                 print(f"::warning::Caja: no pude leer las metas del módulo Ventas ({str(e)[:150]}).")
-            codigo = _post_json(url, token, cuerpo)
+            codigo = _enviar_flujo(url, token, cuerpo)
             hoy = datetime.fromtimestamp(m["fecha"] / 1000, TZ).date()
             sig = (anio + mes // 12, mes % 12 + 1)
             if codigo in (200, 201, 202, 204) and (hoy.year, hoy.month) == (anio, mes) and hoy.day >= 25:
                 try:                                    # fin de mes: deja lista la meta del mes que viene
                     metas = metas_mes(*sig, {})
                     if metas:
-                        _post_json(url, token, {"mes": f"{sig[0]:04d}-{sig[1]:02d}", "origen": "metas", "dias": [],
+                        _enviar_flujo(url, token, {"mes": f"{sig[0]:04d}-{sig[1]:02d}", "origen": "metas", "dias": [],
                                                 "metas": metas})
                 except Exception as e:
                     print(f"::warning::Caja: no pude dejar las metas del mes siguiente ({str(e)[:150]}).")

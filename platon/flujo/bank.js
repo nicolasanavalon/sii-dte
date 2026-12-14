@@ -1,0 +1,173 @@
+import { applyBankTotals } from './bank-flow.js';
+import { initBankPhotos } from './bank-photos.js';
+
+const base = structuredClone(window.FLUJO_CAJA_DATA);
+const fmt = new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
+const monthFmt = new Intl.DateTimeFormat('es-CL',{month:'long',year:'numeric',timeZone:'UTC'});
+const dateFmt = new Intl.DateTimeFormat('es-CL',{dateStyle:'short',timeStyle:'short',timeZone:'America/Santiago'});
+const el = id => document.getElementById(id);
+const escape = text => String(text).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const monthLabel = month => monthFmt.format(new Date(`${month}-01T00:00:00Z`));
+const normalize = description => description.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('es-CL');
+let snapshot = {movimientos:[],totales:[],variables:[],estado:null,canEdit:false,pendientes:0,registrados:0};
+const selectedIds=new Set();
+let pageRows=[];
+let page = 0, loading = false, saving = false;
+const pageSize = 100;
+async function api(path,method='GET',body,timeout=25000) {
+  const headers = {};
+  const pin = localStorage.getItem('flujoCaja.editPin.v1');
+  if(pin) headers['X-Edit-Pin']=pin;
+  if(body) headers['Content-Type']='application/json';
+  const response = await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(timeout)});
+  let result;try {result=await response.json();} catch {throw new Error(`HTTP ${response.status}`);}
+  if(!response.ok) throw new Error(result.error||`HTTP ${response.status}`);
+  return result;
+}
+function message(id,text,error=false) {el(id).textContent=text;el(id).dataset.error=String(error);}
+function adjacentMonths(fecha) {
+  const d = new Date(`${fecha.slice(0,7)}-01T00:00:00Z`);
+  return [-1,0,1].map(i=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+i,1)).toISOString().slice(0,7));
+}
+function optionsForMonth(fecha,mes) {
+  const months = adjacentMonths(fecha);
+  if(!months.includes(mes)) months.push(mes);
+  return months.sort().map(m=>`<option value="${m}" ${m===mes?'selected':''}>${escape(monthLabel(m))}</option>`).join('');
+}
+function render() {
+  const state=snapshot.estado;
+  el('bankAvailable').textContent=Number.isSafeInteger(state?.saldo_disponible)?fmt.format(state.saldo_disponible):'—';
+  el('bankAccounting').textContent=Number.isSafeInteger(state?.saldo_contable)?fmt.format(state.saldo_contable):'—';
+  el('bankUpdated').textContent=state?dateFmt.format(new Date(state.actualizado)):'Sin datos recibidos';
+  el('bankEdit').hidden=snapshot.canEdit;
+  el('bankUpload').disabled=!snapshot.canEdit||el('bankUpload').dataset.busy==='true';
+  el('bankCutoffLabel').textContent=snapshot.fecha_corte?snapshot.fecha_corte.slice(5).split('-').reverse().join('/'):'—';
+  el('bankCutoff').value=snapshot.fecha_corte||'';
+  el('bankCutoff').disabled=!snapshot.canEdit||saving;
+  const filter=el('bankMonthFilter').value;
+  const months=[...new Set(snapshot.movimientos.map(row=>row.mes))].sort().reverse();
+  el('bankMonthFilter').innerHTML='<option value="">Todos los meses</option>'+months.map(m=>`<option value="${m}">${escape(monthLabel(m))}</option>`).join('');
+  el('bankMonthFilter').value=months.includes(filter)?filter:'';
+  const selected=el('bankMonthFilter').value;
+  const showAll=el('bankShowAll').checked;
+  const rows=snapshot.movimientos.filter(row=>(!selected||row.mes===selected)&&(showAll||row.pendiente));
+  for(const id of selectedIds)if(!snapshot.movimientos.some(row=>row.id===id&&!row.registrado))selectedIds.delete(id);
+  page=Math.min(page,Math.max(0,Math.ceil(rows.length/pageSize)-1));
+  const suggestions=new Map();
+  for(const row of snapshot.movimientos) if(row.variable) {
+    const key=normalize(row.descripcion);
+    if(!suggestions.has(key)) suggestions.set(key,new Set());
+    suggestions.get(key).add(row.variable);
+  }
+  pageRows=rows.slice(page*pageSize,(page+1)*pageSize);
+  el('bankRows').innerHTML=pageRows.map(row=>{
+    const candidates=suggestions.get(normalize(row.descripcion));
+    const suggestion=row.pendiente&&row.variable===null&&candidates?.size===1?[...candidates][0]:null;
+    const variableOptions=[{value:'',label:'Sin asignar'},...snapshot.variables.map(value=>({value,label:value})),{value:'No considerar',label:'No considerar'}];
+    const disabled=!snapshot.canEdit||saving?'disabled':'';
+    const association=row.asociado?`${row.asociado.fecha.split('-').reverse().join('/')} · ${row.asociado.descripcion} · ${fmt.format(row.asociado.cargo||row.asociado.abono)} · ${row.asociado.variable} (${row.asociado.id})`:row.motivo==='corte'?`Incluido hasta el corte ${el('bankCutoffLabel').textContent}`:row.motivo==='manual'?'Marcado manualmente':'';
+    return `<tr data-bank-id="${escape(row.id)}" class="${row.registrado?'bank-registered':''}"><td><input data-bank-select type="checkbox" aria-label="Seleccionar ${escape(row.descripcion)}" ${selectedIds.has(row.id)?'checked':''} ${row.registrado?'disabled':disabled}></td><td>${escape(row.fecha.split('-').reverse().join('/'))}</td><td class="bank-description">${escape(row.descripcion)}<small>${escape([row.canal,row.documento].filter(Boolean).join(' · '))}</small></td><td class="numeric">${row.cargo?fmt.format(row.cargo):'—'}</td><td class="numeric positive">${row.abono?fmt.format(row.abono):'—'}</td><td class="bank-review"><label><input data-bank-registered type="checkbox" aria-label="Ya registrado: ${escape(row.descripcion)}" ${row.registrado?'checked':''} ${disabled}>Ya registrado</label>${!row.registrado?`<span>${row.pendiente?'Pendiente':row.variable==='No considerar'?'No considerar':'Asignado'}</span>`:''}<small>${escape(association)}</small></td><td><select data-bank-field="variable" aria-label="Variable de ${escape(row.descripcion)}" ${disabled}>${variableOptions.map(o=>`<option value="${escape(o.value)}" ${(row.variable||'')===o.value?'selected':''}>${escape(o.label)}</option>`).join('')}</select>${suggestion?`<button type="button" class="bank-suggestion" data-suggestion="${escape(suggestion)}" ${disabled}>Sugerencia: ${escape(suggestion)} <span>· Aceptar</span></button>`:''}</td><td><select data-bank-field="mes" aria-label="Mes de ${escape(row.descripcion)}" ${disabled}>${optionsForMonth(row.fecha,row.mes)}</select></td></tr>`;
+  }).join('')||`<tr><td colspan="8" class="empty-state">${snapshot.movimientos.length?(showAll?'No hay movimientos con estos filtros':'No hay movimientos pendientes'):'Sin movimientos recibidos'}</td></tr>`;
+  el('bankCount').textContent=`${snapshot.pendientes} ${snapshot.pendientes===1?'pendiente':'pendientes'} · ${rows.length} ${rows.length===1?'visible':'visibles'}`;
+  renderSelection();
+  el('bankPage').textContent=`${rows.length?page+1:0} / ${Math.ceil(rows.length/pageSize)}`;
+  el('bankPrevious').disabled=page===0;el('bankNext').disabled=(page+1)*pageSize>=rows.length;
+  const totals=snapshot.totales.filter(row=>!selected||row.mes===selected);
+  el('bankTotals').innerHTML=totals.map(row=>`<tr><td>${escape(monthLabel(row.mes))}</td><th scope="row">${escape(row.variable)}</th><td class="numeric">${fmt.format(row.cargos)}</td><td class="numeric">${fmt.format(row.abonos)}</td><td class="numeric">${fmt.format(row.abonos-row.cargos)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">Sin movimientos clasificados</td></tr>';
+}
+function renderSelection() {
+  el('bankSelectedCount').textContent=`${selectedIds.size} seleccionados`;
+  el('bankAssignSelected').disabled=!snapshot.canEdit||saving||!selectedIds.size;
+  const eligible=pageRows.filter(row=>!row.registrado);
+  el('bankSelectPage').checked=eligible.length>0&&eligible.every(row=>selectedIds.has(row.id));
+  el('bankSelectPage').indeterminate=eligible.some(row=>selectedIds.has(row.id))&&!el('bankSelectPage').checked;
+  el('bankSelectPage').disabled=!snapshot.canEdit||saving||!eligible.length;
+}
+async function load(force=false) {
+  if(loading||saving)return;
+  loading=true;
+  try {
+    snapshot=await api('/api/banco');
+    window.applyBancoFlow(applyBankTotals(base,snapshot.totales,snapshot.estado));
+    const active=document.activeElement;
+    if(force||!el('bankRows').contains(active))render();
+    message('bankSaveStatus',snapshot.canEdit?'Guardado en la nube':'Solo lectura');
+  } catch(error) {message('bankSaveStatus',error.message,true);}
+  finally {loading=false;}
+}
+async function save(id,fields) {
+  return mutate({id,...fields});
+}
+async function mutate(body) {
+  if(saving)return;
+  saving=true;
+  el('bankRows').querySelectorAll('select,button,input').forEach(control=>control.disabled=true);
+  el('bankCutoff').disabled=true;renderSelection();
+  message('bankSaveStatus','Guardando…');
+  let error;
+  try {await api('/api/banco','PATCH',body);}
+  catch(e){error=e;}
+  finally {saving=false;await load(true);if(error)message('bankSaveStatus',`No se guardó: ${error.message}`,true);}
+  return !error;
+}
+el('bankRows').addEventListener('change',event=>{
+  if(event.target.matches('[data-bank-select]')){
+    const id=event.target.closest('tr').dataset.bankId;
+    if(event.target.checked)selectedIds.add(id);else selectedIds.delete(id);renderSelection();return;
+  }
+  if(event.target.matches('[data-bank-registered]')){save(event.target.closest('tr').dataset.bankId,{registrado:event.target.checked});return;}
+  const field=event.target.dataset.bankField;if(!field)return;
+  save(event.target.closest('tr').dataset.bankId,{[field]:field==='variable'?(event.target.value||null):event.target.value});
+});
+el('bankRows').addEventListener('click',event=>{
+  const button=event.target.closest('[data-suggestion]');if(button)save(button.closest('tr').dataset.bankId,{variable:button.dataset.suggestion});
+});
+el('bankMonthFilter').addEventListener('change',()=>{page=0;render();});
+el('bankShowAll').addEventListener('change',()=>{page=0;render();});
+el('bankCutoff').addEventListener('change',()=>{if(el('bankCutoff').value)mutate({fecha_corte:el('bankCutoff').value});});
+el('bankSelectPage').addEventListener('change',event=>{for(const row of pageRows.filter(row=>!row.registrado)){if(event.target.checked)selectedIds.add(row.id);else selectedIds.delete(row.id);}render();});
+el('bankAssignSelected').addEventListener('click',()=>{
+  const selected=snapshot.movimientos.filter(row=>selectedIds.has(row.id));
+  if(!selected.length)return;
+  const common=adjacentMonths(selected[0].fecha).filter(month=>selected.every(row=>adjacentMonths(row.fecha).includes(month)));
+  el('bankBulkCount').textContent=`${selected.length} movimientos seleccionados`;
+  el('bankBulkVariable').innerHTML='<option value="">Elegir variable</option>'+[...snapshot.variables,'No considerar'].map(value=>`<option value="${escape(value)}">${escape(value)}</option>`).join('');
+  el('bankBulkMonth').innerHTML=common.map(month=>`<option value="${month}">${escape(monthLabel(month))}</option>`).join('');
+  if(common.includes(selected[0].mes))el('bankBulkMonth').value=selected[0].mes;
+  el('bankBulkError').textContent=common.length?'':'Los seleccionados no tienen un mes válido en común.';
+  el('bankBulkSubmit').disabled=!common.length;
+  el('bankBulkDialog').showModal();
+});
+el('bankBulkCancel').addEventListener('click',()=>el('bankBulkDialog').close());
+el('bankBulkForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const variable=el('bankBulkVariable').value,mes=el('bankBulkMonth').value;
+  if(!variable||!mes)return;
+  el('bankBulkSubmit').disabled=true;
+  const ok=await mutate({ids:[...selectedIds],variable,mes});
+  if(ok){selectedIds.clear();el('bankBulkDialog').close();render();}else{el('bankBulkSubmit').disabled=false;el('bankBulkError').textContent=el('bankSaveStatus').textContent;}
+});
+el('bankPrevious').addEventListener('click',()=>{page--;render();});
+el('bankNext').addEventListener('click',()=>{page++;render();});
+el('bankEdit').addEventListener('click',()=>{el('bankPinInput').value='';el('bankPinError').textContent='';el('bankPinDialog').showModal();});
+el('bankPinCancel').addEventListener('click',()=>el('bankPinDialog').close());
+el('bankPinForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const pin=el('bankPinInput').value.trim();if(!pin)return;
+  const previous=localStorage.getItem('flujoCaja.editPin.v1');
+  localStorage.setItem('flujoCaja.editPin.v1',pin);
+  try {
+    const result=await api('/api/banco');
+    if(!result.canEdit)throw new Error('PIN incorrecto');
+    el('bankPinDialog').close();await load(true);window.ExecutiveSync.sync();
+  } catch(error) {
+    if(previous)localStorage.setItem('flujoCaja.editPin.v1',previous);else localStorage.removeItem('flujoCaja.editPin.v1');
+    el('bankPinError').textContent=error.message;
+  }
+});
+initBankPhotos({api,reload:()=>load(true),getSnapshot:()=>snapshot});
+el('bankViewButton').addEventListener('click',()=>load(true));
+window.addEventListener('focus',()=>load());
+window.addEventListener('online',()=>load());
+setInterval(()=>{if(!document.hidden)load();},15000);
+load();
