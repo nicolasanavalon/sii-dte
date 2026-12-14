@@ -112,6 +112,14 @@ def leer_cartola(datos):
             "abono": _num(f[col("Abonos")]),
             "saldo": _num(f[col("Saldo")]),
         })
+    # id estable por movimiento (no cambia entre descargas): el Flujo de caja guarda ahí la variable y el mes asignados
+    import hashlib
+    vistos = {}
+    for m in res["movimientos"]:
+        base = "|".join(str(m[k]) for k in ("fecha", "descripcion", "canal", "documento", "cargo", "abono", "saldo"))
+        h = hashlib.sha1(base.encode()).hexdigest()[:16]
+        vistos[h] = vistos.get(h, 0) + 1
+        m["id"] = h if vistos[h] == 1 else f"{h}-{vistos[h]}"
     return res
 
 
