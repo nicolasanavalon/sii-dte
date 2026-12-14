@@ -107,15 +107,38 @@
 
   // ------------------------------------------------------------------ banco (misma lógica que la versión anterior)
   const normal = (t) => String(t || "").normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("es-CL");
+  // Orden del banco: fecha (más nueva primero) y, dentro del día, el orden de la última descarga.
+  const ordenar = (movs) => movs.map((m, i) => [m, i]).sort(([a, ia], [c, ic]) => c.fecha.localeCompare(a.fecha) ||
+    (a.orden ?? 1e9) - (c.orden ?? 1e9) || ia - ic).map(([m]) => m);
+  /** Corte automático: el movimiento donde el saldo del banco es igual al "Saldo acumulado teórico" del flujo
+   *  (y su monto es el "Último dato cargado"). Ese y los anteriores ya están en el flujo; los posteriores, no. */
+  function corteAutomatico(movs) {
+    const matriz = cache[RUTAS.matriz]?.datos;
+    if (!matriz) return -1;
+    const fila = (l) => matriz.rows.find((r) => r.label === l)?.values || {};
+    const teorico = fila("Saldo acumulado teórico"), ultimo = fila("Último dato cargado");
+    for (const mes of [...matriz.months].reverse()) {
+      const t = teorico[mes];
+      if (!Number.isFinite(t) || t === 0) continue;
+      const u = ultimo[mes];
+      let k = movs.findIndex((m) => m.saldo === t && (m.cargo || m.abono) === u);
+      if (k < 0) k = movs.findIndex((m) => m.saldo === t);
+      return k;
+    }
+    return -1;
+  }
   function vistaBanco(b) {
     b = b || { estado: null, movimientos: [] };
-    const corte = b.fecha_corte || null;
-    const conVariable = b.movimientos.filter((m) => m.variable);
-    const movimientos = b.movimientos.map((m) => {
+    const orden = ordenar(b.movimientos);
+    const manual = b.fecha_corte || null;
+    const k = manual ? -1 : corteAutomatico(orden);
+    const corteMov = k >= 0 ? orden[k] : null;
+    const conVariable = orden.filter((m) => m.variable);
+    const movimientos = orden.map((m, i) => {
       let registrado = false, motivo = null, asociado = null;
       if (m.registrado_manual === true) { registrado = true; motivo = "manual"; }
       else if (m.registrado_manual === false) registrado = false;
-      else if (corte && m.fecha <= corte) { registrado = true; motivo = "corte"; }
+      else if (manual ? m.fecha <= manual : k >= 0 && i >= k) { registrado = true; motivo = "corte"; }
       else if (!m.variable) {   // cruce: mismo monto y tipo, ±3 días, ya clasificado
         const t = Date.parse(m.fecha);
         const par = conVariable.find((o) => o.id !== m.id && o.cargo === m.cargo && o.abono === m.abono &&
@@ -123,22 +146,23 @@
         if (par) { registrado = true; motivo = "cruce"; asociado = { id: par.id, fecha: par.fecha, descripcion: par.descripcion, cargo: par.cargo, abono: par.abono, variable: par.variable }; }
       }
       return { ...m, registrado, motivo, asociado, pendiente: !registrado && !m.variable };
-    }).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    });
     const tot = new Map();
     for (const m of movimientos) {
       if (m.registrado || !m.variable || m.variable === "No considerar") continue;
-      const k = `${m.mes}|${m.variable}`;
-      const t = tot.get(k) || { mes: m.mes, variable: m.variable, cargos: 0, abonos: 0 };
-      t.cargos += m.cargo; t.abonos += m.abono; tot.set(k, t);
+      const key = `${m.mes}|${m.variable}`;
+      const t = tot.get(key) || { mes: m.mes, variable: m.variable, cargos: 0, abonos: 0 };
+      t.cargos += m.cargo; t.abonos += m.abono; tot.set(key, t);
     }
     const matriz = cache[RUTAS.matriz]?.datos;
     const variables = matriz ? matriz.rows.filter((r) => r.kind === "line").map((r) => r.label).filter((l, i, a) => a.indexOf(l) === i) : [];
     return { estado: b.estado, movimientos, totales: [...tot.values()].sort((a, c) => c.mes.localeCompare(a.mes) || a.variable.localeCompare(c.variable)),
-      variables, canEdit: true, fecha_corte: corte, fecha_manual: b.fecha_manual || null,
+      variables, canEdit: true, fecha_corte: manual || corteMov?.fecha || null, fecha_manual: b.fecha_manual || null,
+      corte_detalle: corteMov ? `${corteMov.descripcion} · $${(corteMov.cargo || corteMov.abono).toLocaleString("es-CL")}` : (manual ? "fecha elegida a mano" : "sin calce con el flujo"),
       pendientes: movimientos.filter((m) => m.pendiente).length, registrados: movimientos.filter((m) => m.registrado).length };
   }
   function cambioBanco(b, cuerpo) {
-    if (cuerpo.fecha_corte) { b.fecha_corte = cuerpo.fecha_corte; return; }
+    if ("fecha_corte" in cuerpo) { b.fecha_corte = cuerpo.fecha_corte || null; return; }
     const ids = new Set(cuerpo.ids || [cuerpo.id]);
     for (const m of b.movimientos) {
       if (!ids.has(m.id)) continue;

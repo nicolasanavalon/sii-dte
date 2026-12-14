@@ -41,7 +41,7 @@ function render() {
   el('bankUpdated').textContent=state?dateFmt.format(new Date(state.actualizado)):'Sin datos recibidos';
   el('bankEdit').hidden=snapshot.canEdit;
   el('bankUpload').disabled=!snapshot.canEdit||el('bankUpload').dataset.busy==='true';
-  el('bankCutoffLabel').textContent=snapshot.fecha_corte?snapshot.fecha_corte.slice(5).split('-').reverse().join('/'):'—';
+  el('bankCutoffLabel').textContent=(snapshot.fecha_corte?snapshot.fecha_corte.slice(5).split('-').reverse().join('/'):'—')+(snapshot.corte_detalle?` · ${snapshot.corte_detalle}`:'');
   el('bankCutoff').value=snapshot.fecha_corte||'';
   el('bankCutoff').disabled=!snapshot.canEdit||saving;
   const filter=el('bankMonthFilter').value;
