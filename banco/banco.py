@@ -49,7 +49,10 @@ def hacer(pag, accion):
         pag.locator(accion["clic_css"]).first.click(timeout=20000)
     elif "clic" in accion:
         pag.get_by_text(accion["clic"], exact=accion.get("exacto", False)).first.click(timeout=20000)
-    pag.wait_for_load_state("networkidle", timeout=30000)
+    try:
+        pag.wait_for_load_state("networkidle", timeout=15000)   # el portal nunca queda quieto del todo
+    except Exception:
+        pass
 
 
 def main():
@@ -80,8 +83,8 @@ def main():
             pag.keyboard.type(clave, delay=60)
             pag.wait_for_timeout(500)
             pag.locator("#idIngresar").click()
-            pag.wait_for_load_state("networkidle", timeout=60000)
-            pag.wait_for_timeout(6000)
+            pag.wait_for_url("**/mibancochile-web/**", timeout=60000)
+            pag.wait_for_timeout(8000)
             print("Login: enviado.")
             foto(pag, "despues-login", pasos)
             for i, a in enumerate(pasos_cfg):
