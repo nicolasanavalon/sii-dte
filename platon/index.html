@@ -209,10 +209,15 @@ function menu(abre){
   boton.setAttribute("aria-expanded", abre ? "true" : "false");
 }
 
+// Los módulos propios (rutas relativas) se piden siempre frescos: así el teléfono no muestra una versión vieja.
+function urlModulo(m){
+  return /^https?:/.test(m.url) ? m.url : m.url + (m.url.includes("?") ? "&" : "?") + "t=" + Date.now();
+}
+
 function crearMarco(m){
   const f = document.createElement("iframe");
   f.title = m.completo || m.nombre;
-  f.src = m.url;
+  f.src = urlModulo(m);
   f.allow = "clipboard-write; fullscreen";
   f.addEventListener("load", () => {
     f.classList.add("listo");
@@ -267,7 +272,7 @@ document.getElementById("recargar").onclick = () => {
   const f = marcos[actual]; if (!f) return;
   f.classList.remove("listo");
   cargando.classList.remove("oculto");
-  f.src = DENTRO.find(x => x.id === actual).url;
+  f.src = urlModulo(DENTRO.find(x => x.id === actual));
   menu(false);
 };
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));

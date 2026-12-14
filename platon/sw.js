@@ -1,6 +1,6 @@
 // App Platón: guarda la "cáscara" de la app (cabecera, pestañas, logos) para que abra al tiro.
 // Los módulos (páginas de ChatGPT, etc.) se cargan siempre desde internet.
-const CACHE = "platon-app-v25";
+const CACHE = "platon-app-v26";
 const ARCHIVOS = ["./", "manifest.json", "logo-simbolo.png", "logo-anasep.png", "icono-192.png"];
 
 self.addEventListener("install", e => {
@@ -18,9 +18,14 @@ self.addEventListener("fetch", e => {
   if (r.method !== "GET" || new URL(r.url).origin !== location.origin) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
-    const clave = r.mode === "navigate" ? new URL("./", self.registration.scope).href : r;
+    const raiz = new URL("./", self.registration.scope).href;
+    const url = new URL(r.url); url.searchParams.delete("t");
+    const esRaiz = r.mode === "navigate" && url.href.split("?")[0] === raiz;
+    const clave = esRaiz ? raiz : url.href;
     try {
-      const res = await fetch(r);
+      // "no-cache": pregunta siempre al servidor si hay versión nueva (si no cambió, responde rápido sin bajar todo)
+      const res = await fetch(r.mode === "navigate" ? new Request(r.url, { cache: "no-cache", credentials: "same-origin" })
+                                                  : new Request(r, { cache: "no-cache" }));
       if (res.ok) c.put(clave, res.clone());
       return res;
     } catch (_) {
