@@ -246,3 +246,6 @@ thead .selected-month{color:var(--ink);background:#ffd69b!important}
 #bancoClaveForm input{box-sizing:border-box;width:100%;border:1px solid var(--line);border-radius:4px;padding:9px;font:inherit}
 #bancoClaveForm .dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}#bancoClaveForm button{padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:white;font:inherit}
 #bancoClaveForm button[type=submit]{background:var(--ink);color:#fff}#bancoClaveBorrar{margin-right:auto;color:var(--red)!important}
+
+/* Banco simplificado: sin saldos, sin corte visible y sin tabla de totales */
+.bank-balances,.bank-cutoff,.bank-totals-heading,.bank-totals-wrap{display:none!important}

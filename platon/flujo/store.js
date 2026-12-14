@@ -295,7 +295,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = matriz;
-    const v = "?v=20261214-gh1";
+    const v = "?v=20261214-gh3";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
