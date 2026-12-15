@@ -53,21 +53,18 @@ function render() {
   const rows=snapshot.movimientos.filter(row=>(!selected||row.mes===selected)&&(showAll||row.pendiente));
   for(const id of selectedIds)if(!snapshot.movimientos.some(row=>row.id===id&&!row.registrado))selectedIds.delete(id);
   page=Math.min(page,Math.max(0,Math.ceil(rows.length/pageSize)-1));
-  const suggestions=new Map();
-  for(const row of snapshot.movimientos) if(row.variable) {
-    const key=normalize(row.descripcion);
-    if(!suggestions.has(key)) suggestions.set(key,new Set());
-    suggestions.get(key).add(row.variable);
-  }
   pageRows=rows.slice(page*pageSize,(page+1)*pageSize);
   el('bankRows').innerHTML=pageRows.map(row=>{
-    const candidates=suggestions.get(normalize(row.descripcion));
-    const suggestion=row.pendiente&&row.variable===null&&candidates?.size===1?[...candidates][0]:null;
+    const suggestion=row.sugerida||null;
+    const shown=row.variable||suggestion||'';
     const variableOptions=[{value:'',label:'Sin asignar'},...snapshot.variables.map(value=>({value,label:value})),{value:'No considerar',label:'No considerar'}];
     const disabled=!snapshot.canEdit||saving?'disabled':'';
     const association=row.asociado?`${row.asociado.fecha.split('-').reverse().join('/')} · ${row.asociado.descripcion} · ${fmt.format(row.asociado.cargo||row.asociado.abono)} · ${row.asociado.variable} (${row.asociado.id})`:row.motivo==='corte'?`Incluido hasta el corte ${el('bankCutoffLabel').textContent}`:row.motivo==='manual'?'Marcado manualmente':'';
-    return `<tr data-bank-id="${escape(row.id)}" class="${row.registrado?'bank-registered':''}"><td><input data-bank-select type="checkbox" aria-label="Seleccionar ${escape(row.descripcion)}" ${selectedIds.has(row.id)?'checked':''} ${row.registrado?'disabled':disabled}></td><td>${escape(row.fecha.split('-').reverse().join('/'))}</td><td class="bank-description">${escape(row.descripcion)}<small>${escape([row.canal,row.documento].filter(Boolean).join(' · '))}</small></td><td class="numeric ${row.abono?'positive':''}">${row.abono?'+'+fmt.format(row.abono):'−'+fmt.format(row.cargo)}</td><td class="bank-review"><label><input data-bank-registered type="checkbox" aria-label="Ya registrado: ${escape(row.descripcion)}" ${row.registrado?'checked':''} ${disabled}>Ya registrado</label>${!row.registrado?`<span>${row.pendiente?'Pendiente':row.variable==='No considerar'?'No considerar':'Asignado'}</span>`:''}<small>${escape(association)}</small></td><td><select data-bank-field="variable" aria-label="Variable de ${escape(row.descripcion)}" ${disabled}>${variableOptions.map(o=>`<option value="${escape(o.value)}" ${(row.variable||'')===o.value?'selected':''}>${escape(o.label)}</option>`).join('')}</select>${suggestion?`<button type="button" class="bank-suggestion" data-suggestion="${escape(suggestion)}" ${disabled}>Sugerencia: ${escape(suggestion)} <span>· Aceptar</span></button>`:''}</td><td><select data-bank-field="mes" aria-label="Mes de ${escape(row.descripcion)}" ${disabled}>${optionsForMonth(row.fecha,row.mes)}</select></td></tr>`;
+    return `<tr data-bank-id="${escape(row.id)}" class="${row.registrado?'bank-registered':''}"><td><input data-bank-select type="checkbox" aria-label="Seleccionar ${escape(row.descripcion)}" ${selectedIds.has(row.id)?'checked':''} ${row.registrado?'disabled':disabled}></td><td>${escape(row.fecha.split('-').reverse().join('/'))}</td><td class="bank-description">${escape(row.descripcion)}<small>${escape([row.canal,row.documento].filter(Boolean).join(' · '))}</small></td><td class="numeric ${row.abono?'positive':''}">${row.abono?'+'+fmt.format(row.abono):'−'+fmt.format(row.cargo)}</td><td class="bank-review"><label><input data-bank-registered type="checkbox" aria-label="Ya registrado: ${escape(row.descripcion)}" ${row.registrado?'checked':''} ${disabled}>Ya registrado</label>${!row.registrado?`<span>${row.pendiente?(row.variable||suggestion?'Listo para cargar':'Sin asignar'):row.variable==='No considerar'?'No considerar':'Cargado'}</span>`:''}<small>${escape(association)}</small></td><td><select data-bank-field="variable" aria-label="Variable de ${escape(row.descripcion)}" ${disabled}>${variableOptions.map(o=>`<option value="${escape(o.value)}" ${shown===o.value?'selected':''}>${escape(o.label)}</option>`).join('')}</select>${suggestion?'<small class="bank-sugerida">Sugerida</small>':''}</td><td><select data-bank-field="mes" aria-label="Mes de ${escape(row.descripcion)}" ${disabled}>${optionsForMonth(row.fecha,row.mes)}</select></td></tr>`;
   }).join('')||`<tr><td colspan="7" class="empty-state">${snapshot.movimientos.length?(showAll?'No hay movimientos con estos filtros':'No hay movimientos pendientes'):'Sin movimientos recibidos'}</td></tr>`;
+  const listos=snapshot.movimientos.filter(row=>row.pendiente&&(row.variable||row.sugerida));
+  el('bankLoadAll').textContent=`Cargar movimientos (${listos.length})`;
+  el('bankLoadAll').disabled=!snapshot.canEdit||saving||!listos.length;
   el('bankCount').textContent=`${snapshot.pendientes} ${snapshot.pendientes===1?'pendiente':'pendientes'} · ${rows.length} ${rows.length===1?'visible':'visibles'}`;
   renderSelection();
   el('bankPage').textContent=`${rows.length?page+1:0} / ${Math.ceil(rows.length/pageSize)}`;
@@ -117,10 +114,19 @@ el('bankRows').addEventListener('change',event=>{
   }
   if(event.target.matches('[data-bank-registered]')){save(event.target.closest('tr').dataset.bankId,{registrado:event.target.checked});return;}
   const field=event.target.dataset.bankField;if(!field)return;
-  save(event.target.closest('tr').dataset.bankId,{[field]:field==='variable'?(event.target.value||null):event.target.value});
+  const id=event.target.closest('tr').dataset.bankId;
+  const row=snapshot.movimientos.find(r=>r.id===id);
+  const body={[field]:field==='variable'?(event.target.value||null):event.target.value};
+  if(row?.pendiente){body.por_cargar=true;if(field==='mes'&&!row.variable&&row.sugerida)body.variable=row.sugerida;}
+  save(id,body);
 });
-el('bankRows').addEventListener('click',event=>{
-  const button=event.target.closest('[data-suggestion]');if(button)save(button.closest('tr').dataset.bankId,{variable:button.dataset.suggestion});
+el('bankLoadAll').addEventListener('click',async()=>{
+  const listos=snapshot.movimientos.filter(row=>row.pendiente&&(row.variable||row.sugerida));
+  if(!listos.length)return;
+  const sinVariable=snapshot.movimientos.filter(row=>row.pendiente&&!row.variable&&!row.sugerida).length;
+  if(!confirm(`¿Cargar ${listos.length} ${listos.length===1?'movimiento':'movimientos'} al flujo?`+(sinVariable?`\n\n${sinVariable} sin variable se quedan en la lista.`:'')))return;
+  const ok=await mutate({cargar:listos.map(row=>({id:row.id,variable:row.variable||row.sugerida,mes:row.mes}))});
+  if(ok)message('bankSaveStatus',`${listos.length} ${listos.length===1?'movimiento cargado':'movimientos cargados'} al flujo`);
 });
 el('bankMonthFilter').addEventListener('change',()=>{page=0;render();});
 el('bankShowAll').addEventListener('change',()=>{page=0;render();});
@@ -144,7 +150,7 @@ el('bankBulkForm').addEventListener('submit',async event=>{
   const variable=el('bankBulkVariable').value,mes=el('bankBulkMonth').value;
   if(!variable||!mes)return;
   el('bankBulkSubmit').disabled=true;
-  const ok=await mutate({ids:[...selectedIds],variable,mes});
+  const ok=await mutate({ids:[...selectedIds],variable,mes,por_cargar:true});
   if(ok){selectedIds.clear();el('bankBulkDialog').close();render();}else{el('bankBulkSubmit').disabled=false;el('bankBulkError').textContent=el('bankSaveStatus').textContent;}
 });
 el('bankPrevious').addEventListener('click',()=>{page--;render();});
