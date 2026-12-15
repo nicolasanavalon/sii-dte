@@ -40,6 +40,10 @@ export function applyBankTotals(base, totals, state) {
   if (state && Number.isSafeInteger(state.saldo_contable)) {
     const month = bankMonthKey(state.actualizado.slice(0,7));
     if (next.months.includes(month)) { rows.get("Saldo banco real").values[month] = state.saldo_contable; affected.add(month); }
+    if (Number.isSafeInteger(state.ultimo_monto) && state.ultimo_mes && rows.has("Último dato cargado")) {
+      const mesUltimo = bankMonthKey(state.ultimo_mes);
+      if (next.months.includes(mesUltimo)) rows.get("Último dato cargado").values[mesUltimo] = state.ultimo_monto;
+    }
   }
   for (const month of next.months) {
     if (affected.has(month)) rows.get("Diferencia banco - teórico").values[month] = (rows.get("Saldo banco real").values[month] || 0) - (rows.get("Saldo acumulado teórico").values[month] || 0);
