@@ -39,13 +39,18 @@
   .cargando.oculto{opacity:0}
 
   /* ---------- Botón flotante con el logo: abre el menú ---------- */
-  #boton{position:fixed;z-index:30;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));
+  #boton,#botonNA{position:fixed;z-index:30;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));
     width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.92);
     -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
     box-shadow:0 6px 18px rgba(2,38,77,.22);display:flex;align-items:center;justify-content:center;
     cursor:pointer;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .15s}
-  #boton:active{transform:scale(.94)}
-  #boton img{width:32px;height:32px;object-fit:contain;pointer-events:none}
+  #botonNA{right:auto;left:calc(14px + env(safe-area-inset-left))}
+  #boton:active,#botonNA:active{transform:scale(.94)}
+  #boton img,#botonNA img{width:32px;height:32px;object-fit:contain;pointer-events:none}
+  #botonNA img{width:38px;height:38px}
+  /* el círculo de la empresa que estás viendo queda marcado con un anillo */
+  #boton.activo,#botonNA.activo{border:2px solid var(--navy)}
+  .empresas{display:none!important}
 
   /* ---------- Menú (sube desde abajo en el celular; panel en el computador) ---------- */
   #fondo{position:fixed;inset:0;z-index:40;background:rgba(10,20,35,.35);opacity:0;pointer-events:none;transition:opacity .2s}
@@ -120,6 +125,7 @@
       width:340px;border-radius:16px;transform:translateY(12px);opacity:0;pointer-events:none;
       transition:transform .2s ease,opacity .2s}
     body.abierto #menu{opacity:1;pointer-events:auto}
+    body.menu-na #menu{right:auto;left:calc(14px + env(safe-area-inset-left))}
     #fondo{background:transparent}
     .asa{display:none}
   }
@@ -134,7 +140,10 @@
   </div>
 </main>
 
-<button id="boton" type="button" aria-label="Menú de Platón" aria-expanded="false" aria-controls="menu">
+<button id="botonNA" type="button" aria-label="Menú NA · Personal" aria-expanded="false" aria-controls="menu">
+  <img src="logo-na.svg" alt="">
+</button>
+<button id="boton" type="button" aria-label="Menú de Platón (Anasep)" aria-expanded="false" aria-controls="menu">
   <img id="botonLogo" src="logo-simbolo.png" alt="">
 </button>
 
@@ -222,9 +231,18 @@ let actual = null;
 let empresaMenu = "anasep";   // empresa cuyos módulos se ven en el menú
 
 
+const botonNA = document.getElementById("botonNA");
 function menu(abre){
   document.body.classList.toggle("abierto", abre);
-  boton.setAttribute("aria-expanded", abre ? "true" : "false");
+  document.body.classList.toggle("menu-na", abre && empresaMenu === "na");
+  boton.setAttribute("aria-expanded", abre && empresaMenu !== "na" ? "true" : "false");
+  botonNA.setAttribute("aria-expanded", abre && empresaMenu === "na" ? "true" : "false");
+}
+/** Cada círculo abre el menú de su empresa: derecha Anasep, izquierda NA. Si ya estaba abierto ese, lo cierra. */
+function abrirEmpresa(e){
+  const abierto = document.body.classList.contains("abierto");
+  if (abierto && empresaMenu === e) return menu(false);
+  empresaMenu = e; pintarEmpresa(e); menu(true);
 }
 
 // Los módulos propios (rutas relativas) se piden siempre frescos: así el teléfono no muestra una versión vieja.
@@ -257,7 +275,8 @@ function ir(id){
   for (const [k, f] of Object.entries(marcos)) f.style.visibility = k === m.id ? "visible" : "hidden";
   abrir.href = m.url;
   document.title = (m.completo || m.nombre) + " · " + (m.empresa === "na" ? "NA" : "Platón");
-  document.getElementById("botonLogo").src = EMPRESAS[m.empresa].logo;
+  boton.classList.toggle("activo", m.empresa !== "na");
+  botonNA.classList.toggle("activo", m.empresa === "na");
   empresaMenu = m.empresa; pintarEmpresa(m.empresa);
   let f = marcos[m.id];
   if (!f){
@@ -303,7 +322,8 @@ for (const m of MODULOS){
   lista.append(b);
 }
 
-boton.onclick = () => menu(!document.body.classList.contains("abierto"));
+boton.onclick = () => abrirEmpresa("anasep");
+botonNA.onclick = () => abrirEmpresa("na");
 document.getElementById("fondo").onclick = () => menu(false);
 abrir.addEventListener("click", () => menu(false));
 document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
