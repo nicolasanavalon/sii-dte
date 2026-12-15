@@ -249,3 +249,7 @@ thead .selected-month{color:var(--ink);background:#ffd69b!important}
 
 /* Banco simplificado: sin saldos, sin corte visible y sin tabla de totales */
 .bank-balances,.bank-cutoff,.bank-totals-heading,.bank-totals-wrap{display:none!important}
+
+#bankView .bank-sugerida{display:block;margin-top:3px;font-size:11px;color:var(--green);font-weight:700}
+#bankLoadAll{margin-left:auto;background:var(--green,#1f7a55);color:#fff;border-color:transparent;font-weight:700}
+#bankLoadAll:disabled{opacity:.45}

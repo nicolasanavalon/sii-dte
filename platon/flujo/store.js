@@ -127,6 +127,34 @@
     }
     return -1;
   }
+  // Sugerencia de variable: aprende de lo que ya asignaste (lo más reciente manda) y, si no hay nada aprendido,
+  // usa reglas base por el nombre del movimiento.
+  const claveDesc = (d) => normal(d).replace(/[\d*#]+/g, " ").replace(/\s+/g, " ").trim();
+  const REGLAS = [
+    [/transbank/, "abono", "Ventas Transbank"],
+    [/deposito en efectivo/, "abono", "Ventas en efectivo"],
+    [/instituciones previsionales/, "cargo", "Imposiciones"],
+    [/parking|estacionamiento/, "cargo", "Estacionamientos"],
+    [/lider|hiper |jumbo|unimarc|santa isabel/, "cargo", "Super Casa"],
+    [/panificadora|bigger|icb|procesadora de alimentos|alimentos y frutos|agrosuper|bestfruit|bidfood|supplag|los cabros|dps chile|coca cola|lo valledo|frutalvento|arizona|surandes|comas ltda|plasticos/, "cargo", "Proveedores mercaderías"],
+  ];
+  function sugeridor(movs) {
+    const exacta = new Map(), suelta = new Map();
+    const ord = movs.filter((m) => m.variable && !m.por_cargar).sort((a, c) => a.fecha.localeCompare(c.fecha));
+    for (const m of ord) {   // de más antiguo a más nuevo: lo último que asignaste queda
+      const tipo = m.abono ? "abono" : "cargo", k = claveDesc(m.descripcion);
+      exacta.set(`${tipo}|${k}`, m.variable);
+      const corta = k.split(" ").slice(0, 3).join(" ");
+      suelta.set(`${tipo}|${corta}`, m.variable);
+    }
+    return (m) => {
+      const tipo = m.abono ? "abono" : "cargo", k = claveDesc(m.descripcion);
+      const v = exacta.get(`${tipo}|${k}`) || suelta.get(`${tipo}|${k.split(" ").slice(0, 3).join(" ")}`);
+      if (v) return v;
+      const regla = REGLAS.find(([re, t]) => t === tipo && re.test(k));
+      return regla ? regla[2] : null;
+    };
+  }
   function vistaBanco(b) {
     b = b || { estado: null, movimientos: [] };
     const orden = ordenar(b.movimientos);
@@ -145,11 +173,17 @@
           Math.abs(Date.parse(o.fecha) - t) <= 3 * 864e5);
         if (par) { registrado = true; motivo = "cruce"; asociado = { id: par.id, fecha: par.fecha, descripcion: par.descripcion, cargo: par.cargo, abono: par.abono, variable: par.variable }; }
       }
-      return { ...m, registrado, motivo, asociado, pendiente: !registrado && !m.variable };
+      // Pendiente = todavía no se carga al flujo (sin variable, o asignado pero sin tocar "Cargar movimientos").
+      const pendiente = !registrado && (!m.variable || m.por_cargar === true);
+      return { ...m, registrado, motivo, asociado, pendiente };
     });
+    const sugerir = sugeridor(movimientos);
+    for (const m of movimientos) {
+      m.sugerida = m.pendiente && !m.variable && !m.por_cargar ? sugerir(m) : null;
+    }
     const tot = new Map();
     for (const m of movimientos) {
-      if (m.registrado || !m.variable || m.variable === "No considerar") continue;
+      if (m.registrado || m.pendiente || !m.variable || m.variable === "No considerar") continue;
       const key = `${m.mes}|${m.variable}`;
       const t = tot.get(key) || { mes: m.mes, variable: m.variable, cargos: 0, abonos: 0 };
       t.cargos += m.cargo; t.abonos += m.abono; tot.set(key, t);
@@ -165,16 +199,29 @@
     return { estado, movimientos, totales: [...tot.values()].sort((a, c) => c.mes.localeCompare(a.mes) || a.variable.localeCompare(c.variable)),
       variables, canEdit: true, fecha_corte: manual || corteMov?.fecha || null, fecha_manual: b.fecha_manual || null,
       corte_detalle: corteMov ? `${corteMov.descripcion} · $${(corteMov.cargo || corteMov.abono).toLocaleString("es-CL")}` : (manual ? "fecha elegida a mano" : "sin calce con el flujo"),
-      pendientes: movimientos.filter((m) => m.pendiente).length, registrados: movimientos.filter((m) => m.registrado).length };
+      pendientes: movimientos.filter((m) => m.pendiente).length,
+      por_cargar: movimientos.filter((m) => m.pendiente && (m.variable || m.sugerida)).length, registrados: movimientos.filter((m) => m.registrado).length };
   }
   function cambioBanco(b, cuerpo) {
     if ("fecha_corte" in cuerpo) { b.fecha_corte = cuerpo.fecha_corte || null; return; }
+    if (Array.isArray(cuerpo.cargar)) {   // botón "Cargar movimientos": quedan en el flujo y salen de la lista
+      const porId = new Map(cuerpo.cargar.map((c) => [c.id, c]));
+      for (const m of b.movimientos) {
+        const c = porId.get(m.id);
+        if (!c || !c.variable) continue;
+        m.variable = c.variable;
+        if (/^\d{4}-\d{2}$/.test(c.mes || "")) m.mes = c.mes;
+        delete m.por_cargar;
+      }
+      return;
+    }
     const ids = new Set(cuerpo.ids || [cuerpo.id]);
     for (const m of b.movimientos) {
       if (!ids.has(m.id)) continue;
       if ("variable" in cuerpo) m.variable = cuerpo.variable || null;
       if ("mes" in cuerpo && /^\d{4}-\d{2}$/.test(cuerpo.mes)) m.mes = cuerpo.mes;
       if ("registrado" in cuerpo) m.registrado_manual = !!cuerpo.registrado;
+      if (cuerpo.por_cargar === true) m.por_cargar = true;
     }
   }
   // Fotos: une lo confirmado con lo guardado sin duplicar (misma fecha, monto, tipo y saldo si lo hay).
@@ -303,7 +350,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261214-gh6";
+    const v = "?v=20261214-gh7";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);

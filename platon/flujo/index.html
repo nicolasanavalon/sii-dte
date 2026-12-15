@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#101820" />
     <title>Flujo de caja ANASEP</title>
     <meta name="description" content="Flujo de caja completo ANASEP / Platón desde octubre 2023." />
-    <link rel="stylesheet" href="./styles.css?v=20261214-gh6" />
+    <link rel="stylesheet" href="./styles.css?v=20261214-gh7" />
   </head>
   <body>
     <main class="shell">
@@ -35,7 +35,7 @@
         <p id="bankPhotoStatus" class="bank-status" role="status" aria-live="polite"></p><button id="bankPhotoBackup" type="button" hidden>Descargar respaldo</button>
         <div class="bank-cutoff"><strong>Flujo registrado hasta: <span id="bankCutoffLabel">—</span></strong><label>Cambiar fecha de corte<input id="bankCutoff" type="date" aria-label="Fecha de corte del flujo" disabled></label></div>
         <div class="bank-filters"><label>Mes asignado<select id="bankMonthFilter" aria-label="Filtrar por mes asignado"><option value="">Todos los meses</option></select></label><label class="bank-checkbox"><input id="bankShowAll" type="checkbox" role="switch">Ver todos</label><span id="bankCount"></span></div>
-        <div class="bank-bulk"><span id="bankSelectedCount">0 seleccionados</span><button id="bankAssignSelected" type="button" disabled>Asignar seleccionados</button></div>
+        <div class="bank-bulk"><span id="bankSelectedCount">0 seleccionados</span><button id="bankAssignSelected" type="button" disabled>Asignar seleccionados</button><button id="bankLoadAll" class="primary" type="button" disabled>Cargar movimientos (0)</button></div>
         <p id="bankSaveStatus" class="bank-status" role="status" aria-live="polite">Cargando movimientos…</p>
         <div class="bank-table-wrap"><table class="bank-table" aria-label="Movimientos bancarios"><thead><tr><th><input id="bankSelectPage" type="checkbox" aria-label="Seleccionar pendientes de esta página" title="Seleccionar pendientes de esta página"></th><th>Fecha</th><th>Descripción</th><th>Monto</th><th>Estado</th><th>Variable</th><th>Mes asignado</th></tr></thead><tbody id="bankRows"></tbody></table></div>
         <div class="bank-pagination"><button id="bankPrevious" type="button" aria-label="Página anterior">Anterior</button><span id="bankPage"></span><button id="bankNext" type="button" aria-label="Página siguiente">Siguiente</button></div>
@@ -137,6 +137,6 @@
         <button id="accesoOlvidar" type="button" class="acceso-olvidar" hidden>Usar otra llave</button>
       </form>
     </section>
-    <script src="./store.js?v=20261214-gh6"></script>
+    <script src="./store.js?v=20261214-gh7"></script>
   </body>
 </html>
