@@ -10,7 +10,7 @@ const deb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const comandos = document.querySelector(".bank-commands");
-comandos.insertAdjacentHTML("afterbegin", `<button id="bancoActualizar" type="button">Actualizar ahora</button><button id="bancoClave" type="button">Clave banco</button>`);
+comandos.insertAdjacentHTML("afterbegin", `<button id="bancoActualizar" type="button">Actualizar ahora</button><button id="bancoClave" type="button">Clave banco</button><button id="bancoAvisos" type="button">Face ID y aviso 7:00</button>`);
 document.body.insertAdjacentHTML("beforeend", `
 <dialog id="bancoClaveDialog" aria-labelledby="bancoClaveTitulo"><form id="bancoClaveForm" method="dialog">
   <h3 id="bancoClaveTitulo">Clave del Banco de Chile Empresas</h3>
@@ -19,7 +19,15 @@ document.body.insertAdjacentHTML("beforeend", `
   <label>Clave<input id="bancoPass" type="password" autocomplete="off"></label>
   <p id="bancoClaveError" class="acceso-error" role="alert"></p>
   <div class="dialog-actions"><button id="bancoClaveBorrar" type="button">Borrar clave guardada</button><button id="bancoClaveCancelar" type="button">Cancelar</button><button type="submit">Guardar</button></div>
-</form></dialog>`);
+</form></dialog>
+<dialog id="bancoAvisosDialog" aria-labelledby="bancoAvisosTitulo"><form method="dialog">
+  <h3 id="bancoAvisosTitulo">Face ID y aviso de las 7:00</h3>
+  <div class="fila"><div><strong>Face ID</strong><small id="bancoFaceEstado"></small></div><button id="bancoFaceBoton" type="button"></button></div>
+  <div class="fila"><div><strong>Aviso diario</strong><small id="bancoAvisoEstado">Cada mañana te llega una notificación; la tocas, confirmas con Face ID y puedes cerrar.</small></div><button id="bancoAvisoBoton" type="button">Activar</button></div>
+  <p id="bancoAvisosError" class="acceso-error" role="alert"></p>
+  <div class="dialog-actions"><button type="submit">Cerrar</button></div>
+</form></dialog>
+<div id="avisoBanco" class="aviso-banco" role="status" hidden></div>`);
 
 const estado = (texto, error = false) => { const e = $("bankPhotoStatus"); e.textContent = texto; e.dataset.error = String(error); };
 function abrirClave() {
@@ -73,11 +81,11 @@ $("bancoActualizar").addEventListener("click", async () => {
         estado("Enviando tu clave cifrada (solo sirve para esta entrada)…");
         await F.crearArchivo(`pedidos/${pedido}-sobre.json`, await cifrar(p.pub, pedido, cred), "Pedido banco: sobre cifrado");
         sobreEnviado = true;
-        estado("Entrando al banco…");
+        estado("Clave enviada. Ya puedes cerrar la app: la actualización sigue sola.");
       }
       if (p.etapa !== etapaVista) {
         etapaVista = p.etapa;
-        if (p.etapa === "entrando") estado("Entrando al banco…");
+        if (p.etapa === "entrando") estado("Entrando al banco… (ya puedes cerrar la app)");
         if (p.etapa === "descargando") estado("Descargando movimientos…");
       }
       if (p.etapa === "listo") {
@@ -94,3 +102,70 @@ $("bancoActualizar").addEventListener("click", async () => {
     ocupado = false; $("bancoActualizar").disabled = false;
   }
 });
+
+// ------------------------------------------------------------------ Face ID y aviso diario
+const avisoArriba = (texto, error = false, ms = 0) => {
+  const a = $("avisoBanco"); a.textContent = texto; a.dataset.error = String(error); a.hidden = false;
+  if (ms) setTimeout(() => { a.hidden = true; }, ms);
+};
+function pintarAvisos() {
+  const hay = F.tieneFaceId();
+  $("bancoFaceEstado").textContent = hay ? "Activado: entras al Flujo y confirmas el banco sin escribir el PIN." : "Entra al Flujo y confirma el banco mirando el teléfono.";
+  $("bancoFaceBoton").textContent = hay ? "Desactivar" : "Activar";
+  const permiso = window.Notification?.permission;
+  $("bancoAvisoBoton").textContent = permiso === "granted" ? "Volver a activar" : "Activar";
+}
+$("bancoAvisos").addEventListener("click", () => { $("bancoAvisosError").textContent = ""; pintarAvisos(); $("bancoAvisosDialog").showModal(); });
+$("bancoFaceBoton").addEventListener("click", async () => {
+  $("bancoAvisosError").textContent = "";
+  try {
+    if (F.tieneFaceId()) { F.borrarFaceId(); }
+    else { await F.activarFaceId(); }
+  } catch (e) { $("bancoAvisosError").textContent = e.name === "NotAllowedError" ? "Se canceló Face ID." : e.message; }
+  pintarAvisos();
+});
+const deb64url = (t) => deb64(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4));
+$("bancoAvisoBoton").addEventListener("click", async () => {
+  $("bancoAvisosError").textContent = "";
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !window.Notification)
+      throw new Error("Para recibir avisos, abre Platón desde su ícono en la pantalla de inicio (no desde Safari).");
+    const permiso = await Notification.requestPermission();
+    if (permiso !== "granted") throw new Error("No se dio permiso para notificaciones. Actívalo en Ajustes → Notificaciones → Platón.");
+    const vapid = await F.leerArchivo("avisos/vapid.json");
+    if (!vapid?.publica) throw new Error("Falta la llave de avisos en el repositorio privado.");
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deb64url(vapid.publica) });
+    await F.guardarSuscripcion(sub.toJSON());
+    $("bancoAvisoEstado").textContent = "Activado en este teléfono. Mañana a las 7:00 te llega el primer aviso.";
+  } catch (e) { $("bancoAvisosError").textContent = e.message; }
+  pintarAvisos();
+});
+
+// Al abrir el Flujo: si hay un aviso de la mañana esperando, se manda la clave cifrada al tiro y se puede cerrar.
+async function seguir(pedido) {
+  const fin = Date.now() + 6 * 60000;
+  while (Date.now() < fin) {
+    await espera(5000);
+    let p = null; try { p = await F.leerArchivo(`pedidos/${pedido}.json`); } catch { continue; }
+    if (p?.etapa === "listo") { avisoArriba(`Banco actualizado: ${p.nuevos} movimientos nuevos.`, false, 8000); $("bankViewButton").click(); return; }
+    if (p?.etapa === "error") { avisoArriba(p.mensaje || "No se pudo actualizar el banco.", true, 10000); return; }
+  }
+}
+async function revisarAviso() {
+  let a = null;
+  try { a = await F.leerArchivo("pedidos/actual.json"); } catch { return; }
+  if (!a?.pedido || !a.vence || Date.parse(a.vence) < Date.now()) return;
+  const p = await F.leerArchivo(`pedidos/${a.pedido}.json`);
+  if (p?.etapa !== "esperando-sobre" || !p.pub) return;
+  if (await F.leerArchivo(`pedidos/${a.pedido}-sobre.json`)) return;
+  if (!F.tieneClaveBanco()) { avisoArriba("Llegó el aviso del banco, pero falta guardar la clave del banco en este teléfono (botón “Clave banco”).", true); return; }
+  try {
+    const cred = await F.claveBanco();
+    await F.crearArchivo(`pedidos/${a.pedido}-sobre.json`, await cifrar(p.pub, a.pedido, cred), "Pedido banco: sobre cifrado (aviso)");
+    avisoArriba("Listo ✓ El banco se está actualizando solo. Ya puedes cerrar la app.", false, 12000);
+    seguir(a.pedido);
+  } catch (e) { avisoArriba(e.message, true, 10000); }
+}
+revisarAviso();

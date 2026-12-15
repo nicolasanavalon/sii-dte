@@ -2,7 +2,7 @@
 <html lang="es-CL">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <!-- App en la pantalla de inicio (iPhone, Android y computador) -->
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-180.png">
@@ -218,7 +218,7 @@ function crearMarco(m){
   const f = document.createElement("iframe");
   f.title = m.completo || m.nombre;
   f.src = urlModulo(m);
-  f.allow = "clipboard-write; fullscreen";
+  f.allow = "clipboard-write; fullscreen; publickey-credentials-get; publickey-credentials-create";
   f.addEventListener("load", () => {
     f.classList.add("listo");
     if (actual === m.id) cargando.classList.add("oculto");
