@@ -204,8 +204,8 @@ const MODULOS = [
   { id: "remuneraciones", nombre: "Remuneraciones", url: "remuneraciones.html",
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 11h5M17 15h5M19.5 8v10"/></svg>' },
   // ---- NA · Personal ----
-  { id: "na-reportes", empresa: "na", nombre: "Reportes", completo: "Reportes personales", url: "na/index.html",
-    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>' },
+  { id: "na-peso", empresa: "na", nombre: "Peso", completo: "Curva de peso", url: "na/peso.html",
+    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M8 9a5 5 0 0 1 8 0"/><path d="M12 9l1.5-2"/></svg>' },
 ];
 for (const m of MODULOS) m.empresa = m.empresa || "anasep";
 const DENTRO = MODULOS.filter(m => !m.aparte);   // los que se muestran dentro de la app

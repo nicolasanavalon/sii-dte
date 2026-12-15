@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f9fc">
+<title>Curva de peso</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* NA · Curva de peso. Los datos viven en el repositorio privado (personal/peso.json); esta página pública no trae ninguno. */
+:root{
+  --bg:#f7f9fc; --surface:#ffffff; --fg:#141a2b; --muted:#5d6782; --line:#dfe4ef; --grid:#e9edf5;
+  --target:#2346d8; --target-soft:rgba(35,70,216,.10); --actual:#141a2b;
+  --over:#d6372f; --over-soft:rgba(214,55,47,.12); --under:#178a52; --under-soft:rgba(23,138,82,.12);
+  color-scheme:light;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --ink:#101820;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+.wrap{max-width:860px;margin:0 auto;padding-block:calc(env(safe-area-inset-top,0px) + 20px) 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:22px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;letter-spacing:-.02em;text-wrap:balance}
+h2{font-family:var(--display);font-weight:600;font-size:19px;margin:0;letter-spacing:-.01em}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tile{background:var(--surface);padding:14px 16px;display:grid;gap:2px;min-width:0}
+.tile .v{font-family:var(--mono);font-weight:600;font-size:24px;line-height:1.2}
+.tile .s{font-size:12.5px;color:var(--muted)}
+.over{color:var(--over)} .under{color:var(--under)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;min-width:0}
+.panel-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.weeknav{display:flex;align-items:center;gap:6px}
+button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:7px 12px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--target);outline-offset:2px}
+button.primary{background:var(--target);border-color:var(--target);color:var(--surface);font-weight:600}
+button.icon{padding:5px 10px;font-family:var(--mono)}
+button:disabled{opacity:.5}
+.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart text{fill:var(--muted);font-family:var(--body);font-size:12px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid currentColor}
+form.add{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:grid;gap:4px;font-size:12.5px;color:var(--muted);font-weight:500}
+input{font:inherit;font-family:var(--mono);padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--fg);width:150px;max-width:100%}
+.targets{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.targets input{width:100%;padding:7px 6px;text-align:center}
+.note{font-size:13px;color:var(--muted);margin:0}
+.status{font-size:13px;font-weight:500;min-height:1.2em}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid var(--grid)}
+td.r,th.r{text-align:right}
+.del{border:none;background:none;color:var(--muted);padding:2px 6px}
+.empty{color:var(--muted);font-size:14px;padding:8px 0}
+.cargando{padding:40px 16px;text-align:center;color:var(--muted)}
+[hidden]{display:none!important}
+@media (max-width:640px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.targets{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (pointer:coarse){input{font-size:16px}}
+/* acceso (mismo que el Flujo: misma llave, PIN y Face ID de este teléfono) */
+.acceso{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(16,24,32,.55);backdrop-filter:blur(6px)}
+.acceso-card{width:min(380px,100%);display:grid;gap:12px;padding:22px;border-radius:16px;background:#fff;color:#101820;box-shadow:0 20px 50px rgba(0,0,0,.25);font-family:system-ui,-apple-system,sans-serif}
+.acceso-card h2{margin:0;font-size:1.25rem;font-family:inherit}
+.acceso-card label{display:grid;gap:6px;font-weight:600;font-size:.9rem;color:#101820}
+.acceso-card input{font:inherit;font-size:1.1rem;padding:10px 12px;border:1px solid #c9d1d9;border-radius:10px;width:100%;background:#fff}
+.acceso-card button{font:inherit;font-weight:700;padding:11px;border:0;border-radius:10px;background:#101820;color:#fff}
+.acceso-card .acceso-olvidar{background:transparent;color:#5b6670;font-weight:500;text-decoration:underline}
+.acceso-nota{margin:0;color:#5b6670;font-size:.85rem}
+.acceso-error{margin:0;min-height:1em;color:#b42318;font-size:.9rem}
+.acceso-faceid{height:52px;border-radius:14px!important;font-weight:800;font-size:16px}
+</style>
+</head>
+<body>
+<div id="root"><p class="cargando" id="subtitle">Ingresa tu PIN para ver tu peso</p></div>
+<span id="statusText" hidden></span>
+
+<section id="acceso" class="acceso" hidden>
+  <form id="accesoForm" class="acceso-card" autocomplete="off">
+    <h2 id="accesoTitulo">Ingresa tu PIN</h2>
+    <p class="acceso-nota">Tus datos personales están en un repositorio privado. Se abren con la misma llave, PIN y Face ID del Flujo de caja.</p>
+    <button id="accesoFaceId" type="button" class="acceso-faceid" hidden>Entrar con Face ID</button>
+    <label id="accesoNueva">Llave de GitHub (github_pat_…)<input id="accesoLlave" type="password" autocomplete="off" spellcheck="false"></label>
+    <label>PIN<input id="accesoPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
+    <label id="accesoPin2Label">Repite el PIN<input id="accesoPin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
+    <p id="accesoError" class="acceso-error" role="alert"></p>
+    <button id="accesoEntrar" type="submit">Entrar</button>
+    <button id="accesoOlvidar" type="button" class="acceso-olvidar" hidden>Usar otra llave</button>
+  </form>
+</section>
+
+<script>
+window.ARRANQUE_PRIVADO = async function ({ leer, cambiar }) {
+const RUTA = "personal/peso.json";
+const DAYS=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
+const SHORT=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"];
+const VACIO={target:[72,72,72,72,72,72,72],entries:[]};
+document.getElementById('root').innerHTML='<p class="cargando">Cargando…</p>';
+let state=structuredClone((await leer(RUTA))||VACIO);
+state.entries.sort((a,b)=>a.d<b.d?-1:1);
+let weekOffset=0, guardando=false;
+
+const fmt=(n,d=1)=>n.toFixed(d).replace('.',',');
+const sign=n=>(n>0?'+':n<0?'−':'±')+fmt(Math.abs(n));
+const iso=dt=>dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const wd=s=>(parse(s).getDay()+6)%7;
+const targetFor=s=>state.target[wd(s)];
+const diffOf=e=>e.w-targetFor(e.d);
+const cls=v=>v>0.05?'over':v<-0.05?'under':'';
+const longDate=s=>{const d=parse(s);return DAYS[wd(s)]+' '+d.getDate()+'/'+(d.getMonth()+1)};
+function monday(offset){const t=new Date();t.setHours(0,0,0,0);t.setDate(t.getDate()-((t.getDay()+6)%7)+offset*7);return t}
+
+function trend(){
+  const last=state.entries.slice(-7);
+  if(last.length<3)return null;
+  const xs=last.map(e=>parse(e.d).getTime()/864e5), ys=last.map(diffOf);
+  const mx=xs.reduce((a,b)=>a+b)/xs.length, my=ys.reduce((a,b)=>a+b)/ys.length;
+  let num=0,den=0;xs.forEach((x,i)=>{num+=(x-mx)*(ys[i]-my);den+=(x-mx)**2});
+  return {slope:den?num/den:0, avg:my};
+}
+
+function chartW(){const r=document.getElementById('root');return Math.max(330,Math.min(760,(r.clientWidth||760)-70))}
+function weekChart(){
+  const m=monday(weekOffset), days=[...Array(7)].map((_,i)=>{const d=new Date(m);d.setDate(m.getDate()+i);return iso(d)});
+  const byDay=Object.fromEntries(state.entries.map(e=>[e.d,e.w]));
+  const vals=[...state.target,...days.map(d=>byDay[d]).filter(v=>v!=null)];
+  let lo=Math.floor((Math.min(...vals)-0.3)*2)/2, hi=Math.ceil((Math.max(...vals)+0.3)*2)/2;
+  const W=chartW(),narrow=W<500,PH=narrow?250:290,H=PH+112,L=narrow?50:56,R=12,T=30,B=12;
+  const x=i=>L+(W-L-R)*(i+.5)/7, y=v=>T+(PH-T-B)*(hi-v)/(hi-lo), cw=(W-L-R)/7;
+  const today=iso(new Date());
+  let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Peso diario frente a curva objetivo">`;
+  const ti=days.indexOf(today);
+  if(ti>=0)s+=`<rect x="${x(ti)-cw/2}" y="${T-24}" width="${cw}" height="${H-T+22}" rx="8" fill="var(--target-soft)"/>`;
+  for(let v=lo;v<=hi+1e-9;v+=0.5){s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" fill="none"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" class="num">${fmt(v)}</text>`}
+  days.forEach((d,i)=>{const w=byDay[d];if(w==null)return;const t=state.target[i],df=w-t,c=df>0.05?'var(--over)':df<-0.05?'var(--under)':'var(--muted)',sf=df>0.05?'var(--over-soft)':df<-0.05?'var(--under-soft)':'var(--grid)';
+    s+=`<rect x="${x(i)-cw*.22}" y="${Math.min(y(w),y(t))}" width="${cw*.44}" height="${Math.max(Math.abs(y(w)-y(t)),2)}" rx="3" fill="${sf}" stroke="${c}" stroke-opacity=".5"/>`});
+  s+=`<polyline fill="none" stroke="var(--target)" stroke-width="2.5" stroke-linejoin="round" points="${state.target.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`;
+  state.target.forEach((v,i)=>{s+=`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="var(--surface)" stroke="var(--target)" stroke-width="2"/>`});
+  const pts=days.map((d,i)=>byDay[d]!=null?{x:x(i),y:y(byDay[d]),w:byDay[d],df:byDay[d]-state.target[i]}:null).filter(Boolean);
+  if(pts.length>1)s+=`<polyline fill="none" stroke="var(--actual)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>p.x+','+p.y).join(' ')}"/>`;
+  pts.forEach(p=>{s+=`<circle cx="${p.x}" cy="${p.y}" r="5.5" fill="var(--actual)" stroke="var(--surface)" stroke-width="2"/>`});
+  pts.forEach(p=>{const pw=narrow?38:46,ph=narrow?19:22,up=p.df>=0||p.y+14+ph>PH,py=up?p.y-12-ph:p.y+12;
+    s+=`<rect x="${p.x-pw/2}" y="${py}" width="${pw}" height="${ph}" rx="${ph/2}" fill="var(--actual)"/><text x="${p.x}" y="${py+ph/2+4.5}" text-anchor="middle" class="num" style="fill:var(--surface);font-weight:600;font-size:${narrow?12:13.5}px">${fmt(p.w)}</text>`});
+  const r0=PH+20;
+  s+=`<line x1="${L}" x2="${W-R}" y1="${PH}" y2="${PH}" stroke="var(--line)" fill="none"/>`;
+  [['Peso','var(--fg)'],['Obj.','var(--target)'],['Dif.','var(--muted)']].forEach(([t,c],k)=>{s+=`<text x="${L-8}" y="${r0+28+k*22}" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:${c}">${t}</text>`});
+  days.forEach((d,i)=>{const pd=parse(d),isT=d===today,w=byDay[d],t=state.target[i];
+    s+=`<text x="${x(i)}" y="${r0}" text-anchor="middle" style="${isT?'fill:var(--fg);font-weight:700':'font-weight:500'}">${SHORT[i]} ${pd.getDate()}/${pd.getMonth()+1}</text>`.replace(`${SHORT[i]} `,narrow?`${SHORT[i]}</text><text x="${x(i)}" y="${r0+13}" text-anchor="middle" style="font-size:10.5px">`:`${SHORT[i]} `);
+    const fs=narrow?12:13.5, base=r0+28;
+    s+=`<text x="${x(i)}" y="${base}" text-anchor="middle" class="num" style="fill:var(--fg);font-weight:600;font-size:${fs}px">${w!=null?fmt(w):'·'}</text>`;
+    s+=`<text x="${x(i)}" y="${base+22}" text-anchor="middle" class="num" style="fill:var(--target);font-size:${fs}px">${fmt(t)}</text>`;
+    if(w!=null){const df=w-t,c=df>0.05?'var(--over)':df<-0.05?'var(--under)':'var(--muted)';s+=`<text x="${x(i)}" y="${base+44}" text-anchor="middle" class="num" style="fill:${c};font-weight:600;font-size:${fs}px">${sign(df)}</text>`}
+    else s+=`<text x="${x(i)}" y="${base+44}" text-anchor="middle" style="fill:var(--muted)">·</text>`});
+  return s+'</svg>';
+}
+
+function movAvg(ds){return ds.map((_,i)=>{const w=ds.slice(Math.max(0,i-2),i+1);return w.reduce((a,b)=>a+b)/w.length})}
+function diffChart(){
+  const es=state.entries.slice(-28);
+  if(!es.length)return '<p class="empty">Aquí aparecerá la diferencia diaria con el objetivo en cuanto registres tu primer peso.</p>';
+  const ds=es.map(diffOf), ma=movAvg(ds), n=es.length;
+  const hi=Math.max(0.5,Math.ceil((Math.max(0,...ds)+0.15)*2)/2), lo=Math.min(-0.5,Math.floor((Math.min(0,...ds)-0.15)*2)/2);
+  const W=chartW(),narrow=W<500,PH=narrow?200:230,H=PH+104,L=narrow?50:56,R=12,T=22,B=8,bw=(W-L-R)/Math.max(n,7);
+  const x=i=>L+bw*(i+.5), y=v=>T+(PH-T-B)*(hi-v)/(hi-lo);
+  const every=n<=10?1:Math.ceil(n/(narrow?7:12)), showLbl=i=>i===n-1||(n-1-i)%every===0;
+  let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diferencia diaria en kg y media de 3 días">`;
+  for(let v=lo;v<=hi+1e-9;v+=0.5){s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v)<1e-9?'var(--muted)':'var(--grid)'}" fill="none"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" class="num">${v>0?'+':''}${fmt(v)}</text>`}
+  es.forEach((e,i)=>{const d=ds[i],c=d>0.05?'var(--over)':d<-0.05?'var(--under)':'var(--muted)';const y0=y(0),y1=y(d);
+    s+=`<rect class="bar" x="${x(i)-bw*.3}" y="${Math.min(y0,y1)}" width="${bw*.6}" height="${Math.max(Math.abs(y1-y0),1.5)}" rx="3" fill="${c}" fill-opacity=".85"><title>${longDate(e.d)}: ${sign(d)} kg · media 3 días ${sign(ma[i])} kg</title></rect>`;
+  });
+  if(n>=2){s+=`<polyline fill="none" stroke="var(--target)" stroke-width="2.5" stroke-linejoin="round" points="${ma.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`;
+    ma.forEach((v,i)=>{s+=`<circle cx="${x(i)}" cy="${y(v)}" r="${i===n-1?5:3}" fill="${i===n-1?'var(--target)':'var(--surface)'}" stroke="var(--target)" stroke-width="2"/>`})}
+  const r0=PH+18;
+  if(showLbl(n-1))s+=`<rect x="${x(n-1)-bw/2}" y="${r0-14}" width="${bw}" height="88" rx="6" fill="var(--target-soft)"/>`;
+  s+=`<text x="${L-8}" y="${r0+22}" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--muted)">Día</text><text x="${L-8}" y="${r0+44}" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--target)">Media</text><text x="${L-8}" y="${r0+66}" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--muted)">vs media</text>`;
+  es.forEach((e,i)=>{if(!showLbl(i))return;const pd=parse(e.d),last=i===n-1,fs=bw<40?11:12.5,d=ds[i],c=d>0.05?'var(--over)':d<-0.05?'var(--under)':'var(--muted)';
+    s+=`<text x="${x(i)}" y="${r0}" text-anchor="middle" style="font-size:11px;${last?'fill:var(--fg);font-weight:700':''}">${bw<44?pd.getDate():pd.getDate()+'/'+(pd.getMonth()+1)}</text>`;
+    s+=`<text x="${x(i)}" y="${r0+22}" text-anchor="middle" class="num" style="fill:${c};font-weight:600;font-size:${fs}px">${sign(d)}</text>`;
+    s+=`<text x="${x(i)}" y="${r0+44}" text-anchor="middle" class="num" style="fill:var(--target);font-weight:${last?700:600};font-size:${fs}px">${sign(ma[i])}</text>`;
+    const vm=Math.round(d*10)/10-Math.round(ma[i]*10)/10,vc=vm>0.05?'var(--over)':vm<-0.05?'var(--under)':'var(--muted)';
+    s+=`<text x="${x(i)}" y="${r0+66}" text-anchor="middle" class="num" style="fill:${vc};font-weight:${last?700:600};font-size:${fs}px">${sign(vm)}</text>`});
+  return s+'</svg>';
+}
+
+function render(msg,c){
+  const last=state.entries[state.entries.length-1];
+  const today=iso(new Date());
+  const tr=trend();
+  let trendChip='<span class="chip" style="color:var(--muted)">Faltan datos para la tendencia</span>';
+  if(tr){const k=tr.slope*7;
+    trendChip=tr.slope<-0.01?`<span class="chip under">↘ Mejorando · ${sign(k)} kg/semana</span>`:tr.slope>0.01?`<span class="chip over">↗ Empeorando · ${sign(k)} kg/semana</span>`:`<span class="chip" style="color:var(--muted)">→ Estable</span>`}
+  const m=monday(weekOffset),sun=new Date(m);sun.setDate(m.getDate()+6);
+  const weekLabel=weekOffset===0?'Esta semana':`${m.getDate()}/${m.getMonth()+1} – ${sun.getDate()}/${sun.getMonth()+1}`;
+  const ld=last?diffOf(last):null;
+  const maNow=state.entries.length?movAvg(state.entries.slice(-3).map(diffOf)).pop():null;
+  const hasToday=state.entries.some(e=>e.d===today);
+  const r=document.getElementById('root');
+  r.innerHTML=`<div class="wrap">
+<header><div><div class="eyebrow">NA · Seguimiento diario</div><h1>Curva objetivo vs. peso diario</h1></div>${trendChip}</header>
+<section class="panel" id="addpanel">
+ <h2>Registrar peso</h2>
+ <form class="add" id="addform">
+  <label for="f-date">Fecha<input id="f-date" type="date" value="${today}" required></label>
+  <label for="f-weight">Peso (kg)<input id="f-weight" type="text" inputmode="decimal" placeholder="72,4" required autocomplete="off"></label>
+  <button class="primary" type="submit">Guardar peso</button>
+ </form>
+ <div class="status ${c||''}" id="status" role="status">${msg||(hasToday?'':'Todavía no registras el peso de hoy.')}</div>
+</section>
+<section class="tiles" aria-label="Resumen">
+ <div class="tile"><span class="eyebrow">Último peso</span><span class="v">${last?fmt(last.w)+' kg':'—'}</span><span class="s">${last?longDate(last.d):'Sin registros'}</span></div>
+ <div class="tile"><span class="eyebrow">Objetivo ese día</span><span class="v" style="color:var(--target)">${last?fmt(targetFor(last.d))+' kg':fmt(targetFor(today))+' kg'}</span><span class="s">${last?DAYS[wd(last.d)]:'Hoy, '+DAYS[wd(today)].toLowerCase()}</span></div>
+ <div class="tile"><span class="eyebrow">Diferencia</span><span class="v ${ld!=null?cls(ld):''}">${ld!=null?sign(ld)+' kg':'—'}</span><span class="s">${ld==null?'':ld>0.05?'Por encima del objetivo':ld<-0.05?'Por debajo del objetivo':'En el objetivo'}</span></div>
+ <div class="tile"><span class="eyebrow">Media 7 registros</span><span class="v ${tr?cls(tr.avg):''}">${tr?sign(tr.avg)+' kg':'—'}</span><span class="s">Diferencia media</span></div>
+</section>
+<section class="panel">
+ <div class="panel-head"><h2>${weekLabel}</h2><div class="weeknav"><button class="icon" id="prev" aria-label="Semana anterior">‹</button><button id="now" ${weekOffset===0?'disabled':''}>Hoy</button><button class="icon" id="next" aria-label="Semana siguiente">›</button></div></div>
+ ${weekChart()}
+ <div class="legend"><span><i style="background:var(--target)"></i>Curva objetivo</span><span><i style="background:var(--actual)"></i>Peso diario</span><span><i style="background:var(--over);height:10px;width:10px"></i>Sobre objetivo</span><span><i style="background:var(--under);height:10px;width:10px"></i>Bajo objetivo</span></div>
+</section>
+<section class="panel">
+ <div class="panel-head"><h2>Diferencia diaria (kg)</h2>${maNow!=null?`<span class="chip" style="color:var(--target)">Media 3 días: <span class="num">${sign(maNow)} kg</span></span>`:''}</div>
+ <div class="legend"><span><i style="background:var(--over);height:10px;width:10px"></i><i style="background:var(--under);height:10px;width:10px;margin-left:-4px"></i>Diferencia del día</span><span><i style="background:var(--target)"></i>Media de los últimos 3 días</span></div>
+ <p class="note">«vs media» es la diferencia del día menos la media: en verde si ese día quedaste por debajo de la media y en rojo si quedaste por encima.</p>
+ ${diffChart()}
+</section>
+<section class="panel">
+ <div class="panel-head"><h2>Curva objetivo semanal</h2><button id="savetargets" type="button">Guardar objetivo</button></div>
+ <div class="targets">${state.target.map((v,i)=>`<label for="t-${i}">${SHORT[i]}<input id="t-${i}" type="text" inputmode="decimal" value="${fmt(v)}"></label>`).join('')}</div>
+</section>
+<section class="panel">
+ <h2>Registro</h2>
+ ${state.entries.length?`<div class="tablewrap"><table><thead><tr><th>Fecha</th><th class="r">Peso</th><th class="r">Objetivo</th><th class="r">Diferencia</th><th></th></tr></thead><tbody>${state.entries.slice().reverse().map(e=>{const d=diffOf(e);return `<tr><td>${longDate(e.d)}</td><td class="r num">${fmt(e.w)}</td><td class="r num" style="color:var(--target)">${fmt(targetFor(e.d))}</td><td class="r num ${cls(d)}">${sign(d)}</td><td class="r"><button class="del" data-d="${e.d}" aria-label="Borrar ${longDate(e.d)}">✕</button></td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Todavía no hay pesos. Usa el formulario de arriba para añadir el de hoy.</p>'}
+</section>
+</div>`;
+  r.querySelector('#prev').onclick=()=>{weekOffset--;render()};
+  r.querySelector('#next').onclick=()=>{weekOffset++;render()};
+  r.querySelector('#now').onclick=()=>{weekOffset=0;render()};
+  r.querySelector('#addform').onsubmit=ev=>{ev.preventDefault();const d=r.querySelector('#f-date').value;const w=parseFloat(r.querySelector('#f-weight').value.replace(',','.'));
+    if(!d||!(w>20&&w<400)){setStatus('Escribe un peso válido en kg, por ejemplo 72,4.','over');return}
+    const kg=Math.round(w*10)/10;
+    document.activeElement?.blur();
+    save('Peso guardado ✓',x=>{x.entries=x.entries.filter(e=>e.d!==d);x.entries.push({d,w:kg});x.entries.sort((a,b)=>a.d<b.d?-1:1)})};
+  r.querySelectorAll('.del').forEach(b=>b.onclick=()=>{if(b.dataset.confirm){const d=b.dataset.d;save('Registro borrado.',x=>{x.entries=x.entries.filter(e=>e.d!==d)})}else{b.dataset.confirm='1';b.textContent='¿Borrar?';b.style.color='var(--over)'}});
+  r.querySelector('#savetargets').onclick=()=>{const t=state.target.map((_,i)=>parseFloat(r.querySelector('#t-'+i).value.replace(',','.')));
+    if(t.some(v=>!(v>20&&v<400))){setStatus('Revisa los valores del objetivo.','over');return}
+    save('Objetivo guardado ✓',x=>{x.target=t.map(v=>Math.round(v*10)/10)})};
+}
+function setStatus(msg,c){const s=document.getElementById('status');if(s){s.textContent=msg;s.className='status '+(c||'')}}
+
+/** Aplica el cambio sobre lo último guardado en el repositorio privado (así no se pisa nada) y vuelve a dibujar. */
+async function save(msg,mut){
+  if(guardando)return;
+  guardando=true;setStatus('Guardando…');
+  try{
+    let nuevo=null;
+    await cambiar(RUTA,x=>{x.target=x.target||VACIO.target.slice();x.entries=x.entries||[];mut(x);nuevo=structuredClone(x);return x},'Peso: '+msg.replace(/[✓.]/g,'').trim(),structuredClone(VACIO));
+    if(nuevo)state=nuevo;
+    render(msg,'under');
+  }catch(e){setStatus('No se pudo guardar: '+e.message,'over')}
+  finally{guardando=false}
+}
+
+render();
+let rt,lastW=innerWidth;addEventListener('resize',()=>{if(innerWidth===lastW)return;lastW=innerWidth;clearTimeout(rt);rt=setTimeout(()=>render(),200)});
+};
+</script>
+<script src="../flujo/store.js?v=20261215-na1"></script>
+</body>
+</html>

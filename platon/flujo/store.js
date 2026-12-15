@@ -401,11 +401,13 @@
     document.activeElement?.blur();   // cierra el teclado: iOS deja de mantener el zoom
     $("acceso").hidden = true;
     window.scrollTo(0, 0);
+    // otras páginas privadas (por ejemplo NA · Peso) usan el mismo acceso y piden aquí sus propios datos
+    if (window.ARRANQUE_PRIVADO) return window.ARRANQUE_PRIVADO({ leer, cambiar });
     $("subtitle").textContent = "Cargando datos privados…";
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261214-gh13";
+    const v = "?v=20261215-gh14";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
