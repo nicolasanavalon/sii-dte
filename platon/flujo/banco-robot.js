@@ -63,19 +63,21 @@ async function cifrar(pubB64, pedido, credenciales) {
 
 // Al abrir la pestaña Banco se deja el robot preparado (sin entrar a nada): así "Actualizar ahora" responde al
 // instante, igual que el aviso de las 7:00. Si no aprietas el botón, se apaga solo en 5 minutos.
-let ocupado = false, preparado = null;
+let ocupado = false;
+let preparado = (() => { try { return JSON.parse(sessionStorage.getItem("flujoCaja.preparado") || "null"); } catch { return null; } })();
+const guardarPreparado = (v) => { preparado = v; try { v ? sessionStorage.setItem("flujoCaja.preparado", JSON.stringify(v)) : sessionStorage.removeItem("flujoCaja.preparado"); } catch {} };
 const nuevoPedido = () => crypto.randomUUID().replace(/-/g, "").slice(0, 24);
 async function preparar() {
   if (ocupado || !F.tieneClaveBanco() || (preparado && preparado.hasta > Date.now())) return;
   try {
     const a = await F.leerArchivo("pedidos/actual.json");
     if (a?.vence && Date.parse(a.vence) > Date.now() + 60000) {
-      if (a.modo === "preparado") preparado = { pedido: a.pedido, hasta: Date.parse(a.vence) - 60000 };
+      if (a.modo === "preparado") guardarPreparado({ pedido: a.pedido, hasta: Date.parse(a.vence) - 60000 });
       return;
     }
     const pedido = nuevoPedido();
-    await F.lanzarRobot(pedido, "preparado");
-    preparado = { pedido, hasta: Date.now() + 4 * 60000 };
+    guardarPreparado({ pedido, hasta: Date.now() + 4 * 60000 });   // antes de lanzar: el botón ya lo puede usar
+    try { await F.lanzarRobot(pedido, "preparado"); } catch (e) { guardarPreparado(null); throw e; }
   } catch { /* si falla, el botón lanza uno nuevo */ }
 }
 $("bankViewButton").addEventListener("click", (ev) => { if (ev.isTrusted) preparar(); });
@@ -84,11 +86,12 @@ $("bancoActualizar").addEventListener("click", async () => {
   if (!F.tieneClaveBanco()) { abrirClave(); return; }
   ocupado = true; $("bancoActualizar").disabled = true;
   let pedido, listoYa = false;
-  if (preparado && preparado.hasta > Date.now()) { pedido = preparado.pedido; preparado = null; listoYa = true; }
+  if (preparado && preparado.hasta > Date.now()) { pedido = preparado.pedido; guardarPreparado(null); listoYa = true; }
   else pedido = nuevoPedido();
   try {
     const cred = await F.claveBanco();   // se abre con el PIN solo en este momento
-    if (listoYa) estado("Enviando tu clave cifrada… (unos segundos)");
+    try { localStorage.setItem("flujoCaja.ultimoPedido", pedido); } catch {}
+    if (listoYa) estado("Enviando tu clave cifrada… no cierres hasta ver “Listo ✓” (unos segundos)");
     else {
       await F.lanzarRobot(pedido);
       estado("Actualización iniciada. Puedes cerrar la app: si la cierras, te llega un aviso para confirmar con Face ID.");
@@ -120,7 +123,7 @@ $("bancoActualizar").addEventListener("click", async () => {
       }
       if (p.etapa === "error") { estado(p.mensaje || "No se pudo actualizar.", true); return; }
     }
-    estado("Sigue en curso; cuando termine te llega un aviso.");
+    await mostrarUltimo();
   } catch (e) {
     estado(e.message, true);
   } finally {
@@ -191,8 +194,9 @@ async function revisarAviso() {
     const cred = await F.claveBanco();
     await F.crearArchivo(`pedidos/${a.pedido}-sobre.json`, await cifrar(p.pub, a.pedido, cred), "Pedido banco: sobre cifrado (aviso)");
     avisoArriba("Listo ✓ El banco se está actualizando solo. Ya puedes cerrar la app.", false, 12000);
+    try { localStorage.setItem("flujoCaja.ultimoPedido", a.pedido); } catch {}
     seguir(a.pedido);
-  } catch (e) { avisoArriba(e.message, true, 10000); }
+  } catch (e) { if (!/422|409/.test(e.message)) avisoArriba(e.message, true, 10000); }
 }
 revisarAviso();
 
@@ -207,3 +211,19 @@ if (!F.tieneFaceId() && window.PublicKeyCredential && sessionStorage.getItem("fl
     catch (e) { $("faceInvita").querySelector("span").textContent = e.name === "NotAllowedError" ? "Se canceló Face ID. Puedes intentarlo de nuevo." : e.message; }
   });
 }
+
+// Estado real de la última actualización (al volver a la app el mensaje no queda pegado)
+async function mostrarUltimo() {
+  let id = null; try { id = localStorage.getItem("flujoCaja.ultimoPedido"); } catch {}
+  if (!id || ocupado) return;
+  let p = null; try { p = await F.leerArchivo(`pedidos/${id}.json`); } catch { return; }
+  if (!p) return;
+  const hora = p.ts ? new Date(p.ts).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" }) : "";
+  if (p.etapa === "listo") estado(`Última actualización ${hora}: ${p.nuevos} movimientos nuevos.`);
+  else if (p.etapa === "error") estado(`Última actualización ${hora}: ${p.mensaje || "no se pudo"}`, true);
+  else if (p.etapa === "vencido") estado("La última actualización no se confirmó a tiempo. Aprieta “Actualizar ahora”.");
+  else if (p.etapa === "entrando" || p.etapa === "descargando") estado("Actualizando el banco… (te llega un aviso al terminar)");
+  else if (p.etapa === "esperando-sobre") estado("Esperando tu confirmación…");
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { mostrarUltimo(); revisarAviso(); } });
+mostrarUltimo();
