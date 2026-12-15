@@ -77,10 +77,10 @@ def main():
                             print(f"::warning::No pude leer el correo original para citarlo: {str(e)[:150]}")
                     if modo == "responder":
                         # Al responder, Zoho agrega SOLO el historial debajo ("---- On … wrote ----"): no se duplica.
-                        if fuentes:
-                            z.responder(acc_id, str(p["message_id"]), principal, para, cc, asunto, mi_html(texto, fuentes), adjuntos, "html")
-                        else:
-                            z.responder(acc_id, str(p["message_id"]), principal, para, cc, asunto, texto, adjuntos)
+                        # Siempre en HTML: en texto plano Zoho pega el historial ("---- On … wrote ----") justo al lado de tu
+                        # última palabra y sin separar el correo anterior. En HTML lo pone debajo, aparte y citado.
+                        z.responder(acc_id, str(p["message_id"]), principal, para, cc, asunto,
+                                    mi_html(texto, fuentes) + "<br><br>", adjuntos, "html")
                     else:
                         if modo == "reenviar" and p.get("con_adjuntos") and p.get("message_id") and p.get("carpeta"):
                             for a in z.adjuntos(acc_id, str(p["carpeta"]), str(p["message_id"]))[:60]:
