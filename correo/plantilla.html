@@ -1703,7 +1703,8 @@ function panelAdjunto(m, i, terms){
   return `<div class="adj-texto">
     <div class="adj-acc"><strong class="small">${esc(f.nombre)}</strong>
       ${f.ref ? `${sePuedeVer(f.nombre) ? `<button class="btn sec" data-ver="${i}">👁 Ver</button>` : ""}<button class="btn" data-bajar="${i}">⬇ Descargar / abrir</button><button class="btn sec${enImprimir(f) ? " imp-on" : ""}" data-imp="adj:${i}">${enImprimir(f) ? "✓ En «Para imprimir»" : "🖨️ Para imprimir"}</button>`
-              : `<span class="small muted">El archivo original se está guardando; estará disponible en la próxima sincronización.</span>`}</div>
+              : (f.tamano || 0) > 40 * 1024 * 1024 ? `<span class="small muted">Este archivo pesa más de 40 MB y no se guarda aquí: ábrelo desde Zoho o Gmail.</span>`
+              : `<span class="small muted">El archivo original se está guardando; estará disponible en unos minutos.</span>`}</div>
     ${v.cargando ? `<p class="small muted">Abriendo el archivo…</p>` : ""}${v.error ? `<p class="small" style="color:var(--alta)">${esc(v.error)}</p>` : ""}
     <details><summary class="small muted">Texto leído del archivo (lo que usa la IA)</summary>
       <pre>${legible ? resaltar(f.texto, terms) : "No se encontró texto en este archivo."}</pre></details></div>`;
@@ -1998,7 +1999,7 @@ async function zipTodos(m){
     const z = await zip.generateAsync({type: "blob", compression: "DEFLATE", compressionOptions: {level: 6}});
     const nombre = (String(m.asunto || "adjuntos").replace(/^((re|rv|fw|fwd)\s*:\s*)+/i, "").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "adjuntos") + ".zip";
     const url = URL.createObjectURL(z); descargar(url, nombre); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    aviso(`⬇ ${lista.length} archivo${lista.length > 1 ? "s" : ""} en «${esc(nombre)}»` + (faltan ? ` (faltan ${faltan} que aún no están guardados o pesan más de 12 MB).` : "."), "bien", 7000);
+    aviso(`⬇ ${lista.length} archivo${lista.length > 1 ? "s" : ""} en «${esc(nombre)}»` + (faltan ? ` (faltan ${faltan} que aún no están guardados o pesan más de 40 MB).` : "."), "bien", 7000);
   } catch(e) { aviso("No se pudo armar el .zip: " + esc(e.message), "mal", 8000); }
   zipEnCurso = ""; pintarCorreo();
 }
