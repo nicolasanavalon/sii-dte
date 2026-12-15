@@ -405,7 +405,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261214-gh12";
+    const v = "?v=20261214-gh13";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
