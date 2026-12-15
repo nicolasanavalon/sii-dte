@@ -156,7 +156,13 @@
     }
     const matriz = cache[RUTAS.matriz]?.datos;
     const variables = matriz ? matriz.rows.filter((r) => r.kind === "line").map((r) => r.label).filter((l, i, a) => a.indexOf(l) === i) : [];
-    return { estado: b.estado, movimientos, totales: [...tot.values()].sort((a, c) => c.mes.localeCompare(a.mes) || a.variable.localeCompare(c.variable)),
+    let ultimo = null;
+    for (let i = movimientos.length - 1; i >= 0; i--) {   // de más antiguo a más nuevo
+      if (movimientos[i].pendiente) break;
+      ultimo = movimientos[i];
+    }
+    const estado = b.estado ? { ...b.estado, ultimo_monto: ultimo ? (ultimo.cargo || ultimo.abono) : null, ultimo_mes: ultimo ? (ultimo.mes || ultimo.fecha.slice(0, 7)) : null } : null;
+    return { estado, movimientos, totales: [...tot.values()].sort((a, c) => c.mes.localeCompare(a.mes) || a.variable.localeCompare(c.variable)),
       variables, canEdit: true, fecha_corte: manual || corteMov?.fecha || null, fecha_manual: b.fecha_manual || null,
       corte_detalle: corteMov ? `${corteMov.descripcion} · $${(corteMov.cargo || corteMov.abono).toLocaleString("es-CL")}` : (manual ? "fecha elegida a mano" : "sin calce con el flujo"),
       pendientes: movimientos.filter((m) => m.pendiente).length, registrados: movimientos.filter((m) => m.registrado).length };
@@ -296,8 +302,8 @@
     $("subtitle").textContent = "Cargando datos privados…";
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
-    window.FLUJO_CAJA_DATA = matriz;
-    const v = "?v=20261214-gh4";
+    window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
+    const v = "?v=20261214-gh6";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
