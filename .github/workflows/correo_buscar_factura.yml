@@ -1,0 +1,43 @@
+name: "Correo: buscar PDF de una factura"
+
+# Busca en Zoho y Gmail los adjuntos (PDF/XML) de una factura por su folio y los deja SOLO en el repositorio
+# privado flujo-caja-datos (facturas/<folio>/). En los registros solo queda cuántos encontró.
+on:
+  workflow_dispatch:
+    inputs:
+      folio:
+        description: "Folio de la factura"
+        required: true
+  push:
+    branches: ["claude/**"]
+    paths: ["correo/buscar_factura.txt"]
+
+permissions:
+  contents: read
+
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r correo/requirements.txt
+      - name: Buscar y copiar al repositorio privado
+        env:
+          FOLIO: ${{ inputs.folio }}
+          CORREO_CLAVE: ${{ secrets.CORREO_CLAVE }}
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          ZOHO_TALLER_CLIENT_ID: ${{ secrets.ZOHO_TALLER_CLIENT_ID }}
+          ZOHO_TALLER_CLIENT_SECRET: ${{ secrets.ZOHO_TALLER_CLIENT_SECRET }}
+          GMAIL_CORREO: ${{ secrets.GMAIL_CORREO }}
+          GMAIL_CLAVE: ${{ secrets.GMAIL_CLAVE }}
+          FLUJO_DATOS_TOKEN: ${{ secrets.FLUJO_DATOS_TOKEN }}
+        run: |
+          [ -n "$FOLIO" ] || FOLIO=$(tr -dc '0-9' < correo/buscar_factura.txt)
+          export FOLIO
+          python correo/buscar_factura.py
