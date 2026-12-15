@@ -261,3 +261,5 @@ thead .selected-month{color:var(--ink);background:#ffd69b!important}
 .aviso-banco[data-error=true]{background:#a21d27}
 #bancoAvisosDialog .fila{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:12px 0}
 #bancoAvisosDialog .fila small{display:block;color:var(--muted);font-weight:500}
+.face-invita{display:grid;gap:10px;background:var(--ink)}.face-invita div{display:flex;gap:8px;justify-content:flex-end}
+.face-invita button{height:40px;border-radius:10px;padding:0 14px;font-weight:800}.face-invita #faceInvitaSi{background:#0c7a53;color:#fff;border:0}

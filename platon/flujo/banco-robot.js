@@ -69,15 +69,15 @@ $("bancoActualizar").addEventListener("click", async () => {
   const pedido = crypto.randomUUID().replace(/-/g, "").slice(0, 24);
   try {
     const cred = await F.claveBanco();   // se abre con el PIN solo en este momento
-    estado("Iniciando conexión segura… (no cierres esta pantalla, tarda 1 a 3 minutos)");
     await F.lanzarRobot(pedido);
+    estado("Actualización iniciada. Puedes cerrar la app: si la cierras, te llega un aviso para confirmar con Face ID.");
     let p = null, sobreEnviado = false, etapaVista = "";
     const fin = Date.now() + 6 * 60000;
     while (Date.now() < fin) {
       await espera(4000);
       try { p = await F.leerArchivo(`pedidos/${pedido}.json`); } catch { continue; }
-      if (!p) { estado("Preparando el robot del banco… (no cierres esta pantalla)"); continue; }
-      if (p.etapa === "esperando-sobre" && p.pub && !sobreEnviado) {
+      if (!p) continue;
+      if (p.etapa === "esperando-sobre" && p.pub && !sobreEnviado && !(await F.leerArchivo(`pedidos/${pedido}-sobre.json`))) {
         estado("Enviando tu clave cifrada (solo sirve para esta entrada)…");
         await F.crearArchivo(`pedidos/${pedido}-sobre.json`, await cifrar(p.pub, pedido, cred), "Pedido banco: sobre cifrado");
         sobreEnviado = true;
@@ -88,6 +88,7 @@ $("bancoActualizar").addEventListener("click", async () => {
         if (p.etapa === "entrando") estado("Entrando al banco… (ya puedes cerrar la app)");
         if (p.etapa === "descargando") estado("Descargando movimientos…");
       }
+      if (p.etapa === "entrando" || p.etapa === "descargando") sobreEnviado = true;
       if (p.etapa === "listo") {
         estado(`Listo: ${p.nuevos} movimientos nuevos (${p.total} revisados).`);
         $("bankViewButton").click();
@@ -95,7 +96,7 @@ $("bancoActualizar").addEventListener("click", async () => {
       }
       if (p.etapa === "error") { estado(p.mensaje || "No se pudo actualizar.", true); return; }
     }
-    estado("Se demoró demasiado. Revisa en un rato o vuelve a intentar.", true);
+    estado("Sigue en curso; cuando termine te llega un aviso.");
   } catch (e) {
     estado(e.message, true);
   } finally {
@@ -169,3 +170,15 @@ async function revisarAviso() {
   } catch (e) { avisoArriba(e.message, true, 10000); }
 }
 revisarAviso();
+
+// Después de entrar con el PIN: ofrecer Face ID (un toque; el iPhone exige que se active desde un botón).
+if (!F.tieneFaceId() && window.PublicKeyCredential && sessionStorage.getItem("flujoCaja.faceNo") !== "1") {
+  document.body.insertAdjacentHTML("beforeend", `<div id="faceInvita" class="aviso-banco face-invita" role="dialog">
+    <span>¿Entrar con Face ID desde ahora? Así no escribes el PIN.</span>
+    <div><button id="faceInvitaNo" type="button">Ahora no</button><button id="faceInvitaSi" type="button">Activar Face ID</button></div></div>`);
+  $("faceInvitaNo").addEventListener("click", () => { sessionStorage.setItem("flujoCaja.faceNo", "1"); $("faceInvita").remove(); });
+  $("faceInvitaSi").addEventListener("click", async () => {
+    try { await F.activarFaceId(); $("faceInvita").remove(); avisoArriba("Face ID activado ✓ La próxima vez entras mirando el teléfono.", false, 6000); }
+    catch (e) { $("faceInvita").querySelector("span").textContent = e.name === "NotAllowedError" ? "Se canceló Face ID. Puedes intentarlo de nuevo." : e.message; }
+  });
+}
