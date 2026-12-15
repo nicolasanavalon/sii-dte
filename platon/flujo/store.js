@@ -383,7 +383,7 @@
       const r = await gh(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/banco.yml/dispatches`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: RAMA, inputs: { pedido, modo } }) });
       if (r.status === 403 || r.status === 404) throw new Error("La llave de GitHub no tiene permiso para Actions (agrega Actions: Read and write)");
-      if (r.status !== 204) throw new Error(`GitHub ${r.status} al iniciar`);
+      if (r.status !== 204 && r.status !== 200) throw new Error(`GitHub ${r.status} al iniciar`);
     },
   };
 
@@ -405,7 +405,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261214-gh10";
+    const v = "?v=20261214-gh11";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
