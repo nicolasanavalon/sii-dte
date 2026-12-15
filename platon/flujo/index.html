@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#101820" />
     <title>Flujo de caja ANASEP</title>
     <meta name="description" content="Flujo de caja completo ANASEP / Platón desde octubre 2023." />
-    <link rel="stylesheet" href="./styles.css?v=20261214-gh7" />
+    <link rel="stylesheet" href="./styles.css?v=20261214-gh8" />
   </head>
   <body>
     <main class="shell">
@@ -129,6 +129,7 @@
       <form id="accesoForm" class="acceso-card" autocomplete="off">
         <h2 id="accesoTitulo">Ingresa tu PIN</h2>
         <p class="acceso-nota">Los datos del flujo están en un repositorio privado. Este teléfono los abre con tu llave, guardada cifrada con el PIN.</p>
+        <button id="accesoFaceId" type="button" class="acceso-faceid" hidden>Entrar con Face ID</button>
         <label id="accesoNueva">Llave de GitHub (github_pat_…)<input id="accesoLlave" type="password" autocomplete="off" spellcheck="false"></label>
         <label>PIN<input id="accesoPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
         <label id="accesoPin2Label">Repite el PIN<input id="accesoPin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
@@ -137,6 +138,6 @@
         <button id="accesoOlvidar" type="button" class="acceso-olvidar" hidden>Usar otra llave</button>
       </form>
     </section>
-    <script src="./store.js?v=20261214-gh7"></script>
+    <script src="./store.js?v=20261214-gh8"></script>
   </body>
 </html>

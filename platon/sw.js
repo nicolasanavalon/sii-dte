@@ -1,6 +1,6 @@
 // App Platón: guarda la "cáscara" de la app (cabecera, pestañas, logos) para que abra al tiro.
 // Los módulos (páginas de ChatGPT, etc.) se cargan siempre desde internet.
-const CACHE = "platon-app-v26";
+const CACHE = "platon-app-v27";
 const ARCHIVOS = ["./", "manifest.json", "logo-simbolo.png", "logo-anasep.png", "icono-192.png"];
 
 self.addEventListener("install", e => {
@@ -31,5 +31,29 @@ self.addEventListener("fetch", e => {
     } catch (_) {
       return (await c.match(clave)) || Response.error();
     }
+  })());
+});
+
+// Avisos (por ejemplo, "Actualizar banco" de las 7:00). Al tocarlos se abre Platón en el módulo indicado.
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { cuerpo: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || "Platón", {
+    body: d.cuerpo || "", icon: "icono-192.png", badge: "icono-192.png", tag: d.tag || "banco", renotify: true,
+    data: { url: d.url || "./#flujo" } }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const destino = new URL((e.notification.data && e.notification.data.url) || "./#flujo", self.registration.scope);
+  destino.searchParams.set("aviso", Date.now());
+  e.waitUntil((async () => {
+    const raiz = new URL(self.registration.scope).pathname;
+    const abiertas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const app = abiertas.find(c => new URL(c.url).pathname === raiz);
+    if (app) {
+      await app.focus();
+      try { return await app.navigate(destino.href); } catch (_) { /* sigue abajo */ }
+    }
+    return self.clients.openWindow(destino.href);
   })());
 });

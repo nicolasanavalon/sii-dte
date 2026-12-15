@@ -50,6 +50,51 @@
     } catch { return null; }
   }
 
+  // ------------------------------------------------------------------ Face ID (llave de acceso con PRF)
+  // Face ID entrega un secreto que solo existe dentro del iPhone (extensión PRF de las llaves de acceso). Con ese
+  // secreto se cifra el PIN en este teléfono: al entrar con Face ID se recupera el PIN sin escribirlo.
+  const FACE = "flujoCaja.faceid.v1";
+  async function llaveFace(secreto) {
+    const base = await crypto.subtle.importKey("raw", secreto, "HKDF", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode("flujo-faceid"), info: new Uint8Array() },
+      base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function secretoFace(credId, sal) {
+    const a = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rpId: location.hostname, allowCredentials: [{ type: "public-key", id: credId }], userVerification: "required",
+      timeout: 60000, extensions: { prf: { eval: { first: sal } } } } });
+    const r = a.getClientExtensionResults().prf?.results?.first;
+    if (!r) throw new Error("Este teléfono no entregó la llave de Face ID (necesita iOS 18 o más nuevo).");
+    return r;
+  }
+  async function activarFaceId() {
+    if (!pinActual) throw new Error("Vuelve a entrar con tu PIN");
+    if (!window.PublicKeyCredential) throw new Error("Este navegador no permite Face ID aquí.");
+    const sal = crypto.getRandomValues(new Uint8Array(32));
+    const cred = await navigator.credentials.create({ publicKey: {
+      rp: { name: "Flujo de caja", id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "Flujo de caja", displayName: "Flujo de caja" },
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
+      timeout: 60000, extensions: { prf: { eval: { first: sal } } } } });
+    const ext = cred.getClientExtensionResults().prf || {};
+    if (ext.enabled === false) throw new Error("Este teléfono no permite usar Face ID para esto (necesita iOS 18 o más nuevo).");
+    const secreto = ext.results?.first || await secretoFace(cred.rawId, sal);   // el iPhone suele pedir Face ID 2 veces aquí
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await llaveFace(secreto), new TextEncoder().encode(pinActual));
+    localStorage.setItem(FACE, JSON.stringify({ cred: b64(cred.rawId), sal: b64(sal), iv: b64(iv), ct: b64(ct) }));
+  }
+  async function pinConFaceId() {
+    const g = JSON.parse(localStorage.getItem(FACE) || "null");
+    if (!g) throw new Error("Face ID no está activado en este teléfono");
+    const secreto = await secretoFace(deb64(g.cred), deb64(g.sal));
+    try {
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deb64(g.iv) }, await llaveFace(secreto), deb64(g.ct));
+      return new TextDecoder().decode(pt);
+    } catch { throw new Error("No pude abrir con Face ID; entra con el PIN y vuelve a activarlo."); }
+  }
+
   // ------------------------------------------------------------------ GitHub (contents API)
   const utf8a64 = (txt) => { const b = new TextEncoder().encode(txt); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
   const de64utf8 = (txt) => new TextDecoder().decode(deb64(txt.replace(/\n/g, "")));
@@ -324,6 +369,16 @@
         body: JSON.stringify({ message: mensaje, branch: RAMA, content: utf8a64(JSON.stringify(datos)) }) });
       if (!r.ok) throw new Error(`GitHub ${r.status} al enviar`);
     },
+    tieneFaceId: () => !!localStorage.getItem(FACE),
+    activarFaceId,
+    borrarFaceId: () => localStorage.removeItem(FACE),
+    async guardarSuscripcion(sub) {
+      await cambiar("avisos/suscripciones.json", (lista) => {
+        const i = lista.findIndex((x) => x.sub?.endpoint === sub.endpoint);
+        const item = { sub, equipo: navigator.userAgent.slice(0, 120), fecha: new Date().toISOString() };
+        if (i >= 0) lista[i] = item; else lista.push(item);
+      }, "Avisos: teléfono suscrito", []);
+    },
     async lanzarRobot(pedido) {
       const r = await gh(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/banco.yml/dispatches`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: RAMA, inputs: { pedido } }) });
@@ -350,7 +405,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261214-gh7";
+    const v = "?v=20261214-gh8";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
@@ -369,7 +424,27 @@
     $("accesoPin2Label").hidden = hay;
     $("accesoTitulo").textContent = hay ? "Ingresa tu PIN" : "Configurar este teléfono";
     $("accesoOlvidar").hidden = !hay;
-    $("accesoPin").focus();
+    const face = hay && !!localStorage.getItem(FACE);
+    $("accesoFaceId").hidden = !face;
+    if (face) entrarConFace(true); else $("accesoPin").focus();
+  }
+  async function entrarConFace(automatico = false) {
+    $("accesoError").textContent = "";
+    $("accesoFaceId").disabled = true;
+    try {
+      const pin = await pinConFaceId();
+      await entrar(pin);
+    } catch (e) {
+      // si el iPhone no deja abrir Face ID sin tocar, queda el botón; si se canceló, no es error
+      if (!automatico && e.name !== "NotAllowedError") $("accesoError").textContent = e.message;
+    } finally { $("accesoFaceId").disabled = false; }
+  }
+  async function entrar(pin) {
+    const tk = await abrirLlave(pin);
+    if (!tk) throw new Error("PIN incorrecto");
+    await probar(tk);
+    pinActual = pin;
+    await arrancar();
   }
   $("accesoForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -379,10 +454,8 @@
     $("accesoEntrar").disabled = true;
     try {
       if (localStorage.getItem(LLAVE)) {
-        const tk = await abrirLlave(pin);
-        if (!tk) throw new Error("PIN incorrecto");
-        await probar(tk);
-        pinActual = pin;
+        await entrar(pin);
+        return;
       } else {
         const tk = $("accesoLlave").value.trim();
         if (!/^github_pat_\w{20,}$/.test(tk)) throw new Error("Pega la llave completa (empieza con github_pat_).");
@@ -396,6 +469,7 @@
       $("accesoError").textContent = e.message;
     } finally { $("accesoEntrar").disabled = false; }
   });
+  $("accesoFaceId").addEventListener("click", () => entrarConFace(false));
   $("accesoOlvidar").addEventListener("click", () => {
     if (!confirm("¿Borrar la llave de este teléfono? Tendrás que pegarla de nuevo.")) return;
     localStorage.removeItem(LLAVE); $("accesoPin").value = ""; mostrarAcceso();
