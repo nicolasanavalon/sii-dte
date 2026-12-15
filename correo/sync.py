@@ -174,6 +174,7 @@ def ref_adjunto(mid, att_id):
     return hashlib.sha1(f"{mid}:{att_id}".encode()).hexdigest()[:24]
 
 
+MAX_ARCHIVO = 40 * 1024 * 1024   # tope por archivo guardado (antes 12 MB: los PDF grandes de diseño quedaban sin guardar)
 MAX_ADJUNTOS = 60       # adjuntos por correo (antes 10: correos con 36 PDF quedaban incompletos)
 LEER_ADJUNTOS = 15      # a cuántos se les extrae el texto (OCR incluido) para la IA y el buscador
 
@@ -190,7 +191,7 @@ def leer_archivos(z, account_id, folder_id, mid):
         nombre = str(a.get("attachmentName") or "archivo")
         tam = int(float(a.get("attachmentSize") or 0))
         texto, ref = "", None
-        if tam <= 12 * 1024 * 1024:
+        if tam <= MAX_ARCHIVO:
             try:
                 datos = z.descargar_adjunto(account_id, folder_id, mid, a["attachmentId"])
                 texto = texto_de(nombre, datos) if k < LEER_ADJUNTOS else ""
@@ -213,7 +214,7 @@ def falta_archivo(m):
         return False
     if len(m.get("archivos", [])) == 10 and not m.get("adj_todos"):
         return True
-    return any(not f.get("ref") and not f.get("enlace") and f.get("tamano", 0) <= 12 * 1024 * 1024 for f in m.get("archivos", []))
+    return any(not f.get("ref") and not f.get("enlace") and f.get("tamano", 0) <= MAX_ARCHIVO for f in m.get("archivos", []))
 
 
 _ZOHO = {}
@@ -306,8 +307,8 @@ def construir_gmail(msg, acc, correo, carpeta, enviados_carpeta, gid, th, ms, es
     for i, (nombre, datos) in enumerate(adjuntos[:MAX_ADJUNTOS]):
         ref = None
         try:
-            contenido = texto_de(nombre, datos) if len(datos) <= 12 * 1024 * 1024 and i < LEER_ADJUNTOS else ""
-            if ADJ_DIR and datos and len(datos) <= 12 * 1024 * 1024:
+            contenido = texto_de(nombre, datos) if len(datos) <= MAX_ARCHIVO and i < LEER_ADJUNTOS else ""
+            if ADJ_DIR and datos and len(datos) <= MAX_ARCHIVO:
                 ref = ref_adjunto(mid, str(i))
                 Path(ADJ_DIR).mkdir(parents=True, exist_ok=True)
                 (Path(ADJ_DIR) / f"{ref}.bin").write_bytes(cripto.cifrar_bytes(datos, env("CORREO_CLAVE")))
