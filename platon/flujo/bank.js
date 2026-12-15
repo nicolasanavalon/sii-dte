@@ -39,6 +39,7 @@ function render() {
   el('bankAvailable').textContent=Number.isSafeInteger(state?.saldo_disponible)?fmt.format(state.saldo_disponible):'—';
   el('bankAccounting').textContent=Number.isSafeInteger(state?.saldo_contable)?fmt.format(state.saldo_contable):'—';
   el('bankUpdated').textContent=state?dateFmt.format(new Date(state.actualizado)):'Sin datos recibidos';
+  el('bankAvailableAt').textContent=state?.actualizado?`Según el banco al ${dateFmt.format(new Date(state.actualizado))}`:'';
   el('bankEdit').hidden=snapshot.canEdit;
   el('bankUpload').disabled=!snapshot.canEdit||el('bankUpload').dataset.busy==='true';
   el('bankCutoffLabel').textContent=(snapshot.fecha_corte?snapshot.fecha_corte.slice(5).split('-').reverse().join('/'):'—')+(snapshot.corte_detalle?` · ${snapshot.corte_detalle}`:'');

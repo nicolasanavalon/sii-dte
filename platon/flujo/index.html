@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#101820" />
     <title>Flujo de caja ANASEP</title>
     <meta name="description" content="Flujo de caja completo ANASEP / Platón desde octubre 2023." />
-    <link rel="stylesheet" href="./styles.css?v=20261214-gh12" />
+    <link rel="stylesheet" href="./styles.css?v=20261214-gh13" />
   </head>
   <body>
     <main class="shell">
@@ -31,7 +31,7 @@
       </section>
       <section id="bankView" hidden aria-labelledby="bankHeading">
         <div class="bank-heading"><h2 id="bankHeading">Banco</h2><div class="bank-commands"><button id="bankEdit" type="button">Editar</button><button id="bankUpload" type="button" disabled>Cargar fotos</button><input id="bankPhotoFiles" type="file" accept="image/*" multiple hidden></div></div>
-        <dl class="bank-balances"><div><dt>Saldo disponible</dt><dd id="bankAvailable">—</dd></div><div><dt>Saldo contable</dt><dd id="bankAccounting">—</dd></div><div><dt>Última actualización</dt><dd id="bankUpdated">Sin datos recibidos</dd></div></dl>
+        <dl class="bank-balances"><div class="bank-saldo"><dt>Saldo cuenta corriente</dt><dd id="bankAvailable">—</dd><small id="bankAvailableAt"></small></div><div><dt>Saldo contable</dt><dd id="bankAccounting">—</dd></div><div><dt>Última actualización</dt><dd id="bankUpdated">Sin datos recibidos</dd></div></dl>
         <p id="bankPhotoStatus" class="bank-status" role="status" aria-live="polite"></p><button id="bankPhotoBackup" type="button" hidden>Descargar respaldo</button>
         <div class="bank-cutoff"><strong>Flujo registrado hasta: <span id="bankCutoffLabel">—</span></strong><label>Cambiar fecha de corte<input id="bankCutoff" type="date" aria-label="Fecha de corte del flujo" disabled></label></div>
         <div class="bank-filters"><label>Mes asignado<select id="bankMonthFilter" aria-label="Filtrar por mes asignado"><option value="">Todos los meses</option></select></label><label class="bank-checkbox"><input id="bankShowAll" type="checkbox" role="switch">Ver todos</label><span id="bankCount"></span></div>
@@ -138,6 +138,6 @@
         <button id="accesoOlvidar" type="button" class="acceso-olvidar" hidden>Usar otra llave</button>
       </form>
     </section>
-    <script src="./store.js?v=20261214-gh12"></script>
+    <script src="./store.js?v=20261214-gh13"></script>
   </body>
 </html>
