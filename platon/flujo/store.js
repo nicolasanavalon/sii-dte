@@ -405,7 +405,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261214-gh11";
+    const v = "?v=20261214-gh12";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
@@ -435,8 +435,13 @@
       const pin = await pinConFaceId();
       await entrar(pin);
     } catch (e) {
-      // si el iPhone no deja abrir Face ID sin tocar, queda el botón; si se canceló, no es error
-      if (!automatico && e.name !== "NotAllowedError") $("accesoError").textContent = e.message;
+      // si el iPhone no deja abrir Face ID sin tocar, queda el botón. Si falla al tocarlo, se ofrece re-activarlo
+      // después de entrar con el PIN (la llave pudo no quedar guardada en el iPhone).
+      if (!automatico) {
+        try { sessionStorage.setItem("flujoCaja.faceFallo", "1"); } catch {}
+        $("accesoError").textContent = "Face ID no funcionó en este teléfono. Entra con el PIN y te ofrezco activarlo de nuevo.";
+        $("accesoPin").focus();
+      }
     } finally { $("accesoFaceId").disabled = false; }
   }
   async function entrar(pin) {

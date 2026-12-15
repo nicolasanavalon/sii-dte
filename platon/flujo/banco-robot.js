@@ -201,13 +201,14 @@ async function revisarAviso() {
 revisarAviso();
 
 // Después de entrar con el PIN: ofrecer Face ID (un toque; el iPhone exige que se active desde un botón).
-if (!F.tieneFaceId() && window.PublicKeyCredential && sessionStorage.getItem("flujoCaja.faceNo") !== "1") {
+const faceFallo = sessionStorage.getItem("flujoCaja.faceFallo") === "1";
+if ((!F.tieneFaceId() || faceFallo) && window.PublicKeyCredential && sessionStorage.getItem("flujoCaja.faceNo") !== "1") {
   document.body.insertAdjacentHTML("beforeend", `<div id="faceInvita" class="aviso-banco face-invita" role="dialog">
-    <span>¿Entrar con Face ID desde ahora? Así no escribes el PIN.</span>
+    <span>${faceFallo ? "Face ID no quedó bien guardado. Revisa que en Ajustes → General → Autorrelleno y contraseñas esté encendido “Contraseñas” y vuelve a activarlo." : "¿Entrar con Face ID desde ahora? Así no escribes el PIN."}</span>
     <div><button id="faceInvitaNo" type="button">Ahora no</button><button id="faceInvitaSi" type="button">Activar Face ID</button></div></div>`);
   $("faceInvitaNo").addEventListener("click", () => { sessionStorage.setItem("flujoCaja.faceNo", "1"); $("faceInvita").remove(); });
   $("faceInvitaSi").addEventListener("click", async () => {
-    try { await F.activarFaceId(); $("faceInvita").remove(); avisoArriba("Face ID activado ✓ La próxima vez entras mirando el teléfono.", false, 6000); }
+    try { await F.activarFaceId(); sessionStorage.removeItem("flujoCaja.faceFallo"); $("faceInvita").remove(); avisoArriba("Face ID activado ✓ La próxima vez entras mirando el teléfono.", false, 6000); }
     catch (e) { $("faceInvita").querySelector("span").textContent = e.name === "NotAllowedError" ? "Se canceló Face ID. Puedes intentarlo de nuevo." : e.message; }
   });
 }
