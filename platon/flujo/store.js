@@ -379,9 +379,9 @@
         if (i >= 0) lista[i] = item; else lista.push(item);
       }, "Avisos: teléfono suscrito", []);
     },
-    async lanzarRobot(pedido) {
+    async lanzarRobot(pedido, modo = "boton") {
       const r = await gh(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/banco.yml/dispatches`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: RAMA, inputs: { pedido } }) });
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: RAMA, inputs: { pedido, modo } }) });
       if (r.status === 403 || r.status === 404) throw new Error("La llave de GitHub no tiene permiso para Actions (agrega Actions: Read and write)");
       if (r.status !== 204) throw new Error(`GitHub ${r.status} al iniciar`);
     },
@@ -405,7 +405,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261214-gh9";
+    const v = "?v=20261214-gh10";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);

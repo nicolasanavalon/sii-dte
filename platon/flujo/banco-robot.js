@@ -61,20 +61,43 @@ async function cifrar(pubB64, pedido, credenciales) {
   return { epk: b64(await crypto.subtle.exportKey("raw", mia.publicKey)), iv: b64(iv), ct: b64(ct) };
 }
 
-let ocupado = false;
+// Al abrir la pestaña Banco se deja el robot preparado (sin entrar a nada): así "Actualizar ahora" responde al
+// instante, igual que el aviso de las 7:00. Si no aprietas el botón, se apaga solo en 5 minutos.
+let ocupado = false, preparado = null;
+const nuevoPedido = () => crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+async function preparar() {
+  if (ocupado || !F.tieneClaveBanco() || (preparado && preparado.hasta > Date.now())) return;
+  try {
+    const a = await F.leerArchivo("pedidos/actual.json");
+    if (a?.vence && Date.parse(a.vence) > Date.now() + 60000) {
+      if (a.modo === "preparado") preparado = { pedido: a.pedido, hasta: Date.parse(a.vence) - 60000 };
+      return;
+    }
+    const pedido = nuevoPedido();
+    await F.lanzarRobot(pedido, "preparado");
+    preparado = { pedido, hasta: Date.now() + 4 * 60000 };
+  } catch { /* si falla, el botón lanza uno nuevo */ }
+}
+$("bankViewButton").addEventListener("click", (ev) => { if (ev.isTrusted) preparar(); });
 $("bancoActualizar").addEventListener("click", async () => {
   if (ocupado) return;
   if (!F.tieneClaveBanco()) { abrirClave(); return; }
   ocupado = true; $("bancoActualizar").disabled = true;
-  const pedido = crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+  let pedido, listoYa = false;
+  if (preparado && preparado.hasta > Date.now()) { pedido = preparado.pedido; preparado = null; listoYa = true; }
+  else pedido = nuevoPedido();
   try {
     const cred = await F.claveBanco();   // se abre con el PIN solo en este momento
-    await F.lanzarRobot(pedido);
-    estado("Actualización iniciada. Puedes cerrar la app: si la cierras, te llega un aviso para confirmar con Face ID.");
+    if (listoYa) estado("Enviando tu clave cifrada… (unos segundos)");
+    else {
+      await F.lanzarRobot(pedido);
+      estado("Actualización iniciada. Puedes cerrar la app: si la cierras, te llega un aviso para confirmar con Face ID.");
+    }
     let p = null, sobreEnviado = false, etapaVista = "";
     const fin = Date.now() + 6 * 60000;
+    let primera = true;
     while (Date.now() < fin) {
-      await espera(4000);
+      await espera(primera ? 0 : sobreEnviado ? 4000 : 1500); primera = false;
       try { p = await F.leerArchivo(`pedidos/${pedido}.json`); } catch { continue; }
       if (!p) continue;
       if (p.etapa === "esperando-sobre" && p.pub && !sobreEnviado && !(await F.leerArchivo(`pedidos/${pedido}-sobre.json`))) {
@@ -82,6 +105,7 @@ $("bancoActualizar").addEventListener("click", async () => {
         await F.crearArchivo(`pedidos/${pedido}-sobre.json`, await cifrar(p.pub, pedido, cred), "Pedido banco: sobre cifrado");
         sobreEnviado = true;
         estado("Clave enviada. Ya puedes cerrar la app: la actualización sigue sola.");
+        avisoArriba("Listo ✓ El banco se está actualizando solo. Ya puedes cerrar la app.", false, 10000);
       }
       if (p.etapa !== etapaVista) {
         etapaVista = p.etapa;
@@ -158,6 +182,7 @@ async function revisarAviso() {
   let a = null;
   try { a = await F.leerArchivo("pedidos/actual.json"); } catch { return; }
   if (!a?.pedido || !a.vence || Date.parse(a.vence) < Date.now()) return;
+  if (a.modo === "preparado") return;   // preparado al abrir Banco: solo se usa si aprietas el botón
   const p = await F.leerArchivo(`pedidos/${a.pedido}.json`);
   if (p?.etapa !== "esperando-sobre" || !p.pub) return;
   if (await F.leerArchivo(`pedidos/${a.pedido}-sobre.json`)) return;
