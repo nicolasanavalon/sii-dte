@@ -77,26 +77,49 @@ td.r,th.r{text-align:right}
 </style>
 </head>
 <body>
-<div id="root"><p class="cargando" id="subtitle">Ingresa tu PIN para ver tu peso</p></div>
-<span id="statusText" hidden></span>
+<div id="root"><p class="cargando">Cargando…</p></div>
 
 <section id="acceso" class="acceso" hidden>
   <form id="accesoForm" class="acceso-card" autocomplete="off">
-    <h2 id="accesoTitulo">Ingresa tu PIN</h2>
-    <p class="acceso-nota">Tus datos personales están en un repositorio privado. Se abren con la misma llave, PIN y Face ID del Flujo de caja.</p>
-    <button id="accesoFaceId" type="button" class="acceso-faceid" hidden>Entrar con Face ID</button>
-    <label id="accesoNueva">Llave de GitHub (github_pat_…)<input id="accesoLlave" type="password" autocomplete="off" spellcheck="false"></label>
-    <label>PIN<input id="accesoPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
-    <label id="accesoPin2Label">Repite el PIN<input id="accesoPin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
+    <h2>Configurar este equipo</h2>
+    <p class="acceso-nota">Pega la llave <b>NA personal</b> (la de tus Notas). Se pide una sola vez en cada equipo y solo sirve para tus datos personales.</p>
+    <label>Llave (github_pat_…)<input id="accesoLlave" type="password" autocomplete="off" spellcheck="false"></label>
     <p id="accesoError" class="acceso-error" role="alert"></p>
-    <button id="accesoEntrar" type="submit">Entrar</button>
-    <button id="accesoOlvidar" type="button" class="acceso-olvidar" hidden>Usar otra llave</button>
+    <button id="accesoEntrar" type="submit">Guardar</button>
   </form>
 </section>
 
 <script>
-window.ARRANQUE_PRIVADO = async function ({ leer, cambiar }) {
-const RUTA = "personal/peso.json";
+(() => {
+// Datos en el repositorio privado nicolasanavalon/na-personal (datos/peso.json). La llave solo da acceso a ese
+// repositorio, por eso queda guardada en el equipo sin PIN.
+const API = "https://api.github.com/repos/nicolasanavalon/na-personal/contents/";
+const LLAVE = "na.llave.v1";
+let token = null, sha = null;
+const deb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\n/g,"")), c => c.charCodeAt(0)));
+const a64 = t => { const b = new TextEncoder().encode(t); let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+const gh = (url, o = {}) => fetch(url, { ...o, cache: "no-store", headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", ...(o.headers || {}) } });
+async function leer(ruta) {
+  const r = await gh(API + ruta);
+  if (r.status === 404) { sha = null; return null; }
+  if (r.status === 401 || r.status === 403) { const e = new Error("La llave no sirve"); e.llave = true; throw e; }
+  if (!r.ok) throw new Error("GitHub " + r.status);
+  const j = await r.json(); sha = j.sha; return JSON.parse(deb64(j.content));
+}
+async function cambiar(ruta, fn, mensaje, vacio) {
+  for (let i = 0; i < 5; i++) {
+    const actual = (await leer(ruta)) ?? vacio;
+    fn(actual);
+    const r = await gh(API + ruta, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: mensaje, content: a64(JSON.stringify(actual, null, 1)), ...(sha ? { sha } : {}) }) });
+    if (r.ok) { sha = (await r.json()).content.sha; return; }
+    if (r.status !== 409 && r.status !== 422) throw new Error("GitHub " + r.status + " al guardar");
+    await new Promise(ok => setTimeout(ok, 500));
+  }
+  throw new Error("Otro cambio al mismo tiempo; intenta de nuevo");
+}
+async function iniciar() {
+const RUTA = "datos/peso.json";
 const DAYS=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
 const SHORT=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"];
 const VACIO={target:[72,72,72,72,72,72,72],entries:[]};
@@ -268,8 +291,27 @@ async function save(msg,mut){
 
 render();
 let rt,lastW=innerWidth;addEventListener('resize',()=>{if(innerWidth===lastW)return;lastW=innerWidth;clearTimeout(rt);rt=setTimeout(()=>render(),200)});
-};
+}
+const $ = id => document.getElementById(id);
+function pedirLlave(msg) { $("acceso").hidden = false; $("accesoError").textContent = msg || ""; }
+async function arrancar() {
+  try { await iniciar(); }
+  catch (e) {
+    if (e.llave) { localStorage.removeItem(LLAVE); token = null; pedirLlave("Esa llave no abre tus datos. Pégala de nuevo."); }
+    else $("root").innerHTML = '<p class="cargando">No se pudo cargar: ' + e.message + '</p>';
+  }
+}
+$("accesoForm").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const tk = $("accesoLlave").value.trim();
+  if (!/^github_pat_\w{20,}$/.test(tk)) { $("accesoError").textContent = "Pega la llave completa (empieza con github_pat_)."; return; }
+  document.activeElement?.blur();
+  try { localStorage.setItem(LLAVE, tk); } catch {}
+  token = tk; $("acceso").hidden = true; window.scrollTo(0, 0); arrancar();
+});
+try { token = localStorage.getItem(LLAVE); } catch {}
+if (token) arrancar(); else pedirLlave();
+})();
 </script>
-<script src="../flujo/store.js?v=20261215-na1"></script>
 </body>
 </html>
