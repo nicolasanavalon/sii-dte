@@ -8,9 +8,6 @@ on:
       folio:
         description: "Folio de la factura"
         required: true
-  push:
-    branches: ["claude/**"]
-    paths: ["correo/buscar_factura.txt"]
 
 permissions:
   contents: read
@@ -38,6 +35,5 @@ jobs:
           GMAIL_CLAVE: ${{ secrets.GMAIL_CLAVE }}
           FLUJO_DATOS_TOKEN: ${{ secrets.FLUJO_DATOS_TOKEN }}
         run: |
-          [ -n "$FOLIO" ] || FOLIO=$(tr -dc '0-9' < correo/buscar_factura.txt)
           export FOLIO
           python correo/buscar_factura.py

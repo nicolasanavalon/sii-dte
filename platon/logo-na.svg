@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2bd57"/><stop offset="1" stop-color="#b8891f"/></linearGradient></defs>
+  <circle cx="60" cy="60" r="57" fill="#101820"/>
+  <circle cx="60" cy="60" r="50" fill="none" stroke="url(#g)" stroke-width="2.5"/>
+  <text x="60" y="76" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="46" font-weight="700" letter-spacing="1" fill="url(#g)">NA</text>
+</svg>

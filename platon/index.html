@@ -59,11 +59,18 @@
   .menu-cab img{width:34px;height:34px;object-fit:contain}
   .menu-cab b{display:block;font-size:17px;color:var(--navy)}
   .menu-cab small{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+  .empresas{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:14px;background:var(--soft);margin-bottom:4px}
+  .empresa{display:flex;align-items:center;gap:8px;border:0;border-radius:11px;padding:8px 10px;background:transparent;
+    font:inherit;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer;text-align:left}
+  .empresa img{width:26px;height:26px;object-fit:contain;flex:none}
+  .empresa small{display:block;font-size:10.5px;font-weight:600;opacity:.8}
+  .empresa.activa{background:var(--card);color:var(--navy);box-shadow:0 1px 4px rgba(16,24,32,.12)}
   .titulo{font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin:12px 6px 6px}
   .item{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;text-align:left;
     padding:12px 10px;border-radius:12px;color:var(--ink);font-family:inherit;font-size:15px;font-weight:600;
     cursor:pointer;text-decoration:none}
   .item:hover{background:var(--soft)}
+  .item[hidden]{display:none}
   .item .ic{width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;
     background:var(--soft);color:var(--navy)}
   .item .ic svg{width:18px;height:18px}
@@ -128,7 +135,7 @@
 </main>
 
 <button id="boton" type="button" aria-label="Menú de Platón" aria-expanded="false" aria-controls="menu">
-  <img src="logo-simbolo.png" alt="">
+  <img id="botonLogo" src="logo-simbolo.png" alt="">
 </button>
 
 <aside id="visor" hidden aria-label="Facturas abiertas">
@@ -147,9 +154,10 @@
 <nav id="menu" aria-label="Menú de Platón">
   <div class="asa"></div>
   <div class="menu-cab">
-    <img src="logo-simbolo.png" alt="">
-    <div><small>Anasep · Marina Arauco</small><b>Platón</b></div>
+    <img id="cabLogo" src="logo-simbolo.png" alt="">
+    <div><small id="cabSub">Anasep · Marina Arauco</small><b id="cabNombre">Platón</b></div>
   </div>
+  <div class="empresas" id="empresas" role="tablist" aria-label="Empresa"></div>
   <div class="titulo">Módulos</div>
   <div id="lista"></div>
   <div class="acciones">
@@ -174,6 +182,11 @@
    - Con  aparte: true  se abre en una pestaña nueva en vez de dentro de la app
      (para páginas que no se dejan mostrar dentro, como las de claude.ai).
    =================================================================== */
+/* Empresas del menú (arriba, para cambiar). Cada módulo pertenece a una; sin "empresa" es de Anasep. */
+const EMPRESAS = {
+  anasep: { nombre: "Platón", sub: "Anasep · Marina Arauco", corto: "Anasep", logo: "logo-simbolo.png" },
+  na:     { nombre: "Personal", sub: "NA · Reportes personales", corto: "NA", logo: "logo-na.svg" },
+};
 const MODULOS = [
   { id: "pulso", nombre: "Pulso de venta", url: "https://pulso-ventas-platon.nicolas-anavalon.chatgpt.site/" },
   { id: "horarios", nombre: "Horarios", url: "horarios.html",
@@ -190,7 +203,11 @@ const MODULOS = [
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>' },
   { id: "remuneraciones", nombre: "Remuneraciones", url: "remuneraciones.html",
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 11h5M17 15h5M19.5 8v10"/></svg>' },
+  // ---- NA · Personal ----
+  { id: "na-reportes", empresa: "na", nombre: "Reportes", completo: "Reportes personales", url: "na/index.html",
+    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>' },
 ];
+for (const m of MODULOS) m.empresa = m.empresa || "anasep";
 const DENTRO = MODULOS.filter(m => !m.aparte);   // los que se muestran dentro de la app
 
 const ICONO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>';
@@ -202,6 +219,7 @@ const boton = document.getElementById("boton");
 const abrir = document.getElementById("abrir");
 const marcos = {};        // un iframe por módulo: al volver a uno no se recarga
 let actual = null;
+let empresaMenu = "anasep";   // empresa cuyos módulos se ven en el menú
 
 
 function menu(abre){
@@ -238,7 +256,9 @@ function ir(id){
   }
   for (const [k, f] of Object.entries(marcos)) f.style.visibility = k === m.id ? "visible" : "hidden";
   abrir.href = m.url;
-  document.title = (m.completo || m.nombre) + " · Platón";
+  document.title = (m.completo || m.nombre) + " · " + (m.empresa === "na" ? "NA" : "Platón");
+  document.getElementById("botonLogo").src = EMPRESAS[m.empresa].logo;
+  empresaMenu = m.empresa; pintarEmpresa(m.empresa);
   let f = marcos[m.id];
   if (!f){
     cargandoTxt.textContent = "Cargando " + (m.completo || m.nombre) + "…";
@@ -250,8 +270,27 @@ function ir(id){
   if (location.hash !== "#" + m.id) history.replaceState(null, "", "#" + m.id);
 }
 
+function pintarEmpresa(e){
+  const E = EMPRESAS[e];
+  document.getElementById("cabLogo").src = E.logo;
+  document.getElementById("cabSub").textContent = E.sub;
+  document.getElementById("cabNombre").textContent = E.nombre;
+  for (const b of document.getElementById("empresas").children) b.classList.toggle("activa", b.dataset.e === e);
+  for (const b of lista.children) b.hidden = b.dataset.empresa !== e;
+}
+for (const [k, E] of Object.entries(EMPRESAS)){
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "empresa"; b.dataset.e = k; b.setAttribute("role", "tab");
+  b.innerHTML = '<img alt=""><span><span></span><small></small></span>';
+  b.querySelector("img").src = E.logo;
+  b.querySelector("span span").textContent = E.corto;
+  b.querySelector("small").textContent = E.nombre;
+  b.onclick = () => { empresaMenu = k; pintarEmpresa(k); };
+  document.getElementById("empresas").append(b);
+}
 for (const m of MODULOS){
   const b = document.createElement("button");
+  b.dataset.empresa = m.empresa;
   b.type = "button"; b.className = "item"; b.dataset.id = m.id;
   if (m.aparte) b.dataset.aparte = "1";
   b.innerHTML = '<span class="ic">' + (m.icono || ICONO) + '</span><span></span><span class="marca"></span>';
@@ -276,7 +315,8 @@ document.getElementById("recargar").onclick = () => {
   menu(false);
 };
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
-ir("pulso");   // la app siempre abre en Pulso de venta (el menú cambia de módulo)
+// la app abre en Pulso de venta; si se abrió desde un aviso (…?aviso=…#flujo), en ese módulo
+ir(new URLSearchParams(location.search).has("aviso") && location.hash ? location.hash.slice(1) : "pulso");
 
 /* ===================================================================
    VISOR DE FACTURAS (computador). El módulo Facturas llama a
