@@ -36,6 +36,9 @@ button:disabled{opacity:.45}
 .hero span{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.75;font-weight:600}
 .hero b{font-family:var(--mono);font-size:clamp(28px,8vw,36px);font-weight:600;line-height:1.1}
 .hero small{font-size:13px;opacity:.85}
+.barra{position:relative;height:8px;border-radius:99px;background:rgba(255,255,255,.18);margin:8px 0 2px}
+.barra i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:#fff}
+.barra em{position:absolute;top:-4px;bottom:-4px;width:2px;background:#ffcf5a}
 .hero .d{font-family:var(--mono);font-size:14px;font-weight:600}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 14px;min-width:0}
 .fila{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--grid)}
@@ -137,21 +140,17 @@ const hoyMes = () => { const d = new Date(); return d.getFullYear() + "-" + Stri
 const vacio = () => ({ version: 1, config: { saldo_inicial: 5600000, vacaciones: 0.15 }, periodos: {} });
 
 // ---------------------------------------------------------------- cálculo (reglas de ChatGPT)
-const CAMPOS = [["saldo_actual", "Saldo actual"], ["ripley", "Ripley"], ["wml", "WML"], ["gaby", "Gaby"],
-  ["sueldo_taller", "Sueldo taller"], ["ahorro_acumulado", "Ahorro acumulado"]];
+const CAMPOS = [["saldo_actual", "Cuenta corriente"], ["ripley", "Ripley"], ["wml", "WML"], ["gaby", "Gaby"]];
+// Lo que tengo (cuenta corriente) menos lo que debo (las 3 tarjetas) = disponible real.
+// Lo gastado del mes es lo que falta para llegar al presupuesto (5,6 millones).
 function calcular(p, r) {
-  const si = p.saldo_inicial, vac = p.vacaciones;
+  const si = p.saldo_inicial;
   const total_deudas = r.ripley + r.wml + r.gaby;
   const saldo_disponible_real = r.saldo_actual - total_deudas;
-  const saldo_final = saldo_disponible_real + r.sueldo_taller;
-  const vacaciones = Math.round(saldo_final * vac);
-  const ahorro_mensual = saldo_final - vacaciones;
-  return { ...r, saldo_inicial: si, gasto_realizado: si - r.saldo_actual, total_deudas, saldo_disponible_real, saldo_final,
-    vacaciones, ahorro_mensual, ahorro_total: r.ahorro_acumulado + ahorro_mensual };
+  return { ...r, saldo_inicial: si, total_deudas, saldo_disponible_real, gasto_realizado: si - saldo_disponible_real };
 }
 // sube = bueno (+1) o malo (-1), para pintar el diferencial
-const SENTIDO = { saldo_actual: 1, gasto_realizado: -1, ripley: -1, wml: -1, gaby: -1, total_deudas: -1, saldo_disponible_real: 1,
-  sueldo_taller: 1, saldo_final: 1, vacaciones: 1, ahorro_mensual: 1, ahorro_acumulado: 1, ahorro_total: 1 };
+const SENTIDO = { saldo_actual: 1, ripley: -1, wml: -1, gaby: -1, total_deudas: -1, saldo_disponible_real: 1, gasto_realizado: -1 };
 
 /** "125" → 125.000 · "1.955" → 1.955.000 · "54.000" → 54.000 · "2.018.242" → 2.018.242 */
 function monto(txt) {
@@ -178,35 +177,35 @@ function render() {
   const ant = regs.length > 1 ? calcular(p, regs[regs.length - 2]) : null;
   const d = k => { const v = ant ? act[k] - ant[k] : 0; const c = v === 0 ? "" : (v > 0) === (SENTIDO[k] > 0) ? "bien" : "mal"; return `<span class="d ${c}">${fmtD(v)}</span>`; };
   const fila = (k, nom, cls = "", conD = true) => `<div class="fila ${cls}"><span class="n">${nom}</span><span class="v ${act[k] < 0 ? "neg" : ""}">${fmt(act[k])}</span>${conD ? d(k) : '<span class="d"></span>'}</div>`;
-  const pct = Math.round(p.vacaciones * 100);
   let cuerpo;
   if (!act) cuerpo = `<div class="panel"><p class="vacio">Todavía no hay datos de ${largo(mes)}.<br>Toca <b>Actualizar</b> para anotar el primero.</p></div>`;
-  else cuerpo = `
-<div class="hero"><span>Saldo final · ${largo(mes)}</span><b class="${act.saldo_final < 0 ? "" : ""}">${fmt(act.saldo_final)}</b>
-  <small>Lo que queda después de pagar las tarjetas, más el taller ${ant ? `· <span class="d">${fmtD(act.saldo_final - ant.saldo_final)}</span>` : ""}</small></div>
-${act.saldo_final < 0 ? `<p class="aviso">Déficit: las deudas superan lo que hay en la cuenta.</p>` : ""}
+  else {
+  const usado = Math.max(0, Math.min(1, act.gasto_realizado / p.saldo_inicial));
+  const [y, m] = mes.split("-").map(Number), dm = new Date(y, m, 0).getDate();
+  const hoy = new Date(), esHoy = mes === hoyMes();
+  const dia = esHoy ? hoy.getDate() : (mes < hoyMes() ? dm : 0), ritmo = dia / dm;
+  const nota = !esHoy ? "" : usado > ritmo + 0.03 ? `<small>Vas gastando más rápido que el mes: día ${dia} de ${dm} (${Math.round(ritmo * 100)}% del mes).</small>`
+    : `<small>Vas bien: día ${dia} de ${dm} (${Math.round(ritmo * 100)}% del mes).</small>`;
+  cuerpo = `
+<div class="hero"><span>Disponible real · ${largo(mes)}</span><b>${fmt(act.saldo_disponible_real)}</b>
+  <small>Cuenta corriente menos lo que debes en las tarjetas ${ant ? `· <span class="d">${fmtD(act.saldo_disponible_real - ant.saldo_disponible_real)}</span>` : ""}</small>
+  <div class="barra"><i style="width:${(usado * 100).toFixed(1)}%"></i>${esHoy ? `<em style="left:${(ritmo * 100).toFixed(1)}%"></em>` : ""}</div>
+  <small>Gastado ${fmt(act.gasto_realizado)} de ${fmt(p.saldo_inicial)} (${Math.round(usado * 100)}%)</small>${nota}</div>
+${act.saldo_disponible_real < 0 ? `<p class="aviso">Déficit: las tarjetas superan lo que hay en la cuenta corriente.</p>` : ""}
 <div class="panel">
-  <div class="fila"><span class="n">Saldo inicial</span><span class="v">${fmt(p.saldo_inicial)}</span><span class="d"><button class="link" id="cambiarInicial">Cambiar</button></span></div>
-  ${fila("saldo_actual", "Saldo actual")}
-  ${fila("gasto_realizado", "Gasto realizado", "", true)}
-  <div class="tit">💳 Deudas pendientes</div>
+  <div class="fila"><span class="n">Presupuesto del mes</span><span class="v">${fmt(p.saldo_inicial)}</span><span class="d"><button class="link" id="cambiarInicial">Cambiar</button></span></div>
+  <div class="tit">🏦 Lo que tengo</div>
+  ${fila("saldo_actual", "Cuenta corriente", "sub")}
+  <div class="tit">💳 Lo que debo (tarjetas)</div>
   ${fila("ripley", "Ripley", "sub")}${fila("wml", "WML", "sub")}${fila("gaby", "Gaby", "sub")}
-  ${fila("total_deudas", "Total deudas", "tot")}
-  ${fila("saldo_disponible_real", "💰 Saldo disponible real", "fuerte")}
-  ${fila("sueldo_taller", "💵 Sueldo taller")}
-  ${fila("saldo_final", "🟩 Saldo final", "fuerte")}
-  <div class="tit">📂 Distribución saldo final</div>
-  ${fila("vacaciones", `Vacaciones (${pct}%)`, "sub")}${fila("ahorro_mensual", `Ahorro (${100 - pct}%)`, "sub")}
-</div>
-<div class="panel">
-  <div class="tit">💰 Ahorro final</div>
-  ${fila("ahorro_mensual", "Ahorro " + MESL[+mes.slice(5) - 1].toLowerCase())}
-  ${fila("ahorro_acumulado", "Ahorro acumulado")}
-  ${fila("ahorro_total", "Total", "tot")}
+  ${fila("total_deudas", "Total tarjetas", "tot")}
+  ${fila("saldo_disponible_real", "💰 Disponible real", "fuerte")}
+  ${fila("gasto_realizado", "Gastado del mes")}
 </div>
 <div class="panel"><details><summary>Actualizaciones de ${largo(mes)} (${regs.length})</summary><ul class="regs">
-  ${regs.map((r, i) => ({ r, i, c: calcular(p, r) })).reverse().map(({ r, i, c }) => `<li><span>${r.fecha ? new Date(r.fecha).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "sin fecha"}<br><small>Saldo actual ${fmt(r.saldo_actual)} · Deudas ${fmt(c.total_deudas)}</small></span><span class="num">${fmt(c.saldo_final)}${i === regs.length - 1 ? `<br><button class="link" id="borrarUltimo">Borrar</button>` : ""}</span></li>`).join("")}
+  ${regs.map((r, i) => ({ r, i, c: calcular(p, r) })).reverse().map(({ r, i, c }) => `<li><span>${r.fecha ? new Date(r.fecha).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "sin fecha"}<br><small>Cuenta ${fmt(r.saldo_actual)} · Tarjetas ${fmt(c.total_deudas)}</small></span><span class="num">${fmt(c.saldo_disponible_real)}${i === regs.length - 1 ? `<br><button class="link" id="borrarUltimo">Borrar</button>` : ""}</span></li>`).join("")}
 </ul></details></div>`;
+  }
   document.getElementById("root").innerHTML = `<div class="wrap">
 <header class="tops"><div><div class="eyebrow">NA · Casa</div><h1>Caja casa</h1></div><button class="primary" id="actualizar">Actualizar</button></header>
 ${meses.length > 1 ? `<nav class="meses">${meses.map(m => `<button data-m="${m}" class="${m === mes ? "on" : ""}">${corto(m)}</button>`).join("")}</nav>` : ""}
