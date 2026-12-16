@@ -83,10 +83,59 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
 .acceso-nota{margin:0;color:#5b6670;font-size:.85rem}
 .acceso-error{margin:0;min-height:1em;color:#b42318;font-size:.9rem}
 @media (pointer:coarse){input{font-size:16px}}
+/* movimientos (fotos del Santander) */
+.mhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0 6px}
+.mhead button{white-space:nowrap;flex:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:4px 0 8px}
+.chips button{padding:5px 11px;border-radius:999px;font-size:13px;font-weight:600}
+.chips button.on{background:var(--fg);color:#fff;border-color:var(--fg)}
+.mtot{display:flex;gap:16px;font-size:13px;color:var(--muted);padding-bottom:6px}
+.mtot b{font-family:var(--mono);color:var(--fg)}
+.mdia{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;padding:10px 0 2px}
+.mov{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--grid);font-size:14px}
+.mov .det{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mov .cta{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--grid);color:var(--muted);flex:none}
+.mov .cta.wml{background:#eef1ff;color:#2346d8}.mov .cta.gaby{background:#fdeef4;color:#b0306a}
+.mov .m{font-family:var(--mono);font-weight:600;white-space:nowrap}
+.mov .m.ab{color:var(--ok)}
+.mov .x{border:0;background:none;color:var(--faint);padding:2px 4px;font-size:15px}
+.ctas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ctas label{display:block;grid-template-columns:none}
+.ctas input{position:absolute;opacity:0;width:1px}
+.ctas span{display:block;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;font-weight:700;font-size:14px}
+.ctas input:checked+span{background:var(--fg);color:#fff;border-color:var(--fg)}
+.hoja .file{display:block;padding:12px;border:1.5px dashed var(--line);border-radius:12px;text-align:center;font-weight:700;color:var(--accent);grid-template-columns:none}
+.hoja .file input{display:none}
+.prev{max-height:38vh;overflow:auto;border:1px solid var(--grid);border-radius:10px;padding:0 10px}
+.prev .mov{font-size:13px}
+.prev .viejo{opacity:.45}
+.hoja .chk{display:flex;gap:8px;align-items:center;grid-template-columns:none;font-weight:600}
+.hoja .chk input{width:auto}
+.hoja .url{display:grid;gap:6px;grid-template-columns:none}
+.hoja .url input{text-align:left;font-size:13px}
 </style>
 </head>
 <body>
 <div id="root"><p class="cargando">Cargando…</p></div>
+
+<dialog id="fotos">
+  <form method="dialog" class="hoja" id="fotosForm" autocomplete="off">
+    <h3>📷 Subir movimientos</h3>
+    <p class="ayuda">Saca capturas de los movimientos en la app del Santander y elígelas aquí. La IA las lee y agrega solo lo que falta.</p>
+    <div class="ctas">
+      <label><input type="radio" name="cta" value="cc" checked><span>Cuenta</span></label>
+      <label><input type="radio" name="cta" value="wml"><span>WML</span></label>
+      <label><input type="radio" name="cta" value="gaby"><span>Gaby</span></label>
+    </div>
+    <label class="url" id="fUrlBox" hidden>Conexión con la IA (una sola vez): pega la URL del puente de Google, la misma de Impresión en la app del taller (⚙️ Conexión → 📋 Copiar URL).
+      <input id="fUrl" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false"></label>
+    <label class="file">📷 Elegir capturas<input type="file" id="fArchivos" accept="image/*" multiple></label>
+    <p class="ayuda" id="fEstado"></p>
+    <div id="fPrev"></div>
+    <p class="msg" id="fError"></p>
+    <div class="botones"><button type="button" id="fCancelar">Cancelar</button><button type="submit" class="primary" id="fGuardar" disabled>Guardar</button></div>
+  </form>
+</dialog>
 
 <dialog id="hoja">
   <form method="dialog" class="hoja" id="hojaForm" autocomplete="off">
@@ -210,12 +259,167 @@ ${act.saldo_disponible_real < 0 ? `<p class="aviso">Déficit: las tarjetas super
 <header class="tops"><div><div class="eyebrow">NA · Casa</div><h1>Caja casa</h1></div><button class="primary" id="actualizar">Actualizar</button></header>
 ${meses.length > 1 ? `<nav class="meses">${meses.map(m => `<button data-m="${m}" class="${m === mes ? "on" : ""}">${corto(m)}</button>`).join("")}</nav>` : ""}
 ${cuerpo}
+${panelMovs()}
 </div>`;
   const $ = id => document.getElementById(id);
   $("actualizar").onclick = abrirHoja;
   document.querySelectorAll(".meses button").forEach(b => b.onclick = () => { mes = b.dataset.m; render(); });
   if ($("cambiarInicial")) $("cambiarInicial").onclick = cambiarInicial;
   if ($("borrarUltimo")) $("borrarUltimo").onclick = borrarUltimo;
+  $("subirFotos").onclick = abrirFotos;
+  document.querySelectorAll(".chips button").forEach(b => b.onclick = () => { filtro = b.dataset.f; render(); });
+  document.querySelectorAll(".mov .x[data-id]").forEach(b => b.onclick = () => borrarMov(b.dataset.id));
+}
+
+// ---------------------------------------------------------------- movimientos (capturas del Santander leídas por la IA)
+const CTAS = { cc: "Cuenta", wml: "WML", gaby: "Gaby" };
+const CAMPO_SALDO = { cc: "saldo_actual", wml: "wml", gaby: "gaby" };
+let filtro = "todos";
+const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+function panelMovs() {
+  const todos = (D.movimientos || []).filter(m => m.fecha.startsWith(mes));
+  const ms = todos.filter(m => filtro === "todos" || m.cuenta === filtro)
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.orden ?? 0) - (b.orden ?? 0));
+  const cargos = ms.filter(m => m.tipo !== "abono").reduce((s, m) => s + m.monto, 0);
+  const abonos = ms.filter(m => m.tipo === "abono").reduce((s, m) => s + m.monto, 0);
+  let html = "", dia = "";
+  for (const m of ms) {
+    if (m.fecha !== dia) { dia = m.fecha; const f = new Date(dia + "T12:00"); html += `<div class="mdia">${DIAS[f.getDay()]} ${f.getDate()} ${MESL[f.getMonth()].slice(0, 3).toLowerCase()}</div>`; }
+    html += `<div class="mov"><span class="det" title="${esc(m.detalle)}">${esc(m.detalle)}</span><span class="cta ${m.cuenta}">${CTAS[m.cuenta]}</span><span class="m ${m.tipo === "abono" ? "ab" : ""}">${m.tipo === "abono" ? "+" : "−"}${fmt(m.monto).replace("−", "")}</span><button class="x" data-id="${m.id}" aria-label="Borrar">✕</button></div>`;
+  }
+  return `<div class="panel"><div class="mhead"><h2>Movimientos de ${largo(mes)}</h2><button id="subirFotos">📷 Subir</button></div>
+  <div class="chips">${[["todos", "Todos"], ...Object.entries(CTAS)].map(([k, n]) => `<button data-f="${k}" class="${filtro === k ? "on" : ""}">${n}</button>`).join("")}</div>
+  ${ms.length ? `<div class="mtot"><span>Gastos <b>${fmt(cargos)}</b></span>${abonos ? `<span>Abonos <b>${fmt(abonos)}</b></span>` : ""}<span>${ms.length} mov.</span></div>${html}`
+    : `<p class="vacio">Sin movimientos${filtro !== "todos" ? " de " + CTAS[filtro] : ""} en ${largo(mes)}.<br>Toca <b>📷 Subir</b> y elige capturas de la app del Santander.</p>`}</div>`;
+}
+async function borrarMov(id) {
+  const m = (D.movimientos || []).find(x => x.id === id); if (!m) return;
+  if (!confirm(`¿Borrar «${m.detalle}» ${fmt(m.monto)}?`)) return;
+  D = await cambiar(d => { d.movimientos = (d.movimientos || []).filter(x => x.id !== id); }, "Caja casa: borrar movimiento");
+  render();
+}
+
+const IA_SISTEMA = `Eres un lector de capturas de pantalla de la app o la web del Banco Santander Chile (personas).
+La imagen muestra movimientos de una CUENTA CORRIENTE o de una TARJETA DE CRÉDITO.
+Devuelve SOLO un JSON con esta forma:
+{"movimientos":[{"fecha":"AAAA-MM-DD","detalle":"texto tal como aparece","monto":12345,"tipo":"cargo"|"abono","pendiente":false}],
+ "saldo":{"valor":123456,"que":"texto de la etiqueta"} o null}
+Reglas:
+- Incluye TODOS los movimientos visibles, uno por fila, en el orden de la pantalla (arriba primero). No inventes ninguno.
+- Si una fila sale cortada y no se lee el monto, omítela.
+- "monto": entero en pesos chilenos, siempre positivo, sin $ ni puntos (ej. "$12.990" → 12990).
+- "tipo": "cargo" si es un gasto, compra, giro, pago hecho o transferencia enviada (suele salir con signo menos o en rojo); "abono" si entra plata (depósito, transferencia recibida, pago a la tarjeta, devolución).
+- Fechas: usa el año de HOY que te doy. "Hoy" y "Ayer" se resuelven con esa fecha. Si una fecha sin año quedaría en el futuro, es del año anterior.
+- "pendiente": true si la fila dice pendiente, en proceso o por confirmar.
+- "saldo": en cuenta corriente, el "Saldo disponible". En tarjeta de crédito, lo que se debe en pesos ("Cupo utilizado", "Deuda total", "Monto utilizado"). Si no aparece, null.
+- Si la imagen no es de movimientos bancarios, devuelve {"movimientos":[],"saldo":null,"error":"no es una captura de movimientos"}.`;
+const hoyISO = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+async function achicar(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  try {
+    img.src = url; await img.decode();
+    const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  } catch { throw new Error(`No se pudo abrir ${file.name}. Usa una captura JPG o PNG.`); }
+  finally { URL.revokeObjectURL(url); }
+}
+async function leerCaptura(url, file, cuenta) {
+  const data = await achicar(file);
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ accion: "ia", sistema: IA_SISTEMA, texto: `HOY: ${hoyISO()}\nCUENTA: ${cuenta === "cc" ? "cuenta corriente" : "tarjeta de crédito " + CTAS[cuenta]}`, audio: { mime: "image/jpeg", data } }) });
+  const j = await r.json();
+  if (j.error === "falta_clave") throw new Error("Al puente le falta la clave de Gemini.");
+  if (j.error) throw new Error("La IA no respondió (" + (j.detalle || j.error) + ").");
+  let o; try { o = JSON.parse(String(j.texto || "").replace(/^```(json)?|```$/g, "").trim()); } catch { throw new Error("La IA respondió algo que no entendí."); }
+  if (o.error && !(o.movimientos || []).length) throw new Error(file.name + ": " + o.error);
+  const movs = (o.movimientos || []).map(m => ({ fecha: String(m.fecha || ""), detalle: String(m.detalle || "").trim(), monto: Math.round(Math.abs(Number(m.monto) || 0)), tipo: m.tipo === "abono" ? "abono" : "cargo", pendiente: !!m.pendiente }))
+    .filter(m => /^\d{4}-\d{2}-\d{2}$/.test(m.fecha) && m.detalle && m.monto > 0);
+  const saldo = o.saldo && Number(o.saldo.valor) > 0 ? { valor: Math.round(Number(o.saldo.valor)), que: String(o.saldo.que || "") } : null;
+  return { movs, saldo };
+}
+const clave = (c, m) => [c, m.fecha, m.detalle.toLowerCase().replace(/[^a-z0-9ñ]/g, ""), m.monto, m.tipo].join("|");
+// Une lo leído sin duplicar: entre capturas que se traslapan cuenta el máximo de veces que aparece cada movimiento,
+// y contra lo ya guardado solo agrega las veces que faltan (dos compras iguales el mismo día siguen siendo dos).
+function nuevosDe(lecturas, cuenta, guardados) {
+  const max = new Map(), ejemplo = new Map();
+  for (const l of lecturas) {
+    const n = new Map();
+    l.movs.forEach((m, i) => { const k = clave(cuenta, m); n.set(k, (n.get(k) || 0) + 1); if (!ejemplo.has(k)) ejemplo.set(k, { ...m, orden: i }); });
+    n.forEach((v, k) => max.set(k, Math.max(max.get(k) || 0, v)));
+  }
+  const ya = new Map();
+  guardados.filter(m => m.cuenta === cuenta).forEach(m => { const k = clave(cuenta, m); ya.set(k, (ya.get(k) || 0) + 1); });
+  const nuevos = [], repetidos = [];
+  max.forEach((v, k) => { const e = ejemplo.get(k); for (let i = 0; i < v; i++) (i < (ya.get(k) || 0) ? repetidos : nuevos).push(e); });
+  const ord = (a, b) => b.fecha.localeCompare(a.fecha) || a.orden - b.orden;
+  return { nuevos: nuevos.sort(ord), repetidos: repetidos.sort(ord) };
+}
+let lectura = null;
+function abrirFotos() {
+  const $ = id => document.getElementById(id);
+  lectura = null;
+  $("fError").textContent = ""; $("fEstado").textContent = ""; $("fPrev").innerHTML = ""; $("fGuardar").disabled = true; $("fArchivos").value = "";
+  $("fUrlBox").hidden = !!(D.config && D.config.ia_url); $("fUrl").value = "";
+  if (filtro !== "todos") document.querySelector(`#fotosForm input[name=cta][value=${filtro}]`).checked = true;
+  $("fCancelar").onclick = () => $("fotos").close();
+  document.querySelectorAll("#fotosForm input[name=cta]").forEach(r => r.onchange = () => { $("fPrev").innerHTML = ""; $("fGuardar").disabled = true; lectura = null; $("fArchivos").value = ""; $("fEstado").textContent = ""; });
+  $("fArchivos").onchange = async () => {
+    const files = [...$("fArchivos").files]; if (!files.length) return;
+    const cuenta = document.querySelector("#fotosForm input[name=cta]:checked").value;
+    $("fError").textContent = ""; $("fPrev").innerHTML = ""; $("fGuardar").disabled = true; lectura = null;
+    let url = D.config && D.config.ia_url;
+    if (!url) {
+      url = $("fUrl").value.trim();
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { $("fError").textContent = "Primero pega la URL del puente (empieza con https://script.google.com/macros/s/ y termina en /exec)."; $("fArchivos").value = ""; return; }
+    }
+    const lecturas = [];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        $("fEstado").textContent = `🧠 Leyendo captura ${i + 1} de ${files.length}…`;
+        lecturas.push(await leerCaptura(url, files[i], cuenta));
+      }
+    } catch (e) { $("fEstado").textContent = ""; $("fError").textContent = e.message; return; }
+    if (!(D.config && D.config.ia_url)) {
+      try { D = await cambiar(d => { d.config = d.config || {}; d.config.ia_url = url; }, "Caja casa: conexión IA"); } catch {}
+      $("fUrlBox").hidden = true;
+    }
+    const { nuevos, repetidos } = nuevosDe(lecturas, cuenta, D.movimientos || []);
+    const saldo = lecturas.map(l => l.saldo).find(Boolean);
+    const campo = CAMPO_SALDO[cuenta], ult = ultimoRegistro();
+    const fila = (m, cls) => `<div class="mov ${cls}"><span class="det">${esc(m.fecha.slice(8))}/${esc(m.fecha.slice(5, 7))} · ${esc(m.detalle)}${m.pendiente ? " (pend.)" : ""}</span><span class="m ${m.tipo === "abono" ? "ab" : ""}">${m.tipo === "abono" ? "+" : "−"}${fmt(m.monto).replace("−", "")}</span></div>`;
+    $("fEstado").textContent = `${CTAS[cuenta]}: ${nuevos.length} movimiento${nuevos.length === 1 ? "" : "s"} nuevo${nuevos.length === 1 ? "" : "s"}${repetidos.length ? ` · ${repetidos.length} ya estaba${repetidos.length === 1 ? "" : "n"} (en gris)` : ""}.`;
+    $("fPrev").innerHTML = (nuevos.length || repetidos.length ? `<div class="prev">${nuevos.map(m => fila(m, "")).join("")}${repetidos.map(m => fila(m, "viejo")).join("")}</div>` : "")
+      + (saldo ? `<label class="chk" style="margin-top:8px"><input type="checkbox" id="fSaldo" checked> Actualizar ${cuenta === "cc" ? "Cuenta corriente" : CTAS[cuenta]} a ${fmt(saldo.valor)}${ult && ult[campo] != null ? ` (antes ${fmt(ult[campo])})` : ""}</label>` : "");
+    lectura = { cuenta, nuevos, saldo };
+    $("fGuardar").disabled = !nuevos.length && !saldo;
+  };
+  $("fotosForm").onsubmit = async ev => {
+    ev.preventDefault(); if (!lectura) return;
+    const { cuenta, nuevos, saldo } = lectura, conSaldo = saldo && $("fSaldo")?.checked;
+    $("fGuardar").disabled = true;
+    try {
+      const ahora = new Date().toISOString();
+      D = await cambiar(d => {
+        // se vuelve a revisar contra lo guardado ahora mismo (por si otro equipo subió lo mismo)
+        const { nuevos: aun } = nuevosDe([{ movs: nuevos }], cuenta, d.movimientos || []);
+        d.movimientos = (d.movimientos || []).concat(aun.map(m => ({ id: crypto.randomUUID().slice(0, 12), cuenta, fecha: m.fecha, detalle: m.detalle, monto: m.monto, tipo: m.tipo, pendiente: m.pendiente || undefined, orden: m.orden, cargado: ahora })));
+        if (conSaldo) {
+          const mm = hoyMes(), per = d.periodos[mm] = d.periodos[mm] || { saldo_inicial: d.config.saldo_inicial, vacaciones: d.config.vacaciones, registros: [] };
+          const base = ultimoRegistro(d) || { saldo_actual: 0, ripley: 0, wml: 0, gaby: 0 };
+          per.registros.push({ ...base, fecha: ahora, [CAMPO_SALDO[cuenta]]: saldo.valor, fuente: "foto " + CTAS[cuenta] });
+        }
+      }, `Caja casa: ${nuevos.length} movimientos ${CTAS[cuenta]}`);
+      $("fotos").close(); if (nuevos.length) filtro = "todos"; mes = nuevos[0] ? nuevos[0].fecha.slice(0, 7) : mes; render();
+    } catch (e) { $("fError").textContent = "No se pudo guardar: " + e.message; $("fGuardar").disabled = false; }
+  };
+  $("fotos").showModal();
+}
+function ultimoRegistro(d = D) {
+  const ms = Object.keys(d.periodos).sort().reverse();
+  for (const m of ms) { const r = d.periodos[m].registros; if (r && r.length) { const { fecha, fuente, ...v } = r[r.length - 1]; return v; } }
+  return null;
 }
 
 function abrirHoja() {
