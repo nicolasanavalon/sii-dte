@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f9fc">
+<title>Pagos mes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* NA · Pagos mes. Datos en el repositorio privado na-personal (datos/pagos.json); esta página pública no trae ninguno. */
+:root{
+  --bg:#f7f9fc; --surface:#fff; --fg:#141a2b; --muted:#5d6782; --faint:#a3abc0; --line:#dfe4ef; --grid:#e9edf5;
+  --accent:#2346d8; --accent-soft:rgba(35,70,216,.08); --ok:#178a52; --bad:#d6372f; --gold:#a8842c;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+.wrap{max-width:760px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 20px) max(12px,env(safe-area-inset-right,0px)) 96px max(12px,env(safe-area-inset-left,0px));display:grid;gap:16px}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(28px,7vw,38px);line-height:1.05;margin:0;letter-spacing:-.02em}
+h2{font-family:var(--display);font-weight:600;font-size:18px;margin:0}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 10px;display:grid;gap:10px;min-width:0}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 12px;-webkit-tap-highlight-color:transparent}
+button.primary{background:var(--fg);border-color:var(--fg);color:#fff;font-weight:600}
+button.link{border:0;background:none;color:var(--accent);padding:4px 2px;font-weight:600}
+button:disabled{opacity:.45}
+input,select{font:inherit;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);min-width:0}
+@media (pointer:coarse){input,select{font-size:16px}}
+.tops{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.kpi{background:var(--surface);padding:10px 12px;min-width:0}
+.kpi b{display:block;font-family:var(--mono);font-size:clamp(15px,4.4vw,20px);font-weight:600;white-space:nowrap}
+.kpi span{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+/* anotar */
+form.anotar{display:flex;gap:8px}
+form.anotar input{flex:1}
+.ayuda{margin:0;font-size:12.5px;color:var(--muted)}
+.msg{font-size:13px;font-weight:600;min-height:1.1em;margin:0}
+.msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)}
+/* tabla compacta */
+.cab{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.nav{display:flex;gap:4px}
+.nav button{padding:5px 11px;font-family:var(--mono)}
+table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;table-layout:fixed}
+col.c{width:auto} col.m{width:76px}
+@media (min-width:520px){col.m{width:110px}table{font-size:13px}}
+@media (max-width:519px){.ref{display:none}}
+th,td{padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th{font-size:11.5px;color:var(--muted);font-weight:600;text-align:right;border-bottom:1.5px solid var(--fg)}
+th:first-child,td:first-child{text-align:left;font-family:var(--body);font-size:12.5px;padding-left:2px}
+td{text-align:right;border-bottom:1px solid var(--grid)}
+td+td,th+th{border-left:1px solid var(--line)}
+td.v{cursor:pointer}
+td.cero{color:var(--faint)}
+.act{background:var(--accent-soft)}
+th.act{color:var(--accent)}
+tr.grupo td{font-family:var(--display)!important;font-weight:800;font-size:15px!important;padding-top:14px;border-bottom:0;color:var(--fg)}
+tr.sub td{font-weight:600;border-top:1.5px solid var(--fg);border-bottom:0}
+tr.sub td:first-child{font-weight:700;font-size:10.5px!important;text-transform:uppercase;letter-spacing:.04em}
+tr.total td{font-weight:700;border-top:2px solid var(--fg);border-bottom:2px solid var(--fg)}
+tr.total td:first-child{font-size:10.5px!important;text-transform:uppercase;letter-spacing:.04em}
+.ref{color:var(--faint);font-size:11px;margin-left:4px}
+.nota{font-size:12.5px;color:var(--gold);margin:0}
+.acciones{display:flex;flex-wrap:wrap;gap:8px}
+details summary{cursor:pointer;font-weight:600}
+.cambios{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;font-size:13px}
+.cambios li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--grid);padding-bottom:6px}
+.cambios small{color:var(--muted)}
+/* hoja para anotar un monto */
+dialog{border:0;border-radius:18px;padding:0;width:min(420px,calc(100% - 24px));box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(16,24,32,.45)}
+.hoja{padding:18px;display:grid;gap:12px}
+.hoja h3{margin:0;font-family:var(--display);font-size:20px}
+.hoja .sub{margin:-8px 0 0;color:var(--muted);font-size:13px}
+.hoja label{display:grid;gap:5px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.hoja input{font-family:var(--mono);font-size:20px;text-align:right}
+.hoja .fila{display:flex;gap:8px;flex-wrap:wrap}
+.hoja .fila button{flex:1}
+.hoja .previo{font-size:13px;color:var(--muted)}
+.cargando{padding:40px 16px;text-align:center;color:var(--muted)}
+[hidden]{display:none!important}
+/* acceso: la llave NA personal, una vez por equipo */
+.acceso{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(16,24,32,.55);backdrop-filter:blur(6px)}
+.acceso-card{width:min(380px,100%);display:grid;gap:12px;padding:22px;border-radius:16px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.acceso-card h2{font-size:1.25rem}
+.acceso-card label{display:grid;gap:6px;font-weight:600;font-size:.9rem}
+.acceso-card input{width:100%;background:#fff}
+.acceso-card button{font-weight:700;padding:11px;border:0;background:#101820;color:#fff}
+.acceso-nota{margin:0;color:#5b6670;font-size:.85rem}
+.acceso-error{margin:0;min-height:1em;color:#b42318;font-size:.9rem}
+</style>
+</head>
+<body>
+<div id="root"><p class="cargando">Cargando…</p></div>
+
+<dialog id="hoja">
+  <form method="dialog" class="hoja" id="hojaForm">
+    <h3 id="hTitulo"></h3>
+    <p class="sub" id="hSub"></p>
+    <div id="hGrupo" class="fila" hidden></div>
+    <label>Monto (puedes escribir 13.816+40.616)<input id="hMonto" type="text" inputmode="decimal" autocomplete="off"></label>
+    <p class="previo" id="hPrevio"></p>
+    <p class="msg bad" id="hError"></p>
+    <div class="fila" id="hBotones"></div>
+    <button type="button" class="link" id="hCancelar">Cancelar</button>
+  </form>
+</dialog>
+
+<section id="acceso" class="acceso" hidden>
+  <form id="accesoForm" class="acceso-card" autocomplete="off">
+    <h2>Configurar este equipo</h2>
+    <p class="acceso-nota">Pega la llave <b>NA personal</b> (la de tus Notas). Se pide una sola vez en cada equipo y solo sirve para tus datos personales.</p>
+    <label>Llave (github_pat_…)<input id="accesoLlave" type="password" autocomplete="off" spellcheck="false"></label>
+    <p id="accesoError" class="acceso-error" role="alert"></p>
+    <button id="accesoEntrar" type="submit">Guardar</button>
+  </form>
+</section>
+
+<script>
+(() => {
+// ---------------------------------------------------------------- datos privados (na-personal)
+const API = "https://api.github.com/repos/nicolasanavalon/na-personal/contents/";
+const LLAVE = "na.llave.v1", RUTA = "datos/pagos.json";
+let token = null, sha = null;
+const deb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\n/g,"")), c => c.charCodeAt(0)));
+const a64 = t => { const b = new TextEncoder().encode(t); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const gh = (url, o = {}) => fetch(url, { ...o, cache: "no-store", headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", ...(o.headers || {}) } });
+async function leer() {
+  const r = await gh(API + RUTA);
+  if (r.status === 404) { sha = null; return null; }
+  if (r.status === 401 || r.status === 403) { const e = new Error("La llave no sirve"); e.llave = true; throw e; }
+  if (!r.ok) throw new Error("GitHub " + r.status);
+  const j = await r.json(); sha = j.sha;
+  return JSON.parse(j.content ? deb64(j.content) : await (await gh(API + RUTA, { headers: { Accept: "application/vnd.github.raw+json" } })).text());
+}
+/** Aplica fn sobre lo último guardado (así no se pisa un cambio hecho en otro equipo) y guarda. */
+async function cambiar(fn, mensaje) {
+  for (let i = 0; i < 5; i++) {
+    const d = (await leer()) || vacio();
+    fn(d);
+    const r = await gh(API + RUTA, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: mensaje, content: a64(JSON.stringify(d, null, 1)), ...(sha ? { sha } : {}) }) });
+    if (r.ok) { sha = (await r.json()).content.sha; return d; }
+    if (r.status !== 409 && r.status !== 422) throw new Error("GitHub " + r.status + " al guardar");
+    await new Promise(ok => setTimeout(ok, 500));
+  }
+  throw new Error("Otro cambio al mismo tiempo; intenta de nuevo");
+}
+const hoyMes = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const vacio = () => ({ version: 1, activo: hoyMes(), conceptos: [], meses: {}, notas: {}, cambios: [] });
+
+// ---------------------------------------------------------------- utilidades
+const GRUPOS = [["platon", "Platón"], ["casa", "Casa"]];
+const MES = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+const MESL = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const fmt = n => Math.round(n).toLocaleString("es-CL");
+const corto = m => MES[+m.slice(5) - 1] + "-" + m.slice(2, 4);
+const largo = m => MESL[+m.slice(5) - 1] + " " + m.slice(0, 4);
+const sigMes = m => { let [y, k] = m.split("-").map(Number); k++; if (k > 12) { k = 1; y++; } return y + "-" + String(k).padStart(2, "0"); };
+const norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const nombreCorto = n => n === "Seguro auto eléctrico" ? "Seguro auto EV" : n;
+
+/** "348.211", "13.816+40.616", "$ 1.950.000" o "trescientos cuarenta y ocho mil doscientos once" → entero. */
+const UNID = { un:1, uno:1, una:1, dos:2, tres:3, cuatro:4, cinco:5, seis:6, siete:7, ocho:8, nueve:9, diez:10, once:11, doce:12, trece:13,
+  catorce:14, quince:15, dieciseis:16, diecisiete:17, dieciocho:18, diecinueve:19, veinte:20, veintiun:21, veintiuno:21, veintidos:22,
+  veintitres:23, veinticuatro:24, veinticinco:25, veintiseis:26, veintisiete:27, veintiocho:28, veintinueve:29, treinta:30, cuarenta:40,
+  cincuenta:50, sesenta:60, setenta:70, ochenta:80, noventa:90, cien:100, ciento:100, doscientos:200, doscientas:200, trescientos:300,
+  trescientas:300, cuatrocientos:400, cuatrocientas:400, quinientos:500, quinientas:500, seiscientos:600, seiscientas:600,
+  setecientos:700, setecientas:700, ochocientos:800, ochocientas:800, novecientos:900, novecientas:900 };
+function palabrasANumero(txt) {
+  let total = 0, cur = 0, hubo = false;
+  for (const w of norm(txt).split(/[\s-]+/)) {
+    if (w === "y" || w === "pesos" || w === "de") continue;
+    if (w in UNID) { cur += UNID[w]; hubo = true; }
+    else if (w === "mil") { cur = (cur || 1) * 1000; total += cur; cur = 0; hubo = true; }
+    else if (w === "millon" || w === "millones") { total = (total + (cur || 1)) * 1e6; cur = 0; hubo = true; }
+    else return null;
+  }
+  return hubo ? total + cur : null;
+}
+function monto(txt) {
+  const t = String(txt || "").replace(/\$/g, "").trim();
+  if (!t) return null;
+  if (/^[\d.\s+]+$/.test(t)) {
+    const partes = t.split("+").map(p => p.replace(/[.\s]/g, "")).filter(Boolean);
+    if (!partes.length || partes.some(p => !/^\d+$/.test(p))) return null;
+    return partes.reduce((a, p) => a + Number(p), 0);
+  }
+  return palabrasANumero(t);
+}
+
+// ---------------------------------------------------------------- estado y cálculo
+let D = null, desde = 0, msgTxt = "", msgCls = "";
+const mesesOrden = () => Object.keys(D.meses).sort().reverse();   // más reciente primero
+const val = (m, id) => (D.meses[m] || {})[id] || 0;
+const sub = (m, g) => D.conceptos.filter(c => c.grupo === g).reduce((a, c) => a + val(m, c.id), 0);
+const total = m => sub(m, "platon") + sub(m, "casa");
+const concepto = id => D.conceptos.find(c => c.id === id);
+
+/** Busca el concepto y el mes en un texto como "Gasvalpo Platón 963.310" o "Tag noviembre 13.816+40.616". */
+function interpretar(txt) {
+  const n = " " + norm(txt).replace(/[,:;]/g, " ") + " ";
+  let grupo = /\bplaton\b/.test(n) ? "platon" : /\bcasa\b/.test(n) ? "casa" : null;
+  let mes = D.activo;
+  MESL.forEach((ml, i) => {
+    if (new RegExp("\\b" + ml + "\\b").test(n)) {
+      let y = +D.activo.slice(0, 4); if (i + 1 > +D.activo.slice(5)) y--;
+      mes = y + "-" + String(i + 1).padStart(2, "0");
+    }
+  });
+  const alias = c => { const a = [norm(c.nombre)]; if (c.nombre === "Colegio Cris") a.push("jardin cris");
+    if (c.nombre === "Seguro auto eléctrico") a.push("seguro auto ev", "seguro electrico"); if (c.nombre === "TAG Eléctrico") a.push("tag ev"); return a; };
+  let cands = [];
+  for (const c of D.conceptos) for (const a of alias(c)) if (n.includes(" " + a + " ")) cands.push({ c, largo: a.length });
+  if (cands.length) { const max = Math.max(...cands.map(x => x.largo)); cands = cands.filter(x => x.largo === max).map(x => x.c); }
+  // "tag" solo = Tag de Platón; "TAG eléctrico" ya ganó arriba por ser más largo
+  if (grupo) cands = cands.filter(c => c.grupo === grupo).length ? cands.filter(c => c.grupo === grupo) : cands;
+  cands = [...new Map(cands.map(c => [c.id, c])).values()];
+  // el monto es lo que queda al sacar el nombre, el grupo y el mes
+  let resto = n;
+  for (const c of cands) for (const a of alias(c)) resto = resto.replace(" " + a + " ", " ");
+  resto = resto.replace(/\b(platon|casa)\b/g, " ");
+  for (const ml of MESL) resto = resto.replace(new RegExp("\\b" + ml + "\\b"), " ");
+  resto = resto.replace(/\s*\+\s*/g, "+").trim();
+  return { cands, mes, monto: monto(resto), textoMonto: resto };
+}
+
+// ---------------------------------------------------------------- pantalla
+function render() {
+  const todos = mesesOrden();
+  desde = Math.max(0, Math.min(desde, todos.length - 3));
+  const vis = todos.slice(desde, desde + 3);
+  const a = D.activo;
+  const fila = c => `<tr><td title="${esc(c.nombre)}">${esc(nombreCorto(c.nombre))}${c.ref ? `<span class="ref">${esc(c.ref)}</span>` : ""}</td>${vis.map(m => {
+      const v = val(m, c.id); return `<td class="v ${v ? "" : "cero"} ${m === a ? "act" : ""}" data-c="${esc(c.id)}" data-m="${m}">${fmt(v)}</td>`; }).join("")}</tr>`;
+  const grupo = ([g, nom]) => `<tr class="grupo"><td colspan="${vis.length + 1}">${nom}</td></tr>`
+    + D.conceptos.filter(c => c.grupo === g).map(fila).join("")
+    + `<tr class="sub"><td>Sub. ${nom}</td>${vis.map(m => `<td class="${m === a ? "act" : ""}">${fmt(sub(m, g))}</td>`).join("")}</tr>`;
+  const notas = vis.filter(m => D.notas?.[m]).map(m => `<p class="nota">${corto(m)}: ${esc(D.notas[m])}</p>`).join("");
+  const ult = (D.cambios || []).slice(-12).reverse();
+  document.getElementById("root").innerHTML = `<div class="wrap">
+<header class="tops"><div><div class="eyebrow">NA · Casa y Platón</div><h1>Pagos mes</h1></div></header>
+<section class="kpis">
+  <div class="kpi"><span>Platón ${corto(a)}</span><b>${fmt(sub(a, "platon"))}</b></div>
+  <div class="kpi"><span>Casa ${corto(a)}</span><b>${fmt(sub(a, "casa"))}</b></div>
+  <div class="kpi"><span>Total ${corto(a)}</span><b>${fmt(total(a))}</b></div>
+</section>
+<section class="panel">
+  <h2>Anotar pago</h2>
+  <form class="anotar" id="anotar"><input id="texto" placeholder="Ej: Chilquinta 191.126" autocomplete="off" enterkeyhint="done"><button class="primary" type="submit">Anotar</button></form>
+  <p class="ayuda">Escribe o dicta con el micrófono del teclado: «Gasvalpo Platón 963.310», «Tag 13.816+40.616», «Colegio Cris trescientos cuarenta y ocho mil doscientos once». Sin mes va a ${largo(a)}. También puedes tocar cualquier monto de la tabla.</p>
+  <p class="msg ${msgCls}" id="msg">${esc(msgTxt)}</p>
+</section>
+<section class="panel">
+  <div class="cab"><h2>Detalle de pagos</h2><div class="nav">
+    <button id="nuevos" ${desde === 0 ? "disabled" : ""} aria-label="Meses más nuevos">‹</button>
+    <button id="viejos" ${desde + 3 >= todos.length ? "disabled" : ""} aria-label="Meses anteriores">›</button></div></div>
+  <table><colgroup><col class="c">${vis.map(() => '<col class="m">').join("")}</colgroup>
+  <thead><tr><th>Concepto</th>${vis.map(m => `<th class="${m === a ? "act" : ""}">${corto(m)}</th>`).join("")}</tr></thead>
+  <tbody>${GRUPOS.map(grupo).join("")}
+  <tr class="total"><td>Total general</td>${vis.map(m => `<td class="${m === a ? "act" : ""}">${fmt(total(m))}</td>`).join("")}</tr></tbody></table>
+  ${notas}
+  <p class="ayuda">0 en gris = sin monto anotado (no significa pagado ni impago). La columna destacada es el mes activo.</p>
+</section>
+<section class="panel">
+  <div class="acciones">
+    <button id="abrirMes">Abrir ${largo(sigMes(mesesOrden()[0] || a))}</button>
+    <button id="agregar">Agregar concepto</button>
+    <button id="respaldo">Descargar respaldo</button>
+  </div>
+  <details><summary>Últimos cambios</summary>${ult.length ? `<ul class="cambios">${ult.map(x => `<li><span>${esc(x.concepto)} · ${corto(x.mes)}<br><small>${new Date(x.fecha).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" })}</small></span><span class="num">${fmt(x.antes)} → ${fmt(x.despues)}</span></li>`).join("")}</ul>` : '<p class="ayuda">Todavía no hay cambios.</p>'}</details>
+</section>
+</div>`;
+  const $ = id => document.getElementById(id);
+  $("nuevos").onclick = () => { desde--; render(); };
+  $("viejos").onclick = () => { desde++; render(); };
+  document.querySelectorAll("td.v").forEach(td => td.onclick = () => abrirHoja([concepto(td.dataset.c)], td.dataset.m, null));
+  $("anotar").onsubmit = ev => {
+    ev.preventDefault();
+    const t = $("texto").value.trim(); if (!t) return;
+    const r = interpretar(t);
+    if (!r.cands.length) return aviso("No reconocí el concepto. Escribe el nombre como aparece en la tabla.", "bad");
+    document.activeElement?.blur();
+    abrirHoja(r.cands, r.mes, r.monto, r.textoMonto);
+  };
+  $("abrirMes").onclick = abrirMes;
+  $("agregar").onclick = agregarConcepto;
+  $("respaldo").onclick = () => {
+    const a2 = document.createElement("a");
+    a2.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: "application/json" }));
+    a2.download = "pagos-mes-" + new Date().toISOString().slice(0, 10) + ".json"; a2.click();
+  };
+}
+function aviso(t, c) { msgTxt = t; msgCls = c || ""; const m = document.getElementById("msg"); if (m) { m.textContent = t; m.className = "msg " + (c || ""); } }
+
+// ---------------------------------------------------------------- hoja para anotar
+function abrirHoja(cands, mes, montoInicial, textoMonto) {
+  const h = document.getElementById("hoja"), $ = id => document.getElementById(id);
+  let c = cands.length === 1 ? cands[0] : null;
+  $("hError").textContent = "";
+  $("hMonto").value = montoInicial != null ? fmt(montoInicial) : (textoMonto || "");
+  function pintar() {
+    $("hTitulo").textContent = c ? nombreCorto(c.nombre) + " · " + (c.grupo === "platon" ? "Platón" : "Casa") : cands[0].nombre;
+    $("hSub").textContent = c ? largo(mes) + (c.ref ? " · ref. " + c.ref : "") : "¿Es de Platón o de Casa?";
+    $("hGrupo").hidden = !!c;
+    $("hGrupo").innerHTML = c ? "" : cands.map(x => `<button type="button" data-id="${esc(x.id)}">${x.grupo === "platon" ? "Platón" : "Casa"}</button>`).join("");
+    $("hGrupo").querySelectorAll("button").forEach(b => b.onclick = () => { c = concepto(b.dataset.id); pintar(); });
+    const prev = c ? val(mes, c.id) : 0;
+    $("hPrevio").textContent = !c ? "" : prev ? `Ya hay ${fmt(prev)} anotado en ${corto(mes)}.` : `Sin monto anotado en ${corto(mes)}.`;
+    const b = [];
+    if (c && prev) b.push(`<button type="button" class="primary" data-op="reemplazar">Reemplazar</button>`, `<button type="button" data-op="sumar">Sumar (pago adicional)</button>`);
+    else if (c) b.push(`<button type="button" class="primary" data-op="reemplazar">Guardar</button>`);
+    if (c && prev) b.push(`<button type="button" data-op="borrar" style="flex-basis:100%;color:var(--bad)">Borrar monto</button>`);
+    $("hBotones").innerHTML = b.join("");
+    $("hBotones").querySelectorAll("button").forEach(x => x.onclick = () => guardar(x.dataset.op));
+  }
+  async function guardar(op) {
+    const n = op === "borrar" ? 0 : monto($("hMonto").value);
+    if (op !== "borrar" && !(n > 0)) { $("hError").textContent = "Escribe un monto válido, por ejemplo 191.126"; return; }
+    $("hBotones").querySelectorAll("button").forEach(x => x.disabled = true);
+    try {
+      let antes = 0, despues = 0;
+      D = await cambiar(d => {
+        d.meses[mes] = d.meses[mes] || {};
+        antes = d.meses[mes][c.id] || 0;
+        despues = op === "sumar" ? antes + n : n;
+        if (despues) d.meses[mes][c.id] = despues; else delete d.meses[mes][c.id];
+        (d.cambios = d.cambios || []).push({ fecha: new Date().toISOString(), mes, concepto: c.nombre + " (" + (c.grupo === "platon" ? "Platón" : "Casa") + ")", antes, despues });
+        d.cambios = d.cambios.slice(-300);
+      }, `Pagos: ${c.nombre} ${mes}`);
+      h.close();
+      const t = document.getElementById("texto"); if (t) t.value = "";
+      msgTxt = `${nombreCorto(c.nombre)} ${corto(mes)}: ${fmt(despues)} ✓`; msgCls = "ok";
+      render();
+    } catch (e) { $("hError").textContent = "No se pudo guardar: " + e.message; $("hBotones").querySelectorAll("button").forEach(x => x.disabled = false); }
+  }
+  $("hCancelar").onclick = () => h.close();
+  $("hojaForm").onsubmit = ev => { ev.preventDefault(); const p = $("hBotones").querySelector(".primary"); if (p) p.click(); };
+  pintar();
+  h.showModal();
+  if (c && montoInicial == null) setTimeout(() => $("hMonto").focus(), 50);
+}
+
+async function abrirMes() {
+  const nuevo = sigMes(mesesOrden()[0] || D.activo);
+  if (!confirm(`¿Abrir ${largo(nuevo)}? Queda como mes activo, con todo en 0. No se copia nada del mes anterior.`)) return;
+  try {
+    D = await cambiar(d => { const m = sigMes(Object.keys(d.meses).sort().pop() || d.activo); d.meses[m] = d.meses[m] || {}; d.activo = m; }, "Pagos: abrir " + nuevo);
+    desde = 0; aviso(`${largo(D.activo)} abierto ✓`, "ok"); render();
+  } catch (e) { aviso("No se pudo: " + e.message, "bad"); }
+}
+async function agregarConcepto() {
+  const nombre = (prompt("Nombre del concepto nuevo:") || "").trim(); if (!nombre) return;
+  const g = norm(prompt("¿Va en Platón o en Casa? Escribe platon o casa:") || "");
+  const grupo = g.startsWith("p") ? "platon" : g.startsWith("c") ? "casa" : null;
+  if (!grupo) return aviso("No se agregó: indica platon o casa.", "bad");
+  const id = grupo + ":" + nombre;
+  if (D.conceptos.some(c => c.id === id)) return aviso("Ese concepto ya existe en ese grupo.", "bad");
+  try { D = await cambiar(d => { if (!d.conceptos.some(c => c.id === id)) d.conceptos.push({ id, grupo, nombre }); }, "Pagos: nuevo concepto " + nombre);
+    aviso(`${nombre} agregado a ${grupo === "platon" ? "Platón" : "Casa"} ✓`, "ok"); render(); }
+  catch (e) { aviso("No se pudo: " + e.message, "bad"); }
+}
+
+// ---------------------------------------------------------------- arranque
+const $ = id => document.getElementById(id);
+async function arrancar() {
+  try { D = (await leer()) || vacio(); render(); }
+  catch (e) {
+    if (e.llave) { localStorage.removeItem(LLAVE); token = null; pedirLlave("Esa llave no abre tus datos. Pégala de nuevo."); }
+    else $("root").innerHTML = '<p class="cargando">No se pudo cargar: ' + esc(e.message) + '</p>';
+  }
+}
+function pedirLlave(m) { $("acceso").hidden = false; $("accesoError").textContent = m || ""; }
+$("accesoForm").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const tk = $("accesoLlave").value.trim();
+  if (!/^github_pat_\w{20,}$/.test(tk)) { $("accesoError").textContent = "Pega la llave completa (empieza con github_pat_)."; return; }
+  document.activeElement?.blur();
+  try { localStorage.setItem(LLAVE, tk); } catch {}
+  token = tk; $("acceso").hidden = true; arrancar();
+});
+try { token = localStorage.getItem(LLAVE); } catch {}
+if (token) arrancar(); else pedirLlave();
+})();
+</script>
+</body>
+</html>
