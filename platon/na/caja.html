@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f9fc">
+<title>Caja casa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* NA · Caja casa. Datos en el repositorio privado na-personal (datos/caja.json); esta página pública no trae ninguno. */
+:root{
+  --bg:#f7f9fc; --surface:#fff; --fg:#141a2b; --muted:#5d6782; --faint:#a3abc0; --line:#dfe4ef; --grid:#e9edf5;
+  --accent:#2346d8; --ok:#178a52; --bad:#d6372f; --ok-soft:rgba(23,138,82,.10); --bad-soft:rgba(214,55,47,.10);
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+.wrap{max-width:620px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 20px) max(12px,env(safe-area-inset-right,0px)) 96px max(12px,env(safe-area-inset-left,0px));display:grid;gap:14px}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(28px,7vw,38px);line-height:1.05;margin:0;letter-spacing:-.02em}
+h2{font-family:var(--display);font-weight:600;font-size:17px;margin:0}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tops{display:flex;align-items:end;justify-content:space-between;gap:10px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 12px;-webkit-tap-highlight-color:transparent}
+button.primary{background:var(--fg);border-color:var(--fg);color:#fff;font-weight:700}
+button.link{border:0;background:none;color:var(--accent);padding:2px;font-weight:600}
+button:disabled{opacity:.45}
+.meses{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.meses button{flex:none;padding:6px 12px;border-radius:999px;font-size:13.5px;font-weight:600}
+.meses button.on{background:var(--fg);color:#fff;border-color:var(--fg)}
+.hero{background:var(--fg);color:#fff;border-radius:16px;padding:16px;display:grid;gap:4px}
+.hero span{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.75;font-weight:600}
+.hero b{font-family:var(--mono);font-size:clamp(28px,8vw,36px);font-weight:600;line-height:1.1}
+.hero small{font-size:13px;opacity:.85}
+.hero .d{font-family:var(--mono);font-size:14px;font-weight:600}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 14px;min-width:0}
+.fila{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--grid)}
+.fila:last-child{border-bottom:0}
+.fila .n{flex:1;min-width:0}
+.fila .v{font-family:var(--mono);font-weight:600;white-space:nowrap}
+.fila .d{font-family:var(--mono);font-size:12px;min-width:84px;text-align:right;color:var(--faint);white-space:nowrap}
+.fila.sub .n{padding-left:14px;color:var(--muted)}
+.fila.tot{border-top:1.5px solid var(--fg)}
+.fila.tot .n,.fila.fuerte .n{font-weight:700}
+.fila.fuerte{background:var(--grid);margin:0 -14px;padding:10px 14px}
+.d.bien{color:var(--ok)} .d.mal{color:var(--bad)}
+.neg{color:var(--bad)}
+.tit{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700;padding:12px 0 2px}
+.aviso{margin:0;padding:10px 12px;border-radius:10px;background:var(--bad-soft);color:var(--bad);font-weight:600;font-size:13.5px}
+.vacio{padding:26px 8px;text-align:center;color:var(--muted)}
+.regs{list-style:none;margin:0;padding:0}
+.regs li{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--grid);font-size:13.5px}
+.regs li:last-child{border-bottom:0}
+.regs small{color:var(--muted)}
+details summary{cursor:pointer;font-weight:600;padding:10px 0}
+.ayuda{margin:0;font-size:12.5px;color:var(--muted)}
+/* formulario */
+dialog{border:0;border-radius:18px;padding:0;width:min(420px,calc(100% - 24px));box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(16,24,32,.45)}
+.hoja{padding:18px;display:grid;gap:10px}
+.hoja h3{margin:0;font-family:var(--display);font-size:20px}
+.hoja label{display:grid;grid-template-columns:1fr 150px;align-items:center;gap:10px;font-weight:600;font-size:14px}
+.hoja input{font:inherit;font-family:var(--mono);font-size:17px;text-align:right;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);width:100%}
+.hoja .eco{grid-column:2;font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:right;margin-top:-8px}
+.hoja .botones{display:flex;gap:8px}.hoja .botones button{flex:1}
+.msg{margin:0;min-height:1em;font-size:13px;font-weight:600;color:var(--bad)}
+.cargando{padding:40px 16px;text-align:center;color:var(--muted)}
+[hidden]{display:none!important}
+/* acceso: la llave NA personal, una vez por equipo */
+.acceso{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(16,24,32,.55);backdrop-filter:blur(6px)}
+.acceso-card{width:min(380px,100%);display:grid;gap:12px;padding:22px;border-radius:16px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.acceso-card h2{font-size:1.25rem}
+.acceso-card label{display:grid;gap:6px;font-weight:600;font-size:.9rem}
+.acceso-card input{font:inherit;padding:9px 11px;border-radius:10px;border:1px solid var(--line);width:100%}
+.acceso-card button{font-weight:700;padding:11px;border:0;background:#101820;color:#fff}
+.acceso-nota{margin:0;color:#5b6670;font-size:.85rem}
+.acceso-error{margin:0;min-height:1em;color:#b42318;font-size:.9rem}
+@media (pointer:coarse){input{font-size:16px}}
+</style>
+</head>
+<body>
+<div id="root"><p class="cargando">Cargando…</p></div>
+
+<dialog id="hoja">
+  <form method="dialog" class="hoja" id="hojaForm" autocomplete="off">
+    <h3 id="hTitulo">Actualizar</h3>
+    <p class="ayuda">Puedes escribir abreviado: 125 = 125.000 · 1.955 = 1.955.000. Vienen puestos los últimos valores.</p>
+    <div id="campos" style="display:grid;gap:12px"></div>
+    <p class="msg" id="hError"></p>
+    <div class="botones"><button type="button" id="hCancelar">Cancelar</button><button type="submit" class="primary" id="hGuardar">Guardar</button></div>
+  </form>
+</dialog>
+
+<section id="acceso" class="acceso" hidden>
+  <form id="accesoForm" class="acceso-card" autocomplete="off">
+    <h2>Configurar este equipo</h2>
+    <p class="acceso-nota">Pega la llave <b>NA personal</b> (la de tus Notas). Se pide una sola vez en cada equipo y solo sirve para tus datos personales.</p>
+    <label>Llave (github_pat_…)<input id="accesoLlave" type="password" autocomplete="off" spellcheck="false"></label>
+    <p id="accesoError" class="acceso-error" role="alert"></p>
+    <button type="submit">Guardar</button>
+  </form>
+</section>
+
+<script>
+(() => {
+// ---------------------------------------------------------------- datos privados (na-personal)
+const API = "https://api.github.com/repos/nicolasanavalon/na-personal/contents/";
+const LLAVE = "na.llave.v1", RUTA = "datos/caja.json";
+let token = null, sha = null;
+const deb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\n/g,"")), c => c.charCodeAt(0)));
+const a64 = t => { const b = new TextEncoder().encode(t); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const gh = (url, o = {}) => fetch(url, { ...o, cache: "no-store", headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", ...(o.headers || {}) } });
+async function leer() {
+  const r = await gh(API + RUTA);
+  if (r.status === 404) { sha = null; return null; }
+  if (r.status === 401 || r.status === 403) { const e = new Error("La llave no sirve"); e.llave = true; throw e; }
+  if (!r.ok) throw new Error("GitHub " + r.status);
+  const j = await r.json(); sha = j.sha; return JSON.parse(deb64(j.content));
+}
+async function cambiar(fn, mensaje) {
+  for (let i = 0; i < 5; i++) {
+    const d = (await leer()) || vacio();
+    fn(d);
+    const r = await gh(API + RUTA, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: mensaje, content: a64(JSON.stringify(d, null, 1)), ...(sha ? { sha } : {}) }) });
+    if (r.ok) { sha = (await r.json()).content.sha; return d; }
+    if (r.status !== 409 && r.status !== 422) throw new Error("GitHub " + r.status + " al guardar");
+    await new Promise(ok => setTimeout(ok, 500));
+  }
+  throw new Error("Otro cambio al mismo tiempo; intenta de nuevo");
+}
+const hoyMes = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const vacio = () => ({ version: 1, config: { saldo_inicial: 5600000, vacaciones: 0.15 }, periodos: {} });
+
+// ---------------------------------------------------------------- cálculo (reglas de ChatGPT)
+const CAMPOS = [["saldo_actual", "Saldo actual"], ["ripley", "Ripley"], ["wml", "WML"], ["gaby", "Gaby"],
+  ["sueldo_taller", "Sueldo taller"], ["ahorro_acumulado", "Ahorro acumulado"]];
+function calcular(p, r) {
+  const si = p.saldo_inicial, vac = p.vacaciones;
+  const total_deudas = r.ripley + r.wml + r.gaby;
+  const saldo_disponible_real = r.saldo_actual - total_deudas;
+  const saldo_final = saldo_disponible_real + r.sueldo_taller;
+  const vacaciones = Math.round(saldo_final * vac);
+  const ahorro_mensual = saldo_final - vacaciones;
+  return { ...r, saldo_inicial: si, gasto_realizado: si - r.saldo_actual, total_deudas, saldo_disponible_real, saldo_final,
+    vacaciones, ahorro_mensual, ahorro_total: r.ahorro_acumulado + ahorro_mensual };
+}
+// sube = bueno (+1) o malo (-1), para pintar el diferencial
+const SENTIDO = { saldo_actual: 1, gasto_realizado: -1, ripley: -1, wml: -1, gaby: -1, total_deudas: -1, saldo_disponible_real: 1,
+  sueldo_taller: 1, saldo_final: 1, vacaciones: 1, ahorro_mensual: 1, ahorro_acumulado: 1, ahorro_total: 1 };
+
+/** "125" → 125.000 · "1.955" → 1.955.000 · "54.000" → 54.000 · "2.018.242" → 2.018.242 */
+function monto(txt) {
+  const t = String(txt ?? "").replace(/[$\s]/g, "");
+  if (t === "") return null;
+  if (!/^-?\d{1,3}(\.\d{3})*$|^-?\d+$/.test(t)) return NaN;
+  const n = Number(t.replace(/\./g, ""));
+  return Math.abs(n) < 10000 ? n * 1000 : n;
+}
+const fmt = n => (n < 0 ? "−$" : "$") + Math.abs(Math.round(n)).toLocaleString("es-CL");
+const fmtD = n => n === 0 ? "(0)" : "(" + (n > 0 ? "+" : "−") + Math.abs(n).toLocaleString("es-CL") + ")";
+const MESL = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const largo = m => MESL[+m.slice(5) - 1] + " " + m.slice(0, 4);
+const corto = m => MESL[+m.slice(5) - 1].slice(0, 3) + " " + m.slice(2, 4);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------------------------------------------------------------- pantalla
+let D = null, mes = hoyMes();
+function periodo(m) { return D.periodos[m] || { saldo_inicial: D.config.saldo_inicial, vacaciones: D.config.vacaciones, registros: [] }; }
+function render() {
+  const meses = [...new Set([...Object.keys(D.periodos), hoyMes()])].sort().reverse();
+  const p = periodo(mes), regs = p.registros;
+  const act = regs.length ? calcular(p, regs[regs.length - 1]) : null;
+  const ant = regs.length > 1 ? calcular(p, regs[regs.length - 2]) : null;
+  const d = k => { const v = ant ? act[k] - ant[k] : 0; const c = v === 0 ? "" : (v > 0) === (SENTIDO[k] > 0) ? "bien" : "mal"; return `<span class="d ${c}">${fmtD(v)}</span>`; };
+  const fila = (k, nom, cls = "", conD = true) => `<div class="fila ${cls}"><span class="n">${nom}</span><span class="v ${act[k] < 0 ? "neg" : ""}">${fmt(act[k])}</span>${conD ? d(k) : '<span class="d"></span>'}</div>`;
+  const pct = Math.round(p.vacaciones * 100);
+  let cuerpo;
+  if (!act) cuerpo = `<div class="panel"><p class="vacio">Todavía no hay datos de ${largo(mes)}.<br>Toca <b>Actualizar</b> para anotar el primero.</p></div>`;
+  else cuerpo = `
+<div class="hero"><span>Saldo final · ${largo(mes)}</span><b class="${act.saldo_final < 0 ? "" : ""}">${fmt(act.saldo_final)}</b>
+  <small>Lo que queda después de pagar las tarjetas, más el taller ${ant ? `· <span class="d">${fmtD(act.saldo_final - ant.saldo_final)}</span>` : ""}</small></div>
+${act.saldo_final < 0 ? `<p class="aviso">Déficit: las deudas superan lo que hay en la cuenta.</p>` : ""}
+<div class="panel">
+  <div class="fila"><span class="n">Saldo inicial</span><span class="v">${fmt(p.saldo_inicial)}</span><span class="d"><button class="link" id="cambiarInicial">Cambiar</button></span></div>
+  ${fila("saldo_actual", "Saldo actual")}
+  ${fila("gasto_realizado", "Gasto realizado", "", true)}
+  <div class="tit">💳 Deudas pendientes</div>
+  ${fila("ripley", "Ripley", "sub")}${fila("wml", "WML", "sub")}${fila("gaby", "Gaby", "sub")}
+  ${fila("total_deudas", "Total deudas", "tot")}
+  ${fila("saldo_disponible_real", "💰 Saldo disponible real", "fuerte")}
+  ${fila("sueldo_taller", "💵 Sueldo taller")}
+  ${fila("saldo_final", "🟩 Saldo final", "fuerte")}
+  <div class="tit">📂 Distribución saldo final</div>
+  ${fila("vacaciones", `Vacaciones (${pct}%)`, "sub")}${fila("ahorro_mensual", `Ahorro (${100 - pct}%)`, "sub")}
+</div>
+<div class="panel">
+  <div class="tit">💰 Ahorro final</div>
+  ${fila("ahorro_mensual", "Ahorro " + MESL[+mes.slice(5) - 1].toLowerCase())}
+  ${fila("ahorro_acumulado", "Ahorro acumulado")}
+  ${fila("ahorro_total", "Total", "tot")}
+</div>
+<div class="panel"><details><summary>Actualizaciones de ${largo(mes)} (${regs.length})</summary><ul class="regs">
+  ${regs.map((r, i) => ({ r, i, c: calcular(p, r) })).reverse().map(({ r, i, c }) => `<li><span>${r.fecha ? new Date(r.fecha).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "sin fecha"}<br><small>Saldo actual ${fmt(r.saldo_actual)} · Deudas ${fmt(c.total_deudas)}</small></span><span class="num">${fmt(c.saldo_final)}${i === regs.length - 1 ? `<br><button class="link" id="borrarUltimo">Borrar</button>` : ""}</span></li>`).join("")}
+</ul></details></div>`;
+  document.getElementById("root").innerHTML = `<div class="wrap">
+<header class="tops"><div><div class="eyebrow">NA · Casa</div><h1>Caja casa</h1></div><button class="primary" id="actualizar">Actualizar</button></header>
+${meses.length > 1 ? `<nav class="meses">${meses.map(m => `<button data-m="${m}" class="${m === mes ? "on" : ""}">${corto(m)}</button>`).join("")}</nav>` : ""}
+${cuerpo}
+</div>`;
+  const $ = id => document.getElementById(id);
+  $("actualizar").onclick = abrirHoja;
+  document.querySelectorAll(".meses button").forEach(b => b.onclick = () => { mes = b.dataset.m; render(); });
+  if ($("cambiarInicial")) $("cambiarInicial").onclick = cambiarInicial;
+  if ($("borrarUltimo")) $("borrarUltimo").onclick = borrarUltimo;
+}
+
+function abrirHoja() {
+  const p = periodo(mes), ult = p.registros[p.registros.length - 1] || {};
+  const $ = id => document.getElementById(id);
+  $("hTitulo").textContent = "📅 " + largo(mes);
+  $("hError").textContent = "";
+  $("campos").innerHTML = CAMPOS.map(([k, n]) => `<label>${n}<input id="f_${k}" inputmode="decimal" value="${ult[k] != null ? Math.round(ult[k]).toLocaleString("es-CL") : ""}" placeholder="0"></label><div class="eco" id="e_${k}"></div>`).join("");
+  const eco = k => { const v = monto($("f_" + k).value); $("e_" + k).textContent = v == null ? "" : Number.isNaN(v) ? "número no válido" : "= " + fmt(v); };
+  CAMPOS.forEach(([k]) => { $("f_" + k).oninput = () => eco(k); $("f_" + k).onfocus = e => e.target.select(); });
+  $("hCancelar").onclick = () => $("hoja").close();
+  $("hojaForm").onsubmit = async ev => {
+    ev.preventDefault();
+    const r = {};
+    for (const [k, n] of CAMPOS) {
+      const v = monto($("f_" + k).value);
+      if (Number.isNaN(v)) { $("hError").textContent = n + ": número no válido"; return; }
+      if (k === "saldo_actual" && v == null) { $("hError").textContent = "Falta el saldo actual"; return; }
+      r[k] = v ?? 0;   // vacío = 0, como se hacía en ChatGPT
+    }
+    if (ult.saldo_actual != null && CAMPOS.every(([k]) => r[k] === ult[k])) { $("hError").textContent = "Los valores son iguales a la última actualización."; return; }
+    $("hGuardar").disabled = true;
+    try {
+      D = await cambiar(d => {
+        const per = d.periodos[mes] = d.periodos[mes] || { saldo_inicial: d.config.saldo_inicial, vacaciones: d.config.vacaciones, registros: [] };
+        per.registros.push({ fecha: new Date().toISOString(), ...r });
+      }, "Caja casa: actualización " + mes);
+      $("hoja").close(); render();
+    } catch (e) { $("hError").textContent = "No se pudo guardar: " + e.message; }
+    finally { $("hGuardar").disabled = false; }
+  };
+  $("hoja").showModal();
+  CAMPOS.forEach(([k]) => eco(k));
+}
+async function cambiarInicial() {
+  const p = periodo(mes);
+  const v = monto(prompt(`Saldo inicial de ${largo(mes)} (ahora ${fmt(p.saldo_inicial)}):`, Math.round(p.saldo_inicial).toLocaleString("es-CL")) ?? "");
+  if (v == null || Number.isNaN(v)) return;
+  D = await cambiar(d => { const per = d.periodos[mes] = d.periodos[mes] || { saldo_inicial: d.config.saldo_inicial, vacaciones: d.config.vacaciones, registros: [] }; per.saldo_inicial = v; }, "Caja casa: saldo inicial " + mes);
+  render();
+}
+async function borrarUltimo() {
+  if (!confirm("¿Borrar la última actualización? Sirve para corregir un error.")) return;
+  D = await cambiar(d => { d.periodos[mes]?.registros.pop(); }, "Caja casa: borrar última " + mes);
+  render();
+}
+
+// ---------------------------------------------------------------- arranque
+const $ = id => document.getElementById(id);
+async function arrancar() {
+  try { D = (await leer()) || vacio(); render(); }
+  catch (e) {
+    if (e.llave) { localStorage.removeItem(LLAVE); token = null; pedirLlave("Esa llave no abre tus datos. Pégala de nuevo."); }
+    else $("root").innerHTML = '<p class="cargando">No se pudo cargar: ' + esc(e.message) + '</p>';
+  }
+}
+function pedirLlave(m) { $("acceso").hidden = false; $("accesoError").textContent = m || ""; }
+$("accesoForm").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const tk = $("accesoLlave").value.trim();
+  if (!/^github_pat_\w{20,}$/.test(tk)) { $("accesoError").textContent = "Pega la llave completa (empieza con github_pat_)."; return; }
+  document.activeElement?.blur();
+  try { localStorage.setItem(LLAVE, tk); } catch {}
+  token = tk; $("acceso").hidden = true; arrancar();
+});
+try { token = localStorage.getItem(LLAVE); } catch {}
+if (token) arrancar(); else pedirLlave();
+})();
+</script>
+</body>
+</html>
