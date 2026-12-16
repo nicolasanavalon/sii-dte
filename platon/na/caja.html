@@ -25,6 +25,7 @@ h2{font-family:var(--display);font-weight:600;font-size:17px;margin:0}
 .eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .tops{display:flex;align-items:end;justify-content:space-between;gap:10px}
+.estado{margin-top:-6px;line-height:1.6}
 button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 12px;-webkit-tap-highlight-color:transparent}
 button.primary{background:var(--fg);border-color:var(--fg);color:#fff;font-weight:700}
 button.link{border:0;background:none;color:var(--accent);padding:2px;font-weight:600}
@@ -256,19 +257,48 @@ ${act.saldo_disponible_real < 0 ? `<p class="aviso">Déficit: las tarjetas super
 </ul></details></div>`;
   }
   document.getElementById("root").innerHTML = `<div class="wrap">
-<header class="tops"><div><div class="eyebrow">NA · Casa</div><h1>Caja casa</h1></div><button class="primary" id="actualizar">Actualizar</button></header>
+<header class="tops"><div><div class="eyebrow">NA · Casa</div><h1>Caja casa</h1></div><button class="primary" id="actualizar" ${pendiente() ? "disabled" : ""}>${pendiente() ? "⏳ Actualizando…" : "🔄 Actualizar"}</button></header>
+${estadoBanco()}
 ${meses.length > 1 ? `<nav class="meses">${meses.map(m => `<button data-m="${m}" class="${m === mes ? "on" : ""}">${corto(m)}</button>`).join("")}</nav>` : ""}
 ${cuerpo}
 ${panelMovs()}
 </div>`;
   const $ = id => document.getElementById(id);
-  $("actualizar").onclick = abrirHoja;
+  $("actualizar").onclick = pedirBanco;
+  $("anotar").onclick = abrirHoja;
   document.querySelectorAll(".meses button").forEach(b => b.onclick = () => { mes = b.dataset.m; render(); });
   if ($("cambiarInicial")) $("cambiarInicial").onclick = cambiarInicial;
   if ($("borrarUltimo")) $("borrarUltimo").onclick = borrarUltimo;
   $("subirFotos").onclick = abrirFotos;
   document.querySelectorAll(".chips button").forEach(b => b.onclick = () => { filtro = b.dataset.f; render(); });
   document.querySelectorAll(".mov .x[data-id]").forEach(b => b.onclick = () => borrarMov(b.dataset.id));
+}
+
+// ---------------------------------------------------------------- robot del Santander (corre en el Mac de la casa)
+// El botón deja un "pedido" en los datos; el Mac lo revisa cada minuto, entra al banco y sube todo.
+const cuando = iso => new Date(iso).toLocaleString("es-CL", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function pendiente() { const r = D.robot || {}; return !!(r.pedido && (!r.intento || Date.parse(r.pedido) > Date.parse(r.intento)) && Date.now() - Date.parse(r.pedido) < 30 * 60000); }
+function estadoBanco() {
+  const r = D.robot || {};
+  let t = r.ultimo ? `Última actualización del banco: <b>${cuando(r.ultimo)}</b>` : "Todavía no se ha actualizado desde el banco.";
+  if (pendiente()) {
+    const min = (Date.now() - Date.parse(r.pedido)) / 60000;
+    t += min < 4 ? `<br>⏳ Pedido enviado a tu Mac a las ${new Date(r.pedido).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} h. Tarda 1 a 3 minutos.`
+      : `<br><span class="neg">Tu Mac no ha respondido. ¿Está encendido y despierto?</span>`;
+  } else if (r.intento && r.ok === false) t += `<br><span class="neg">⚠️ El último intento (${cuando(r.intento)}) no pudo leer el banco.</span>`;
+  return `<p class="ayuda estado">${t} · <button class="link" id="anotar">✏️ Anotar a mano</button></p>`;
+}
+let vigia = null;
+function vigilar() {
+  clearTimeout(vigia);
+  if (!pendiente()) return;
+  vigia = setTimeout(async () => { try { D = (await leer()) || D; } catch {} render(); vigilar(); }, 15000);
+}
+async function pedirBanco() {
+  const b = document.getElementById("actualizar"); b.disabled = true; b.textContent = "⏳ Actualizando…";
+  try { D = await cambiar(d => { d.robot = { ...(d.robot || {}), pedido: new Date().toISOString() }; }, "Caja casa: pedir actualización al robot"); }
+  catch (e) { alert("No se pudo pedir la actualización: " + e.message); }
+  render(); vigilar();
 }
 
 // ---------------------------------------------------------------- movimientos (capturas del Santander leídas por la IA)
@@ -470,7 +500,7 @@ async function borrarUltimo() {
 // ---------------------------------------------------------------- arranque
 const $ = id => document.getElementById(id);
 async function arrancar() {
-  try { D = (await leer()) || vacio(); render(); }
+  try { D = (await leer()) || vacio(); render(); vigilar(); }
   catch (e) {
     if (e.llave) { localStorage.removeItem(LLAVE); token = null; pedirLlave("Esa llave no abre tus datos. Pégala de nuevo."); }
     else $("root").innerHTML = '<p class="cargando">No se pudo cargar: ' + esc(e.message) + '</p>';
