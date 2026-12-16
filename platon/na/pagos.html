@@ -246,17 +246,6 @@ function render() {
   const ult = (D.cambios || []).slice(-12).reverse();
   document.getElementById("root").innerHTML = `<div class="wrap">
 <header class="tops"><div><div class="eyebrow">NA · Casa y Platón</div><h1>Pagos mes</h1></div></header>
-<section class="kpis">
-  <div class="kpi"><span>Platón ${corto(a)}</span><b>${fmt(sub(a, "platon"))}</b></div>
-  <div class="kpi"><span>Casa ${corto(a)}</span><b>${fmt(sub(a, "casa"))}</b></div>
-  <div class="kpi"><span>Total ${corto(a)}</span><b>${fmt(total(a))}</b></div>
-</section>
-<section class="panel">
-  <h2>Anotar pago</h2>
-  <form class="anotar" id="anotar"><input id="texto" placeholder="Ej: Chilquinta 191.126" autocomplete="off" enterkeyhint="done"><button class="primary" type="submit">Anotar</button></form>
-  <p class="ayuda">Escribe o dicta con el micrófono del teclado: «Gasvalpo Platón 963.310», «Tag 13.816+40.616», «Colegio Cris trescientos cuarenta y ocho mil doscientos once». Sin mes va a ${largo(a)}. También puedes tocar cualquier monto de la tabla.</p>
-  <p class="msg ${msgCls}" id="msg">${esc(msgTxt)}</p>
-</section>
 <section class="panel">
   <div class="cab"><h2>Detalle de pagos</h2><div class="nav">
     <button id="nuevos" ${desde === 0 ? "disabled" : ""} aria-label="Meses más nuevos">‹</button>
@@ -266,36 +255,13 @@ function render() {
   <tbody>${GRUPOS.map(grupo).join("")}
   <tr class="total"><td>Total general</td>${vis.map(m => `<td class="${m === a ? "act" : ""}">${fmt(total(m))}</td>`).join("")}</tr></tbody></table>
   ${notas}
-  <p class="ayuda">0 en gris = sin monto anotado (no significa pagado ni impago). La columna destacada es el mes activo.</p>
-</section>
-<section class="panel">
-  <div class="acciones">
-    <button id="abrirMes">Abrir ${largo(sigMes(mesesOrden()[0] || a))}</button>
-    <button id="agregar">Agregar concepto</button>
-    <button id="respaldo">Descargar respaldo</button>
-  </div>
-  <details><summary>Últimos cambios</summary>${ult.length ? `<ul class="cambios">${ult.map(x => `<li><span>${esc(x.concepto)} · ${corto(x.mes)}<br><small>${new Date(x.fecha).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" })}</small></span><span class="num">${fmt(x.antes)} → ${fmt(x.despues)}</span></li>`).join("")}</ul>` : '<p class="ayuda">Todavía no hay cambios.</p>'}</details>
+  <p class="ayuda">Toca un monto para anotarlo o corregirlo. 0 en gris = sin monto anotado.</p>
 </section>
 </div>`;
   const $ = id => document.getElementById(id);
   $("nuevos").onclick = () => { desde--; render(); };
   $("viejos").onclick = () => { desde++; render(); };
   document.querySelectorAll("td.v").forEach(td => td.onclick = () => abrirHoja([concepto(td.dataset.c)], td.dataset.m, null));
-  $("anotar").onsubmit = ev => {
-    ev.preventDefault();
-    const t = $("texto").value.trim(); if (!t) return;
-    const r = interpretar(t);
-    if (!r.cands.length) return aviso("No reconocí el concepto. Escribe el nombre como aparece en la tabla.", "bad");
-    document.activeElement?.blur();
-    abrirHoja(r.cands, r.mes, r.monto, r.textoMonto);
-  };
-  $("abrirMes").onclick = abrirMes;
-  $("agregar").onclick = agregarConcepto;
-  $("respaldo").onclick = () => {
-    const a2 = document.createElement("a");
-    a2.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: "application/json" }));
-    a2.download = "pagos-mes-" + new Date().toISOString().slice(0, 10) + ".json"; a2.click();
-  };
 }
 function aviso(t, c) { msgTxt = t; msgCls = c || ""; const m = document.getElementById("msg"); if (m) { m.textContent = t; m.className = "msg " + (c || ""); } }
 
@@ -370,7 +336,13 @@ async function agregarConcepto() {
 // ---------------------------------------------------------------- arranque
 const $ = id => document.getElementById(id);
 async function arrancar() {
-  try { D = (await leer()) || vacio(); render(); }
+  try {
+    D = (await leer()) || vacio();
+    const ult = Object.keys(D.meses).sort().pop() || D.activo;
+    if (hoyMes() > ult) D = await cambiar(d => { let m = Object.keys(d.meses).sort().pop() || d.activo;
+      while (m < hoyMes()) { m = sigMes(m); d.meses[m] = d.meses[m] || {}; } d.activo = m; }, "Pagos: abrir " + hoyMes());
+    render();
+  }
   catch (e) {
     if (e.llave) { localStorage.removeItem(LLAVE); token = null; pedirLlave("Esa llave no abre tus datos. Pégala de nuevo."); }
     else $("root").innerHTML = '<p class="cargando">No se pudo cargar: ' + esc(e.message) + '</p>';
