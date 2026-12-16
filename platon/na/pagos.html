@@ -46,13 +46,14 @@ form.anotar input{flex:1}
 .cab{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .nav{display:flex;gap:4px}
 .nav button{padding:5px 11px;font-family:var(--mono)}
-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;table-layout:fixed}
-col.c{width:auto} col.m{width:76px}
-@media (min-width:520px){col.m{width:110px}table{font-size:13px}}
+.desliza{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+table{width:max-content;border-collapse:separate;border-spacing:0;font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;table-layout:fixed}
+col.c{width:116px} col.m{width:76px}
+@media (min-width:520px){col.c{width:160px}col.m{width:110px}table{font-size:13px}}
 @media (max-width:519px){.ref{display:none}}
 th,td{padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 th{font-size:11.5px;color:var(--muted);font-weight:600;text-align:right;border-bottom:1.5px solid var(--fg)}
-th:first-child,td:first-child{text-align:left;font-family:var(--body);font-size:12.5px;padding-left:2px}
+th:first-child,td:first-child{text-align:left;font-family:var(--body);font-size:12.5px;padding-left:2px;position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--line)}
 td{text-align:right;border-bottom:1px solid var(--grid)}
 td+td,th+th{border-left:1px solid var(--line)}
 td.v{cursor:pointer}
@@ -234,12 +235,12 @@ function interpretar(txt) {
 // ---------------------------------------------------------------- pantalla
 function render() {
   const todos = mesesOrden();
-  desde = Math.max(0, Math.min(desde, todos.length - 3));
-  const vis = todos.slice(desde, desde + 3);
+  const vis = todos;   // todos los meses; se recorren deslizando con el dedo
+  const izq = document.querySelector(".desliza")?.scrollLeft || 0;
   const a = D.activo;
   const fila = c => `<tr><td title="${esc(c.nombre)}">${esc(nombreCorto(c.nombre))}${c.ref ? `<span class="ref">${esc(c.ref)}</span>` : ""}</td>${vis.map(m => {
       const v = val(m, c.id); return `<td class="v ${v ? "" : "cero"} ${m === a ? "act" : ""}" data-c="${esc(c.id)}" data-m="${m}">${fmt(v)}</td>`; }).join("")}</tr>`;
-  const grupo = ([g, nom]) => `<tr class="grupo"><td colspan="${vis.length + 1}">${nom}</td></tr>`
+  const grupo = ([g, nom]) => `<tr class="grupo"><td>${nom}</td><td colspan="${vis.length}"></td></tr>`
     + D.conceptos.filter(c => c.grupo === g).map(fila).join("")
     + `<tr class="sub"><td>Sub. ${nom}</td>${vis.map(m => `<td class="${m === a ? "act" : ""}">${fmt(sub(m, g))}</td>`).join("")}</tr>`;
   const notas = vis.filter(m => D.notas?.[m]).map(m => `<p class="nota">${corto(m)}: ${esc(D.notas[m])}</p>`).join("");
@@ -247,20 +248,17 @@ function render() {
   document.getElementById("root").innerHTML = `<div class="wrap">
 <header class="tops"><div><div class="eyebrow">NA · Casa y Platón</div><h1>Pagos mes</h1></div></header>
 <section class="panel">
-  <div class="cab"><h2>Detalle de pagos</h2><div class="nav">
-    <button id="nuevos" ${desde === 0 ? "disabled" : ""} aria-label="Meses más nuevos">‹</button>
-    <button id="viejos" ${desde + 3 >= todos.length ? "disabled" : ""} aria-label="Meses anteriores">›</button></div></div>
-  <table><colgroup><col class="c">${vis.map(() => '<col class="m">').join("")}</colgroup>
+  <div class="cab"><h2>Detalle de pagos</h2><span class="ayuda">Desliza ← → para ver otros meses</span></div>
+  <div class="desliza"><table><colgroup><col class="c">${vis.map(() => '<col class="m">').join("")}</colgroup>
   <thead><tr><th>Concepto</th>${vis.map(m => `<th class="${m === a ? "act" : ""}">${corto(m)}</th>`).join("")}</tr></thead>
   <tbody>${GRUPOS.map(grupo).join("")}
-  <tr class="total"><td>Total general</td>${vis.map(m => `<td class="${m === a ? "act" : ""}">${fmt(total(m))}</td>`).join("")}</tr></tbody></table>
+  <tr class="total"><td>Total general</td>${vis.map(m => `<td class="${m === a ? "act" : ""}">${fmt(total(m))}</td>`).join("")}</tr></tbody></table></div>
   ${notas}
   <p class="ayuda">Toca un monto para anotarlo o corregirlo. 0 en gris = sin monto anotado.</p>
 </section>
 </div>`;
   const $ = id => document.getElementById(id);
-  $("nuevos").onclick = () => { desde--; render(); };
-  $("viejos").onclick = () => { desde++; render(); };
+  $("root").querySelector(".desliza").scrollLeft = izq;
   document.querySelectorAll("td.v").forEach(td => td.onclick = () => abrirHoja([concepto(td.dataset.c)], td.dataset.m, null));
 }
 function aviso(t, c) { msgTxt = t; msgCls = c || ""; const m = document.getElementById("msg"); if (m) { m.textContent = t; m.className = "msg " + (c || ""); } }
