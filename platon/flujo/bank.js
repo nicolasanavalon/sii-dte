@@ -82,7 +82,7 @@ function renderSelection() {
   el('bankSelectPage').disabled=!snapshot.canEdit||saving||!eligible.length;
 }
 async function load(force=false) {
-  if(loading||saving)return;
+  if(loading||saving||trabajando)return;
   loading=true;
   try {
     snapshot=await api('/api/banco');
@@ -96,17 +96,41 @@ async function load(force=false) {
 async function save(id,fields) {
   return mutate({id,...fields});
 }
-async function mutate(body) {
-  if(saving)return;
-  saving=true;
-  el('bankRows').querySelectorAll('select,button,input').forEach(control=>control.disabled=true);
-  el('bankCutoff').disabled=true;renderSelection();
-  message('bankSaveStatus','Guardando…');
-  let error;
-  try {await api('/api/banco','PATCH',body);}
-  catch(e){error=e;}
-  finally {saving=false;await load(true);if(error)message('bankSaveStatus',`No se guardó: ${error.message}`,true);}
-  return !error;
+// Los cambios se ven AL TIRO en la pantalla y se guardan por detrás, en orden y juntos (una sola escritura para
+// varios cambios seguidos). Antes cada cambio bloqueaba todo hasta que GitHub respondía.
+let cola=[],trabajando=false;
+function aplicarLocal(body){
+  if(body.cargar||'fecha_corte' in body)return;
+  const ids=new Set(body.ids||[body.id]);
+  for(const row of snapshot.movimientos){
+    if(!ids.has(row.id))continue;
+    if('variable' in body){row.variable=body.variable||null;row.sugerida=null;}
+    if('mes' in body)row.mes=body.mes;
+    if('registrado' in body){row.registrado=!!body.registrado;row.registrado_manual=!!body.registrado;if(row.registrado)row.pendiente=false;}
+    if(body.por_cargar===true){row.por_cargar=true;}
+  }
+}
+function mutate(body) {
+  return new Promise(resolve=>{
+    aplicarLocal(body);
+    cola.push({body,resolve});
+    if(!body.cargar)render();
+    message('bankSaveStatus','Guardando…');
+    procesar();
+  });
+}
+async function procesar(){
+  if(trabajando)return;
+  trabajando=true;
+  let error=null;
+  while(cola.length){
+    const lote=cola.splice(0);
+    try{await api('/api/banco','PATCH',lote.length===1?lote[0].body:{lote:lote.map(x=>x.body)});lote.forEach(x=>x.resolve(true));}
+    catch(e){error=e;lote.forEach(x=>x.resolve(false));}
+  }
+  trabajando=false;
+  await load(false);
+  if(error)message('bankSaveStatus',`No se guardó: ${error.message}`,true);
 }
 el('bankRows').addEventListener('change',event=>{
   if(event.target.matches('[data-bank-select]')){
