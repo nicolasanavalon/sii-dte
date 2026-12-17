@@ -2,13 +2,14 @@
  *
  * Los datos viven en el repositorio PRIVADO nicolasanavalon/flujo-caja-datos (carpeta datos/).
  * Esta página (pública) no trae ningún dato: los lee con una llave de GitHub que solo da acceso a ese
- * repositorio. La llave queda guardada en este teléfono cifrada con el PIN (AES-GCM + PBKDF2); sin el PIN
- * no sirve. Además, aquí se atienden las mismas rutas /api/... que usaba la versión anterior, para que el
+ * repositorio. La llave queda guardada en este teléfono, así la app abre sin PIN. El PIN solo protege la
+ * clave del banco (AES-GCM + PBKDF2) y se pide al apretar "Actualizar" en la pestaña Banco. Además, aquí se atienden las mismas rutas /api/... que usaba la versión anterior, para que el
  * resto de la app funcione igual.
  */
 (() => {
   const OWNER = "nicolasanavalon", REPO = "flujo-caja-datos", RAMA = "main";
-  const LLAVE = "flujoCaja.llave.v1";
+  const LLAVE = "flujoCaja.llave.v1";          // formato anterior: llave cifrada con el PIN (se migra una vez)
+  const TOKEN = "flujoCaja.token.v1";          // llave de GitHub guardada en este teléfono (abre sin PIN)
   const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
   const RUTAS = { matriz: "datos/matriz.json", ejecutivo: "datos/ejecutivo.json", banco: "datos/banco.json" };
   let token = null, pinActual = null;
@@ -350,17 +351,43 @@
     return fetchOriginal(entrada, opts);
   };
 
+  // ------------------------------------------------------------------ PIN solo para la clave del banco
+  function pedirPin(titulo) {
+    return new Promise((ok, mal) => {
+      const d = document.createElement("dialog");
+      d.className = "pin-dialog";
+      d.innerHTML = `<form method="dialog" class="acceso-card" autocomplete="off">
+        <h2></h2>
+        <label>PIN<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" style="font-size:16px"></label>
+        <p class="acceso-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" data-no>Cancelar</button><button type="submit">Aceptar</button></div></form>`;
+      d.querySelector("h2").textContent = titulo;
+      document.body.append(d);
+      const inp = d.querySelector("input");
+      const cerrar = () => { inp.blur(); d.close(); d.remove(); };
+      d.querySelector("[data-no]").onclick = () => { cerrar(); mal(new Error("Actualización cancelada.")); };
+      d.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); mal(new Error("Actualización cancelada.")); });
+      d.querySelector("form").onsubmit = (e) => {
+        e.preventDefault();
+        const pin = inp.value.trim();
+        if (!/^\d{4,8}$/.test(pin)) { d.querySelector(".acceso-error").textContent = "El PIN debe tener entre 4 y 8 números."; return; }
+        cerrar(); ok(pin);
+      };
+      d.showModal(); inp.focus();
+    });
+  }
+
   // ------------------------------------------------------------------ para el botón "Actualizar ahora" (banco-robot.js)
   window.FlujoPrivado = {
     tieneClaveBanco: () => !!localStorage.getItem(BANCO),
     async guardarClaveBanco(rut, claveBanco) {
-      if (!pinActual) throw new Error("Vuelve a entrar con tu PIN");
-      localStorage.setItem(BANCO, await cifrarConPin(JSON.stringify({ rut, clave: claveBanco }), pinActual));
+      const pin = await pedirPin("PIN para proteger la clave del banco");
+      localStorage.setItem(BANCO, await cifrarConPin(JSON.stringify({ rut, clave: claveBanco }), pin));
     },
     borrarClaveBanco: () => localStorage.removeItem(BANCO),
     async claveBanco() {
-      const t = await descifrarConPin(localStorage.getItem(BANCO), pinActual || "");
-      if (!t) throw new Error("No pude abrir la clave del banco guardada; vuelve a ingresarla");
+      const t = await descifrarConPin(localStorage.getItem(BANCO), await pedirPin("Ingresa tu PIN para actualizar el banco"));
+      if (!t) throw new Error("PIN incorrecto. Vuelve a apretar “Actualizar ahora”.");
       return JSON.parse(t);
     },
     async leerArchivo(ruta) {
@@ -412,7 +439,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261217-pin3";
+    const v = "?v=20261217-pin4";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
@@ -424,17 +451,19 @@
     const r = await gh(`https://api.github.com/repos/${OWNER}/${REPO}`);
     if (!r.ok) { token = null; throw new Error(r.status === 404 || r.status === 401 ? "La llave no sirve o no tiene acceso a flujo-caja-datos" : `GitHub ${r.status}`); }
   }
-  function mostrarAcceso() {
-    const hay = !!localStorage.getItem(LLAVE);
+  function mostrarAcceso(error = "") {
+    const hay = !!localStorage.getItem(LLAVE);   // llave antigua cifrada: se pide el PIN una sola vez para migrarla
     $("acceso").hidden = false;
     $("accesoNueva").hidden = hay;
-    $("accesoPin2Label").hidden = hay;
-    $("accesoTitulo").textContent = hay ? "Ingresa tu PIN" : "Configurar este teléfono";
+    $("accesoPin").closest("label").hidden = !hay;
+    $("accesoPin2Label").hidden = true;
+    $("accesoError").textContent = error;
+    $("accesoTitulo").textContent = hay ? "Ingresa tu PIN (solo esta vez)" : "Configurar este teléfono";
     $("accesoOlvidar").hidden = !hay;
     localStorage.removeItem(FACE);                        // solo PIN (sin Face ID)
     const face = false;
     $("accesoFaceId").hidden = !face;
-    if (face) entrarConFace(true); else $("accesoPin").focus();
+    if (face) entrarConFace(true); else $(hay ? "accesoPin" : "accesoLlave").focus();
   }
   async function entrarConFace(automatico = false) {
     $("accesoError").textContent = "";
@@ -456,26 +485,25 @@
     const tk = await abrirLlave(pin);
     if (!tk) throw new Error("PIN incorrecto");
     await probar(tk);
-    pinActual = pin;
+    localStorage.setItem(TOKEN, tk);     // desde ahora abre sin PIN
+    localStorage.removeItem(LLAVE);
     await arrancar();
   }
   $("accesoForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const pin = $("accesoPin").value.trim();
     $("accesoError").textContent = "";
-    if (!/^\d{4,8}$/.test(pin)) { $("accesoError").textContent = "El PIN debe tener entre 4 y 8 números."; return; }
     $("accesoEntrar").disabled = true;
     try {
       if (localStorage.getItem(LLAVE)) {
+        if (!/^\d{4,8}$/.test(pin)) throw new Error("El PIN debe tener entre 4 y 8 números.");
         await entrar(pin);
         return;
       } else {
         const tk = $("accesoLlave").value.trim();
         if (!/^github_pat_\w{20,}$/.test(tk)) throw new Error("Pega la llave completa (empieza con github_pat_).");
-        if (pin !== $("accesoPin2").value.trim()) throw new Error("Los dos PIN no coinciden.");
         await probar(tk);
-        await guardarLlave(tk, pin);
-        pinActual = pin;
+        localStorage.setItem(TOKEN, tk);
       }
       await arrancar();
     } catch (e) {
@@ -485,7 +513,19 @@
   $("accesoFaceId").addEventListener("click", () => entrarConFace(false));
   $("accesoOlvidar").addEventListener("click", () => {
     if (!confirm("¿Borrar la llave de este teléfono? Tendrás que pegarla de nuevo.")) return;
-    localStorage.removeItem(LLAVE); $("accesoPin").value = ""; mostrarAcceso();
+    localStorage.removeItem(LLAVE); localStorage.removeItem(TOKEN); $("accesoPin").value = ""; mostrarAcceso();
   });
-  mostrarAcceso();
+  // Al abrir: si la llave ya está en este teléfono, entra directo (sin PIN).
+  (async () => {
+    const tk = localStorage.getItem(TOKEN);
+    if (!tk) return mostrarAcceso();
+    token = tk;
+    try { await arrancar(); }
+    catch (e) {
+      try { await probar(tk); } catch (e2) {
+        if (/no sirve/.test(e2.message)) { localStorage.removeItem(TOKEN); return mostrarAcceso("La llave guardada ya no sirve; pega una nueva."); }
+      }
+      const s = $("subtitle"); if (s) s.textContent = `No se pudieron cargar los datos: ${e.message}. Cierra y vuelve a abrir.`;
+    }
+  })();
 })();
