@@ -309,7 +309,7 @@ function ir(id){
   for (const [k, f] of Object.entries(marcos)) f.style.visibility = k === clave ? "visible" : "hidden";
   abrir.href = m.url;
   document.title = (m.completo || m.nombre) + " · " + (m.empresa === "na" ? "NA" : "Platón");
-  document.getElementById("cargandoLogo").src = m.empresa === "na" ? "logo-na.svg" : m.empresa === "gary" ? "https://nicolasanavalon.github.io/taller-gary/icono-gary-512.png" : "logo-anasep.png";
+  document.getElementById("cargandoLogo").src = m.empresa === "na" ? "logo-na.svg" : m.empresa === "gary" ? "https://nicolasanavalon.github.io/taller-gary/logo-gary.png" : "logo-anasep.png";
   boton.classList.toggle("activo", m.empresa === "anasep");
   document.getElementById("botonGary").classList.toggle("activo", m.empresa === "gary");
   botonNA.classList.toggle("activo", m.empresa === "na");
