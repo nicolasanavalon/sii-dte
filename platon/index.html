@@ -45,6 +45,13 @@
     box-shadow:0 6px 18px rgba(2,38,77,.22);display:flex;align-items:center;justify-content:center;
     cursor:pointer;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .15s}
   #botonNA{right:auto;left:calc(14px + env(safe-area-inset-left))}
+  /* círculo del medio: abre la app de Gary */
+  #botonGary{position:fixed;z-index:30;left:calc(50% - 26px);bottom:calc(14px + env(safe-area-inset-bottom));
+    width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.92);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(2,38,77,.22);
+    display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;transition:transform .15s}
+  #botonGary:active{transform:scale(.94)}
+  #botonGary img{width:40px;height:40px;border-radius:50%;object-fit:contain;pointer-events:none}
   #boton:active,#botonNA:active{transform:scale(.94)}
   #boton img,#botonNA img{width:32px;height:32px;object-fit:contain;pointer-events:none}
   #botonNA img{width:38px;height:38px}
@@ -134,7 +141,7 @@
 <body>
 <main id="contenido">
   <div class="cargando" id="cargando">
-    <img src="logo-anasep.png" alt="Anasep">
+    <img id="cargandoLogo" src="logo-anasep.png" alt="">
     <div class="barra"><i></i></div>
     <span id="cargandoTxt">Cargando…</span>
   </div>
@@ -142,6 +149,9 @@
 
 <button id="botonNA" type="button" aria-label="Menú NA · Personal" aria-expanded="false" aria-controls="menu">
   <img src="logo-na.svg" alt="">
+</button>
+<button id="botonGary" type="button" aria-label="Abrir la app de Gary">
+  <img src="https://nicolasanavalon.github.io/taller-gary/icono-gary-192.png" alt="">
 </button>
 <button id="boton" type="button" aria-label="Menú de Platón (Anasep)" aria-expanded="false" aria-controls="menu">
   <img id="botonLogo" src="logo-simbolo.png" alt="">
@@ -279,6 +289,7 @@ function ir(id){
   for (const [k, f] of Object.entries(marcos)) f.style.visibility = k === m.id ? "visible" : "hidden";
   abrir.href = m.url;
   document.title = (m.completo || m.nombre) + " · " + (m.empresa === "na" ? "NA" : "Platón");
+  document.getElementById("cargandoLogo").src = m.empresa === "na" ? "logo-na.svg" : "logo-anasep.png";
   boton.classList.toggle("activo", m.empresa !== "na");
   botonNA.classList.toggle("activo", m.empresa === "na");
   empresaMenu = m.empresa; pintarEmpresa(m.empresa);
@@ -328,6 +339,14 @@ for (const m of MODULOS){
 
 boton.onclick = () => abrirEmpresa("anasep");
 botonNA.onclick = () => abrirEmpresa("na");
+/* Gary es otra app: se muestra la transición con su logo y se abre con su menú de módulos desplegado. */
+document.getElementById("botonGary").onclick = () => {
+  menu(false);
+  document.getElementById("cargandoLogo").src = "https://nicolasanavalon.github.io/taller-gary/icono-gary-512.png";
+  cargandoTxt.textContent = "Abriendo Gary…";
+  cargando.style.zIndex = 25; cargando.classList.remove("oculto");
+  setTimeout(() => { location.href = "https://nicolasanavalon.github.io/taller-gary/?menu=1"; }, 350);
+};
 document.getElementById("fondo").onclick = () => menu(false);
 abrir.addEventListener("click", () => menu(false));
 document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
@@ -341,6 +360,9 @@ document.getElementById("recargar").onclick = () => {
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
 // la app abre en Pulso de venta; si se abrió desde un aviso (…?aviso=…#flujo), en ese módulo
 ir(new URLSearchParams(location.search).has("aviso") && location.hash ? location.hash.slice(1) : "pulso");
+// desde la app de Gary: …/platon/?menu=na (o anasep) llega con ese menú abierto
+{ const q = new URLSearchParams(location.search).get("menu");
+  if (q === "na" || q === "anasep") { abrirEmpresa(q); history.replaceState(null, "", location.pathname + location.hash); } }
 
 /* ===================================================================
    VISOR DE FACTURAS (computador). El módulo Facturas llama a
