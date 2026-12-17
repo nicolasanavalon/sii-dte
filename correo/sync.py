@@ -2409,9 +2409,26 @@ def traer_pedidos(estado, ids):
     """Trae COMPLETO (texto, adjuntos) un correo antiguo del historial que pediste abrir en la página."""
     import historial as H
     hechos = 0
+    # Resultado de cada pedido (lo lee la página: así nunca queda "Abriendo…" para siempre si algo falla).
+    res = estado.setdefault("traer_res", {})
+    ahora = int(time.time() * 1000)
     for i in ids[:20]:
-        e = H.HIST.get(str(i))
-        if not e or (str(i) in estado["mensajes"] and estado["mensajes"][str(i)].get("v") == 2):
+        i = str(i)
+        e = H.HIST.get(i)
+        ya = estado["mensajes"].get(i)
+        if ya and ya.get("v") == 2:
+            # Ya estaba traído: se vuelve a publicar (antes se ignoraba y la página se quedaba esperando).
+            ya["traido"] = True
+            res[i] = [ahora, "ok"]
+            hechos += 1
+            continue
+        if not e:
+            res[i] = [ahora, "No encontré este correo en el índice del historial."]
+            hechos += 1
+            continue
+        if not e["a"].startswith("gmail:") and e["a"] not in CUENTAS_Z:
+            res[i] = [ahora, "La casilla de este correo no está conectada en este momento; reintenta en unos minutos."]
+            hechos += 1
             continue
         try:
             if e["a"].startswith("gmail:"):
@@ -2423,11 +2440,17 @@ def traer_pedidos(estado, ids):
                         "subject": e["s"], "summary": e["r"], "hasAttachment": e["j"], "threadId": e["th"]}
                 m, _ = construir_zoho(z, e["a"], direccion, {"folderId": e["f"], "folderName": e["fn"]}, bool(e["e"]), e["t"], meta, estado)
             m["traido"] = True
+            res[i] = [ahora, "ok"]
             hechos += 1
         except Exception as ex:
             print(f"::warning::No pude traer un correo del historial: {str(ex)[:200]}")
+            res[i] = [ahora, "El servidor del correo no lo entregó (" + str(ex)[:120] + ")."]
+            hechos += 1
+    if len(res) > 100:
+        for k in sorted(res, key=lambda k: res[k][0])[:len(res) - 100]:
+            res.pop(k)
     if hechos:
-        print(f"Historial: {hechos} correo(s) traído(s) completo(s) a pedido.")
+        print(f"Historial: {hechos} pedido(s) de correos antiguos atendido(s).")
     return hechos
 
 
