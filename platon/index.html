@@ -56,7 +56,7 @@
   #boton img,#botonNA img{width:32px;height:32px;object-fit:contain;pointer-events:none}
   #botonNA img{width:38px;height:38px}
   /* el círculo de la empresa que estás viendo queda marcado con un anillo */
-  #boton.activo,#botonNA.activo{border:2px solid var(--navy)}
+  #boton.activo,#botonNA.activo,#botonGary.activo{border:2px solid var(--navy)}
   .empresas{display:none!important}
 
   /* ---------- Menú (sube desde abajo en el celular; panel en el computador) ---------- */
@@ -133,6 +133,7 @@
       transition:transform .2s ease,opacity .2s}
     body.abierto #menu{opacity:1;pointer-events:auto}
     body.menu-na #menu{right:auto;left:calc(14px + env(safe-area-inset-left))}
+    body.menu-gary #menu{right:auto;left:calc(50% - 170px)}
     #fondo{background:transparent}
     .asa{display:none}
   }
@@ -205,7 +206,10 @@
 const EMPRESAS = {
   anasep: { nombre: "Platón", sub: "Anasep · Marina Arauco", corto: "Anasep", logo: "logo-simbolo.png" },
   na:     { nombre: "Personal", sub: "NA · Reportes personales", corto: "NA", logo: "logo-na.svg" },
+  gary:   { nombre: "Gary", sub: "Gary Confecciones · Taller", corto: "Gary", logo: "https://nicolasanavalon.github.io/taller-gary/icono-gary-192.png" },
 };
+const GARY_URL = "https://nicolasanavalon.github.io/taller-gary/?dentro=platon";
+const GARY_LOGO = "https://nicolasanavalon.github.io/taller-gary/icono-gary-192.png";
 const MODULOS = [
   { id: "pulso", nombre: "Pulso de venta", url: "https://pulso-ventas-platon.nicolas-anavalon.chatgpt.site/" },
   { id: "horarios", nombre: "Horarios", url: "horarios.html",
@@ -229,6 +233,15 @@ const MODULOS = [
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/><path d="M8 6V4h8v2"/></svg>' },
   { id: "na-peso", empresa: "na", nombre: "Peso", completo: "Curva de peso", url: "na/peso.html",
     icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M8 9a5 5 0 0 1 8 0"/><path d="M12 9l1.5-2"/></svg>' },
+  // Gary (otra app, misma dirección github.io): se muestra dentro de Platón en un solo marco y se cambia de módulo por dentro
+  { id: "gary-produccion", empresa: "gary", gary: "produccion", nombre: "Órdenes de trabajo", url: GARY_URL,
+    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6M9 18h3"/></svg>' },
+  { id: "gary-operarios", empresa: "gary", gary: "operarios", nombre: "Producción operarios", url: GARY_URL,
+    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg>' },
+  { id: "gary-impresion", empresa: "gary", gary: "impresion", nombre: "Impresión", url: GARY_URL,
+    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>' },
+  { id: "gary-stock", empresa: "gary", gary: "stock", nombre: "Stock taller", url: GARY_URL,
+    icono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>' },
 ];
 for (const m of MODULOS) m.empresa = m.empresa || "anasep";
 const DENTRO = MODULOS.filter(m => !m.aparte);   // los que se muestran dentro de la app
@@ -246,11 +259,13 @@ let empresaMenu = "anasep";   // empresa cuyos módulos se ven en el menú
 
 
 const botonNA = document.getElementById("botonNA");
+const DENTRO_DE_GARY = new URLSearchParams(location.search).get("dentro") === "gary" && window.parent !== window;
 function menu(abre){
   document.body.classList.toggle("abierto", abre);
   document.body.classList.toggle("menu-na", abre && empresaMenu === "na");
-  boton.setAttribute("aria-expanded", abre && empresaMenu !== "na" ? "true" : "false");
+  boton.setAttribute("aria-expanded", abre && empresaMenu === "anasep" ? "true" : "false");
   botonNA.setAttribute("aria-expanded", abre && empresaMenu === "na" ? "true" : "false");
+  document.body.classList.toggle("menu-gary", abre && empresaMenu === "gary");
 }
 /** Cada círculo abre el menú de su empresa: derecha Anasep, izquierda NA. Si ya estaba abierto ese, lo cierra. */
 function abrirEmpresa(e){
@@ -259,6 +274,8 @@ function abrirEmpresa(e){
   empresaMenu = e; pintarEmpresa(e); menu(true);
 }
 
+// Cambia de módulo dentro del marco de Gary (misma dirección, se puede llamar directo).
+function garyModulo(f, id){ try { const w = f.contentWindow; if (w.current !== id) w.go(id); } catch {} }
 // Los módulos propios (rutas relativas) se piden siempre frescos: así el teléfono no muestra una versión vieja.
 function urlModulo(m){
   return /^https?:/.test(m.url) ? m.url : m.url + (m.url.includes("?") ? "&" : "?") + "t=" + Date.now();
@@ -271,6 +288,8 @@ function crearMarco(m){
   f.allow = "clipboard-write; fullscreen; publickey-credentials-get; publickey-credentials-create";
   f.addEventListener("load", () => {
     f.classList.add("listo");
+    const ma = DENTRO.find(x => x.id === actual);
+    if (m.gary && ma && ma.gary) garyModulo(f, ma.gary);
     if (actual === m.id) cargando.classList.add("oculto");
   });
   main.insertBefore(f, cargando);
@@ -286,20 +305,23 @@ function ir(id){
     b.classList.toggle("activo", es);
     b.querySelector(".marca").textContent = es ? "Abierto" : "";
   }
-  for (const [k, f] of Object.entries(marcos)) f.style.visibility = k === m.id ? "visible" : "hidden";
+  const clave = m.empresa === "gary" ? "gary" : m.id;
+  for (const [k, f] of Object.entries(marcos)) f.style.visibility = k === clave ? "visible" : "hidden";
   abrir.href = m.url;
   document.title = (m.completo || m.nombre) + " · " + (m.empresa === "na" ? "NA" : "Platón");
-  document.getElementById("cargandoLogo").src = m.empresa === "na" ? "logo-na.svg" : "logo-anasep.png";
-  boton.classList.toggle("activo", m.empresa !== "na");
+  document.getElementById("cargandoLogo").src = m.empresa === "na" ? "logo-na.svg" : m.empresa === "gary" ? "https://nicolasanavalon.github.io/taller-gary/icono-gary-512.png" : "logo-anasep.png";
+  boton.classList.toggle("activo", m.empresa === "anasep");
+  document.getElementById("botonGary").classList.toggle("activo", m.empresa === "gary");
   botonNA.classList.toggle("activo", m.empresa === "na");
   empresaMenu = m.empresa; pintarEmpresa(m.empresa);
-  let f = marcos[m.id];
+  let f = marcos[clave];
   if (!f){
     cargandoTxt.textContent = "Cargando " + (m.completo || m.nombre) + "…";
     cargando.classList.remove("oculto");
-    f = marcos[m.id] = crearMarco(m);
+    f = marcos[clave] = crearMarco(m);
   } else {
     cargando.classList.toggle("oculto", f.classList.contains("listo"));
+    if (m.gary) garyModulo(f, m.gary);
   }
   if (location.hash !== "#" + m.id) history.replaceState(null, "", "#" + m.id);
 }
@@ -339,13 +361,10 @@ for (const m of MODULOS){
 
 boton.onclick = () => abrirEmpresa("anasep");
 botonNA.onclick = () => abrirEmpresa("na");
-/* Gary es otra app: se muestra la transición con su logo y se abre con su menú de módulos desplegado. */
 document.getElementById("botonGary").onclick = () => {
-  menu(false);
-  document.getElementById("cargandoLogo").src = "https://nicolasanavalon.github.io/taller-gary/icono-gary-512.png";
-  cargandoTxt.textContent = "Abriendo Gary…";
-  cargando.style.zIndex = 25; cargando.classList.remove("oculto");
-  setTimeout(() => { location.href = "https://nicolasanavalon.github.io/taller-gary/?menu=1"; }, 350);
+  // Platón abierto dentro de la app de Gary: el círculo de Gary vuelve a Gary
+  if (DENTRO_DE_GARY) { try { window.parent.cerrarPlatonGary(); return; } catch {} }
+  abrirEmpresa("gary");
 };
 document.getElementById("fondo").onclick = () => menu(false);
 abrir.addEventListener("click", () => menu(false));
