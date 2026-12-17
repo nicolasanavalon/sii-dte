@@ -328,7 +328,7 @@
     }
     if (ruta === "/api/banco") {
       if (metodo === "PATCH") {
-        await cambiar(RUTAS.banco, (b) => { b.movimientos ||= []; cambioBanco(b, cuerpo); }, "Banco: clasificación", { estado: null, movimientos: [] });
+        await cambiar(RUTAS.banco, (b) => { b.movimientos ||= []; for (const c of (Array.isArray(cuerpo.lote) ? cuerpo.lote : [cuerpo])) cambioBanco(b, c); }, "Banco: clasificación", { estado: null, movimientos: [] });
         return json({ ok: true });
       }
       return json(vistaBanco(await leer(RUTAS.banco)));
@@ -412,7 +412,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261217-pin2";
+    const v = "?v=20261217-pin3";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
