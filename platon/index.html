@@ -370,10 +370,12 @@ document.getElementById("fondo").onclick = () => menu(false);
 abrir.addEventListener("click", () => menu(false));
 document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
 document.getElementById("recargar").onclick = () => {
-  const f = marcos[actual]; if (!f) return;
+  const m = DENTRO.find(x => x.id === actual); if (!m) return;
+  // Los módulos de Gary comparten un solo marco (clave "gary"): antes se buscaba por el id del módulo y no hacía nada.
+  const f = marcos[m.empresa === "gary" ? "gary" : m.id]; if (!f) return;
   f.classList.remove("listo");
   cargando.classList.remove("oculto");
-  f.src = urlModulo(DENTRO.find(x => x.id === actual));
+  f.src = m.empresa === "gary" ? m.url + "&t=" + Date.now() : urlModulo(m);   // Gary: versión fresca y vuelve al mismo módulo
   menu(false);
 };
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
