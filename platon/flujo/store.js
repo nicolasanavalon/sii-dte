@@ -407,7 +407,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261215-gh14";
+    const v = "?v=20261217-pin1";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
@@ -426,7 +426,8 @@
     $("accesoPin2Label").hidden = hay;
     $("accesoTitulo").textContent = hay ? "Ingresa tu PIN" : "Configurar este teléfono";
     $("accesoOlvidar").hidden = !hay;
-    const face = hay && !!localStorage.getItem(FACE);
+    localStorage.removeItem(FACE);                        // solo PIN (sin Face ID)
+    const face = false;
     $("accesoFaceId").hidden = !face;
     if (face) entrarConFace(true); else $("accesoPin").focus();
   }
