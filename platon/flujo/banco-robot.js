@@ -10,7 +10,7 @@ const deb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const comandos = document.querySelector(".bank-commands");
-comandos.insertAdjacentHTML("afterbegin", `<button id="bancoActualizar" type="button">Actualizar ahora</button><button id="bancoClave" type="button">Clave banco</button><button id="bancoAvisos" type="button">Face ID y aviso 7:00</button>`);
+comandos.insertAdjacentHTML("afterbegin", `<button id="bancoActualizar" type="button">Actualizar ahora</button><button id="bancoClave" type="button">Clave banco</button><button id="bancoAvisos" type="button">Aviso 7:00</button>`);
 document.body.insertAdjacentHTML("beforeend", `
 <dialog id="bancoClaveDialog" aria-labelledby="bancoClaveTitulo"><form id="bancoClaveForm" method="dialog">
   <h3 id="bancoClaveTitulo">Clave del Banco de Chile Empresas</h3>
@@ -21,9 +21,8 @@ document.body.insertAdjacentHTML("beforeend", `
   <div class="dialog-actions"><button id="bancoClaveBorrar" type="button">Borrar clave guardada</button><button id="bancoClaveCancelar" type="button">Cancelar</button><button type="submit">Guardar</button></div>
 </form></dialog>
 <dialog id="bancoAvisosDialog" aria-labelledby="bancoAvisosTitulo"><form method="dialog">
-  <h3 id="bancoAvisosTitulo">Face ID y aviso de las 7:00</h3>
-  <div class="fila"><div><strong>Face ID</strong><small id="bancoFaceEstado"></small></div><button id="bancoFaceBoton" type="button"></button></div>
-  <div class="fila"><div><strong>Aviso diario</strong><small id="bancoAvisoEstado">Cada mañana te llega una notificación; la tocas, confirmas con Face ID y puedes cerrar.</small></div><button id="bancoAvisoBoton" type="button">Activar</button></div>
+  <h3 id="bancoAvisosTitulo">Aviso de las 7:00</h3>
+  <div class="fila"><div><strong>Aviso diario</strong><small id="bancoAvisoEstado">Cada mañana te llega una notificación; la tocas, entras con tu PIN y puedes cerrar.</small></div><button id="bancoAvisoBoton" type="button">Activar</button></div>
   <p id="bancoAvisosError" class="acceso-error" role="alert"></p>
   <div class="dialog-actions"><button type="submit">Cerrar</button></div>
 </form></dialog>
@@ -91,10 +90,10 @@ $("bancoActualizar").addEventListener("click", async () => {
   try {
     const cred = await F.claveBanco();   // se abre con el PIN solo en este momento
     try { localStorage.setItem("flujoCaja.ultimoPedido", pedido); } catch {}
-    if (listoYa) estado("Enviando tu clave cifrada… no cierres hasta ver “Listo ✓” (unos segundos)");
+    if (listoYa) estado("Enviando tu clave cifrada… NO cierres hasta ver “Listo ✓” (unos segundos)");
     else {
       await F.lanzarRobot(pedido);
-      estado("Actualización iniciada. Puedes cerrar la app: si la cierras, te llega un aviso para confirmar con Face ID.");
+      estado("Preparando la conexión con el banco… NO cierres la app todavía (unos 30 segundos).");
     }
     let p = null, sobreEnviado = false, etapaVista = "";
     const fin = Date.now() + 6 * 60000;
@@ -118,7 +117,7 @@ $("bancoActualizar").addEventListener("click", async () => {
       if (p.etapa === "entrando" || p.etapa === "descargando") sobreEnviado = true;
       if (p.etapa === "listo") {
         estado(`Listo: ${p.nuevos} movimientos nuevos (${p.total} revisados).`);
-        $("bankViewButton").click();
+        recargarBanco(pedido);
         return;
       }
       if (p.etapa === "error") { estado(p.mensaje || "No se pudo actualizar.", true); return; }
@@ -131,27 +130,17 @@ $("bancoActualizar").addEventListener("click", async () => {
   }
 });
 
-// ------------------------------------------------------------------ Face ID y aviso diario
+// ------------------------------------------------------------------ Aviso diario
 const avisoArriba = (texto, error = false, ms = 0) => {
   const a = $("avisoBanco"); a.textContent = texto; a.dataset.error = String(error); a.hidden = false;
   if (ms) setTimeout(() => { a.hidden = true; }, ms);
 };
 function pintarAvisos() {
-  const hay = F.tieneFaceId();
-  $("bancoFaceEstado").textContent = hay ? "Activado: entras al Flujo y confirmas el banco sin escribir el PIN." : "Entra al Flujo y confirma el banco mirando el teléfono.";
-  $("bancoFaceBoton").textContent = hay ? "Desactivar" : "Activar";
   const permiso = window.Notification?.permission;
   $("bancoAvisoBoton").textContent = permiso === "granted" ? "Volver a activar" : "Activar";
 }
 $("bancoAvisos").addEventListener("click", () => { $("bancoAvisosError").textContent = ""; pintarAvisos(); $("bancoAvisosDialog").showModal(); });
-$("bancoFaceBoton").addEventListener("click", async () => {
-  $("bancoAvisosError").textContent = "";
-  try {
-    if (F.tieneFaceId()) { F.borrarFaceId(); }
-    else { await F.activarFaceId(); }
-  } catch (e) { $("bancoAvisosError").textContent = e.name === "NotAllowedError" ? "Se canceló Face ID." : e.message; }
-  pintarAvisos();
-});
+
 const deb64url = (t) => deb64(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4));
 $("bancoAvisoBoton").addEventListener("click", async () => {
   $("bancoAvisosError").textContent = "";
@@ -172,14 +161,35 @@ $("bancoAvisoBoton").addEventListener("click", async () => {
 });
 
 // Al abrir el Flujo: si hay un aviso de la mañana esperando, se manda la clave cifrada al tiro y se puede cerrar.
+// Recarga la vista del Banco una sola vez por actualización terminada (también al volver a la app).
+function recargarBanco(pedido) {
+  let ya = null; try { ya = localStorage.getItem("flujoCaja.recargado"); } catch {}
+  if (ya === pedido) return;
+  try { localStorage.setItem("flujoCaja.recargado", pedido); } catch {}
+  $("bankViewButton").click();
+}
+// Sigue una actualización en curso hasta que termine (cada 3 s). Si iOS pausa la app, al volver se retoma sola.
+let siguiendo = null;
 async function seguir(pedido) {
-  const fin = Date.now() + 6 * 60000;
-  while (Date.now() < fin) {
-    await espera(5000);
-    let p = null; try { p = await F.leerArchivo(`pedidos/${pedido}.json`); } catch { continue; }
-    if (p?.etapa === "listo") { avisoArriba(`Banco actualizado: ${p.nuevos} movimientos nuevos.`, false, 8000); $("bankViewButton").click(); return; }
-    if (p?.etapa === "error") { avisoArriba(p.mensaje || "No se pudo actualizar el banco.", true, 10000); return; }
-  }
+  if (siguiendo === pedido) return;
+  siguiendo = pedido;
+  try {
+    const fin = Date.now() + 8 * 60000;
+    while (Date.now() < fin && siguiendo === pedido) {
+      let p = null; try { p = await F.leerArchivo(`pedidos/${pedido}.json`); } catch {}
+      if (p?.etapa === "listo") {
+        const nuevo = (() => { try { return localStorage.getItem("flujoCaja.recargado") !== pedido; } catch { return true; } })();
+        if (nuevo) avisoArriba(`Banco actualizado ✓ ${p.nuevos} movimientos nuevos.`, false, 8000);
+        estado(`Listo: ${p.nuevos} movimientos nuevos (${p.total} revisados).`);
+        recargarBanco(pedido); return;
+      }
+      if (p?.etapa === "error") { estado(p.mensaje || "No se pudo actualizar el banco.", true); return; }
+      if (p?.etapa === "vencido") { estado("La actualización no se confirmó a tiempo. Aprieta “Actualizar ahora”."); return; }
+      if (p?.etapa === "entrando") estado("Entrando al banco… (ya puedes cerrar la app)");
+      if (p?.etapa === "descargando") estado("Descargando movimientos… (ya puedes cerrar la app)");
+      await espera(3000);
+    }
+  } finally { if (siguiendo === pedido) siguiendo = null; }
 }
 async function revisarAviso() {
   let a = null;
@@ -200,18 +210,8 @@ async function revisarAviso() {
 }
 revisarAviso();
 
-// Después de entrar con el PIN: ofrecer Face ID (un toque; el iPhone exige que se active desde un botón).
-const faceFallo = sessionStorage.getItem("flujoCaja.faceFallo") === "1";
-if ((!F.tieneFaceId() || faceFallo) && window.PublicKeyCredential && sessionStorage.getItem("flujoCaja.faceNo") !== "1") {
-  document.body.insertAdjacentHTML("beforeend", `<div id="faceInvita" class="aviso-banco face-invita" role="dialog">
-    <span>${faceFallo ? "Face ID no quedó bien guardado. Revisa que en Ajustes → General → Autorrelleno y contraseñas esté encendido “Contraseñas” y vuelve a activarlo." : "¿Entrar con Face ID desde ahora? Así no escribes el PIN."}</span>
-    <div><button id="faceInvitaNo" type="button">Ahora no</button><button id="faceInvitaSi" type="button">Activar Face ID</button></div></div>`);
-  $("faceInvitaNo").addEventListener("click", () => { sessionStorage.setItem("flujoCaja.faceNo", "1"); $("faceInvita").remove(); });
-  $("faceInvitaSi").addEventListener("click", async () => {
-    try { await F.activarFaceId(); sessionStorage.removeItem("flujoCaja.faceFallo"); $("faceInvita").remove(); avisoArriba("Face ID activado ✓ La próxima vez entras mirando el teléfono.", false, 6000); }
-    catch (e) { $("faceInvita").querySelector("span").textContent = e.name === "NotAllowedError" ? "Se canceló Face ID. Puedes intentarlo de nuevo." : e.message; }
-  });
-}
+// Solo PIN (sin Face ID): se borra la llave de Face ID que hubiera quedado guardada.
+try { F.borrarFaceId(); } catch {}
 
 // Estado real de la última actualización (al volver a la app el mensaje no queda pegado)
 async function mostrarUltimo() {
@@ -223,8 +223,9 @@ async function mostrarUltimo() {
   if (p.etapa === "listo") estado(`Última actualización ${hora}: ${p.nuevos} movimientos nuevos.`);
   else if (p.etapa === "error") estado(`Última actualización ${hora}: ${p.mensaje || "no se pudo"}`, true);
   else if (p.etapa === "vencido") estado("La última actualización no se confirmó a tiempo. Aprieta “Actualizar ahora”.");
-  else if (p.etapa === "entrando" || p.etapa === "descargando") estado("Actualizando el banco… (te llega un aviso al terminar)");
-  else if (p.etapa === "esperando-sobre") estado("Esperando tu confirmación…");
+  else if (p.etapa === "entrando" || p.etapa === "descargando") { estado("Actualizando el banco…"); seguir(id); }
+  else if (p.etapa === "esperando-sobre") { estado("Esperando tu confirmación…"); seguir(id); }
+  if (p.etapa === "listo") recargarBanco(id);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { mostrarUltimo(); revisarAviso(); } });
 mostrarUltimo();
