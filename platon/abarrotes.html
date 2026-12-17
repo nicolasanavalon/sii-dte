@@ -67,6 +67,7 @@ td.name{background:var(--surface)}
       <div class="eyebrow">Platón · PT Marina</div>
       <h1>Compra abarrotes</h1>
       <div class="meta" id="meta">Cargando el stock diario…</div>
+      <div class="meta" id="nube" style="margin-top:2px"></div>
     </div>
     <div class="actions">
       <label>Días a cubrir <input class="n" id="dias" type="number" inputmode="numeric" min="1" max="90" value="21"></label>
@@ -94,7 +95,49 @@ let guardado = {};
 try { guardado = JSON.parse(localStorage.getItem(CLAVE) || "{}") || {}; } catch (e) {}
 const casa = guardado.casa || {};
 if (guardado.dias) $("dias").value = guardado.dias;
-function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify({casa, dias: +$("dias").value || 21})); } catch (e) {} }
+let tLocal = guardado.t || 0;
+function guardar(){
+  tLocal = Date.now();
+  try { localStorage.setItem(CLAVE, JSON.stringify({casa, dias: +$("dias").value || 21, t: tLocal})); } catch (e) {}
+  clearTimeout(guardar.reloj); guardar.reloj = setTimeout(subirNube, 1500);
+}
+/* Nube: lo anotado "en casa" se comparte entre el celular y el computador (misma nube que usa Gary para sus
+   conexiones; un solo campo "config.abarrotes"). Gana lo más nuevo. */
+const NUBE = "https://script.google.com/macros/s/AKfycbybj7TyVYxzZ31redfnsUGrHq2niKtwuO1xzsXkL1E9VQvjSkuD5jNuTctVPDpfjcjw/exec";
+function avisoNube(t, mal){ const e = $("nube"); if (e) { e.textContent = t; e.style.color = mal ? "#b42318" : ""; } }
+async function subirNube(){
+  avisoNube("☁️ Guardando…");
+  const valor = {casa, dias: +$("dias").value || 21, t: tLocal};
+  try {
+    let d = await (await fetch(NUBE, {cache: "no-store"})).json();
+    for (let i = 0; i < 4; i++) {
+      const rem = (d.config || {}).abarrotes;
+      if (rem && (rem.t || 0) > tLocal) { aplicarNube(rem); avisoNube("☁️ Guardado en la nube"); return; }
+      const cuerpo = Object.assign({}, d, {config: Object.assign({}, d.config || {}, {abarrotes: valor}), _ifRev: d._rev || 0}); delete cuerpo._rev;
+      const j = await (await fetch(NUBE, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(cuerpo)})).json();
+      if (j && j.conflict) { d = j.current || {}; continue; }
+      avisoNube("☁️ Guardado en la nube"); return;
+    }
+    throw new Error("conflicto");
+  } catch (e) { avisoNube("⚠️ Guardado solo en este equipo; reintento en 20 s", true); clearTimeout(guardar.reloj); guardar.reloj = setTimeout(subirNube, 20000); }
+}
+function aplicarNube(rem){
+  for (const k of Object.keys(casa)) delete casa[k];
+  Object.assign(casa, rem.casa || {});
+  if (rem.dias) $("dias").value = rem.dias;
+  tLocal = rem.t || 0;
+  try { localStorage.setItem(CLAVE, JSON.stringify({casa, dias: +$("dias").value || 21, t: tLocal})); } catch (e) {}
+  if (LISTA.length) pintar();
+}
+async function leerNube(){
+  try {
+    const d = await (await fetch(NUBE, {cache: "no-store"})).json();
+    const rem = (d.config || {}).abarrotes;
+    if (rem && (rem.t || 0) > tLocal) aplicarNube(rem);
+    else if (tLocal && (!rem || (rem.t || 0) < tLocal)) subirNube();     // lo anotado aquí antes es más nuevo: se sube
+    avisoNube("☁️ Guardado en la nube");
+  } catch (e) { avisoNube("⚠️ Sin conexión con la nube (se guarda en este equipo)", true); }
+}
 
 const num = v => (v === null || v === undefined || v === "" || isNaN(+v)) ? null : +v;
 const fmt = (n, d = 1) => n == null ? "—" : n.toLocaleString("es-CL", {maximumFractionDigits: d});
@@ -152,6 +195,8 @@ $("limpiar").addEventListener("click", () => {
   for (const k of Object.keys(casa)) delete casa[k]; guardar(); pintar();
 });
 $("ndias").textContent = HISTORIA;
+leerNube();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) leerNube(); });
 
 const s = document.createElement("script");
 s.src = FUENTE + "?t=" + Date.now();
