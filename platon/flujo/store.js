@@ -207,6 +207,7 @@
     const k = manual ? -1 : corteAutomatico(orden);
     const corteMov = k >= 0 ? orden[k] : null;
     const conVariable = orden.filter((m) => m.variable);
+    const usados = new Set();   // cada movimiento clasificado sirve de pareja para UN solo cruce
     const movimientos = orden.map((m, i) => {
       let registrado = false, motivo = null, asociado = null;
       if (m.registrado_manual === true) { registrado = true; motivo = "manual"; }
@@ -214,8 +215,12 @@
       else if (manual ? m.fecha <= manual : k >= 0 && i >= k) { registrado = true; motivo = "corte"; }
       else if (!m.variable) {   // cruce: mismo monto y tipo, ±3 días, ya clasificado
         const t = Date.parse(m.fecha);
-        const par = conVariable.find((o) => o.id !== m.id && o.cargo === m.cargo && o.abono === m.abono &&
-          Math.abs(Date.parse(o.fecha) - t) <= 3 * 864e5);
+        // Dos filas del banco con su propio saldo son movimientos REALES distintos (p. ej. dos traspasos de
+        // $7.500 a personas distintas): no se cruzan. El cruce es solo para un duplicado (foto/manual sin saldo).
+        const real = (x) => Number.isFinite(x.saldo);
+        const par = conVariable.find((o) => o.id !== m.id && !usados.has(o.id) && o.cargo === m.cargo && o.abono === m.abono &&
+          Math.abs(Date.parse(o.fecha) - t) <= 3 * 864e5 && !(real(o) && real(m)));
+        if (par) usados.add(par.id);
         if (par) { registrado = true; motivo = "cruce"; asociado = { id: par.id, fecha: par.fecha, descripcion: par.descripcion, cargo: par.cargo, abono: par.abono, variable: par.variable }; }
       }
       // Pendiente = todavía no se carga al flujo (sin variable, o asignado pero sin tocar "Cargar movimientos").
@@ -407,7 +412,7 @@
     const matriz = await leer(RUTAS.matriz);
     if (!matriz) throw new Error("Todavía no hay datos en el repositorio privado.");
     window.FLUJO_CAJA_DATA = structuredClone(matriz);   // copia: la app la modifica al sumar el banco
-    const v = "?v=20261217-pin1";
+    const v = "?v=20261217-pin2";
     await cargarScript(`./app.js${v}`);
     await cargarScript(`./cloud-sync.js${v}`);
     await cargarScript(`./bank.js${v}`, true);
