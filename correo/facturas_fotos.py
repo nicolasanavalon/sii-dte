@@ -62,16 +62,29 @@ def _gh(metodo, cuerpo=None):
         return json.load(r)
 
 
+SIN_PENSAR = set()
+NO_COMPRAS = re.compile(r"MERCADOLIBRE|DELIVERY HERO|UBER|MALL|BOXHOSTING|WORLDQUERY|MULTICAJA|VESPUCI|AUTOPISTA|ENTEL|"
+                        r"MOVISTAR|CLARO|ENEL|AGUAS|METROGAS|TRANSBANK|GETNET|BANCO|SEGUROS|INMOBILIARIA", re.I)
+
+
 def leer_foto(modelo, imagenes):
     partes = [{"text": PROMPT}] + [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(b).decode()}}
                                    for b in imagenes]
-    cuerpo = {"contents": [{"role": "user", "parts": partes}],
-              "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}
+    gen = {"temperature": 0, "responseMimeType": "application/json"}
+    if modelo not in SIN_PENSAR:
+        gen["thinkingConfig"] = {"thinkingBudget": 0} if "2.5" in modelo else {"thinkingLevel": "minimal"}
+    cuerpo = {"contents": [{"role": "user", "parts": partes}], "generationConfig": gen}
     req = urllib.request.Request(f"{ia.GEMINI_API}/models/{modelo}:generateContent", data=json.dumps(cuerpo).encode(),
                                  headers={"x-goog-api-key": ia._clave_gemini(), "Content-Type": "application/json"},
                                  method="POST")
-    with urllib.request.urlopen(req, timeout=180) as r:
-        d = json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 400 and modelo not in SIN_PENSAR:
+            SIN_PENSAR.add(modelo)
+            return leer_foto(modelo, imagenes)
+        raise
     txt = "".join(p.get("text", "") for p in ((d.get("candidates") or [{}])[0].get("content") or {}).get("parts", [])
                   if not p.get("thought"))
     return json.loads(txt)
@@ -97,8 +110,11 @@ if __name__ == "__main__":
         pass
     hechos = {(d["rut"], d["folio"]) for d in lista}
     mapa = fotos()
-    pend = [r for r in registro() if (r["rut"], r["folio"]) not in hechos and mapa.get(r["folio"])]
-    modelos = [m for m in ia._modelos_gemini() if "flash" in m] or ia._modelos_gemini()
+    pend = [r for r in registro() if (r["rut"], r["folio"]) not in hechos and mapa.get(r["folio"])
+            and not NO_COMPRAS.search(r["razon"])]
+    pend.sort(key=lambda r: "/".join(reversed(r["fecha"].split("/"))), reverse=True)   # lo más reciente primero
+    todos = ia._modelos_gemini()
+    modelos = [m for m in todos if "lite" in m] + [m for m in todos if "flash" in m and "lite" not in m]
     print(f"Facturas con foto por leer: {len(pend)}; ya leídas: {len(lista)}; modelos: {modelos}", flush=True)
     nuevas = errores = 0
     for r in pend:

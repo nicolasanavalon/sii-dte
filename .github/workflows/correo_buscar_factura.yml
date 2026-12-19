@@ -37,5 +37,5 @@ jobs:
           ZOHO_DC: ${{ vars.ZOHO_DC }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MESES: "202610,202611,202612"
-          MINUTOS: "3"
+          MINUTOS: "55"
         run: python -u correo/facturas_fotos.py
