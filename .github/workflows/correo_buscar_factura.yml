@@ -15,7 +15,7 @@ permissions:
 jobs:
   buscar:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,5 +35,7 @@ jobs:
           GMAIL_CLAVE: ${{ secrets.GMAIL_CLAVE }}
           FLUJO_DATOS_TOKEN: ${{ secrets.FLUJO_DATOS_TOKEN }}
           ZOHO_DC: ${{ vars.ZOHO_DC }}
-          DESDE: "2026-08-01"
-        run: python correo/facturas_xml.py
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MESES: "202610,202611,202612"
+          MINUTOS: "52"
+        run: python correo/facturas_fotos.py
