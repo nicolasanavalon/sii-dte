@@ -1,0 +1,49 @@
+name: "Correo: copiar adjuntos de un remitente"
+
+# Busca en Zoho y Gmail los correos de un remitente y copia SOLO al repositorio privado flujo-caja-datos
+# (carpeta <carpeta>/) los adjuntos cuyo nombre calza con el patrón, más un índice. En los registros solo
+# quedan cantidades.
+on:
+  workflow_dispatch:
+    inputs:
+      remitente:
+        description: "Correo del remitente"
+        required: true
+      patron:
+        description: "Patrón del nombre del adjunto (regex)"
+        required: true
+        default: "cuadro.*gesti"
+      carpeta:
+        description: "Carpeta en flujo-caja-datos"
+        required: true
+        default: "cuadro-gestion"
+
+permissions:
+  contents: read
+
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r correo/requirements.txt
+      - name: Buscar y copiar al repositorio privado
+        env:
+          REMITENTE: ${{ inputs.remitente }}
+          PATRON: ${{ inputs.patron }}
+          CARPETA: ${{ inputs.carpeta }}
+          CORREO_CLAVE: ${{ secrets.CORREO_CLAVE }}
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          ZOHO_TALLER_CLIENT_ID: ${{ secrets.ZOHO_TALLER_CLIENT_ID }}
+          ZOHO_TALLER_CLIENT_SECRET: ${{ secrets.ZOHO_TALLER_CLIENT_SECRET }}
+          ZOHO_DC: ${{ vars.ZOHO_DC }}
+          GMAIL_CORREO: ${{ secrets.GMAIL_CORREO }}
+          GMAIL_CLAVE: ${{ secrets.GMAIL_CLAVE }}
+          FLUJO_DATOS_TOKEN: ${{ secrets.FLUJO_DATOS_TOKEN }}
+        run: python correo/buscar_adjuntos.py
