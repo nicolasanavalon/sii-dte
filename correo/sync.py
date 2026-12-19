@@ -2366,7 +2366,12 @@ def _copias_anexos():
 def buscar_en_casillas(estado, q, pid):
     """Búsqueda pedida desde la página en TODO el contenido de los correos (texto y adjuntos), con el buscador de
     Zoho y el de Gmail. La página solo tiene un índice liviano (asunto, remitente, extracto): esto encuentra el resto."""
-    res, errores = [], []
+    res, errores, q_pagina = [], [], q
+    # Los filtros de la página (de:marina, para:…, asunto:…) los aplica la página sobre los resultados; a Zoho y a
+    # Gmail se les pide solo el texto libre (o, si no hay, los valores de los filtros).
+    filtro = re.compile(r'\b(?:de|from|remitente|para|to|cc|asunto|subject|texto):("[^"]*"?|\S+)', re.I)
+    libre = " ".join(filtro.sub(" ", q).replace('"', " ").split())
+    q = libre or " ".join(v.strip('"') for v in filtro.findall(q)) or q
     for acc, (z, direccion) in list(CUENTAS_Z.items()):
         try:
             for start in (1, 201):
@@ -2399,7 +2404,7 @@ def buscar_en_casillas(estado, q, pid):
         except Exception as e:
             errores.append(f"Gmail: {str(e)[:120]}")
     b = estado.setdefault("busquedas", {})
-    b[pid] = {"q": q, "t": int(time.time() * 1000), "res": sorted(res, key=lambda x: -x["t"])[:500], "err": errores}
+    b[pid] = {"q": q_pagina, "t": int(time.time() * 1000), "res": sorted(res, key=lambda x: -x["t"])[:500], "err": errores}
     for k in sorted(b, key=lambda k: b[k]["t"])[:-5]:
         b.pop(k)
     print(f"Búsqueda completa: {len(res)} correos encontrados" + (f" ({'; '.join(errores)})" if errores else "") + ".")
