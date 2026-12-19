@@ -523,7 +523,7 @@ body.lectura-full .read .readbar{display:none}
         <option value="todo">Todo</option><option value="asunto">Asunto</option><option value="de">De</option>
         <option value="para">Para / Cc</option><option value="texto">Texto</option></select>
       <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="busca" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Buscar: nombre, factura, RUT… · filtros: de:marina para:… asunto:…" title="Puedes combinar texto con filtros: cuadro de gestion de:marina · para:juan · asunto:factura · &quot;frase exacta&quot;" aria-label="Buscar"><button type="button" class="limpiar-busca" id="limpiarBusca" hidden aria-label="Borrar la búsqueda" title="Borrar la búsqueda">✕</button></label>
+        <input id="busca" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Buscar en correos y adjuntos: nombre, factura, monto, RUT…" aria-label="Buscar"><button type="button" class="limpiar-busca" id="limpiarBusca" hidden aria-label="Borrar la búsqueda" title="Borrar la búsqueda">✕</button></label>
       <div class="chips" id="filtros"></div>
     </div>
     <div class="barras-fijas" id="barrasFijas"><div class="pagos-bar" id="pagosBar" hidden></div>
@@ -726,27 +726,7 @@ function pintarProgreso(){
 
 const etiqueta = c => ((D && D.etiquetas) || {})[c] || (/gary/i.test(c || "") ? "Gary" : (c || "").split("@")[0]);
 
-// Búsqueda con filtros como en Gmail: «cuadro de gestion de:marina» = el texto en cualquier parte Y enviado por Marina.
-// Filtros: de: (o from:), para: (o to:), asunto: (o subject:), texto:. Lo que va entre comillas se busca como frase
-// («de:"maria jose"», «"cuadro de gestion"»). Las palabras sin filtro van al campo elegido en el selector (Todo, Asunto…).
-const FILTROS_BUSCA = {de: "de", from: "de", remitente: "de", para: "para", to: "para", cc: "para", asunto: "asunto", subject: "asunto", texto: "texto"};
-function analizarBusca(q){
-  const r = {libres: [], campos: []};
-  for (const [, op, v1, v2, v3] of norm(q).matchAll(/(?:([a-z]+):)?(?:"([^"]*)"?|(\S+))|(\S+)/g)) {
-    const v = (v1 ?? v2 ?? v3 ?? "").trim(); if (!v) continue;
-    const campo = op && FILTROS_BUSCA[op];
-    if (campo) r.campos.push([campo, v]);
-    else r.libres.push(op && !campo ? op + ":" + v : v);
-  }
-  return r;
-}
-// Términos para resaltar (y para mostrar el fragmento): todos, con o sin filtro.
-const terminos = () => { const a = analizarBusca(busca); return [...a.libres, ...a.campos.map(c => c[1])].filter(Boolean); };
-const CAMPOS_IDX = {asunto: "_as", de: "_de", para: "_pa", texto: "_tx"};
-function coincide(m, a){
-  const libre = campoDe(m);
-  return a.libres.every(t => libre.includes(t)) && a.campos.every(([c, t]) => (m[CAMPOS_IDX[c]] || "").includes(t));
-}
+const terminos = () => norm(busca).split(/\s+/).filter(Boolean);
 let campoBusca = "todo";
 // Índices de búsqueda por campo (asunto, de, para/cc, texto) y uno general.
 function indexar(m){
@@ -756,27 +736,27 @@ function indexar(m){
 }
 const campoDe = m => ({asunto: m._as, de: m._de, para: m._pa, texto: m._tx}[campoBusca] ?? m._idx);
 function visibles(){
-  const terms = terminos(), aq = analizarBusca(busca);
+  const terms = terminos();
   if (filtro === "estrella") {     // destacados: de todas las carpetas, también los antiguos
     return estrellados().map(id => MSGS.find(x => x.id === id) || destacadoAntiguo(id))
-      .filter(m => m && (!cuentaSel || m.cuenta === cuentaSel) && coincide(m, aq))
+      .filter(m => m && (!cuentaSel || m.cuenta === cuentaSel) && terms.every(t => campoDe(m).includes(t)))
       .sort((a, b) => b.fecha - a.fecha);
   }
   const propios = MSGS.filter(m => (!cuentaSel || m.cuenta === cuentaSel) &&
     (carpeta === "enviados" ? m.enviado : (terms.length || !m.enviado || m.en_entrada)) &&     // en Enviados, también al buscar: solo lo que enviaste     // al buscar: en todas las carpetas; los que te mandas a ti mismo van en Entrada Y en Enviados (como en Zoho)
     (filtro === "todos" || (filtro === "noleidos" && noLeido(m)) || (filtro === "adjuntos" && m.archivos.length)) &&
-    coincide(m, aq));
+    terms.every(t => campoDe(m).includes(t)));
   if (!terms.length || filtro === "noleidos") return propios;
   // Al buscar: también los correos antiguos del historial (índice liviano de todas las casillas y carpetas).
   const ya = new Set(MSGS.map(m => m.id));
   const viejos = !HISTORIAL.lista ? [] : HISTORIAL.lista.filter(h => !ya.has(h.id) && (!cuentaSel || h.cuenta === cuentaSel) &&
-    (carpeta !== "enviados" || h.enviado) && (filtro !== "adjuntos" || h.adj) && coincide(h, aq)).slice(0, 300);
+    (carpeta !== "enviados" || h.enviado) && (filtro !== "adjuntos" || h.adj) && terms.every(t => campoDe(h).includes(t))).slice(0, 300);
   // Y lo que encontró el buscador de Zoho/Gmail dentro del contenido completo (botón "Buscar dentro de todos los correos").
   const vistos = new Set([...propios, ...viejos].map(m => m.id)), extra = [];
   for (const x of (resultadoCompleto() || {}).res || []) {
     if (vistos.has(x.i)) continue; vistos.add(x.i);
     const m = MSGS.find(y => y.id === x.i) || HISTORIAL.porId[x.i] || correoEncontrado(x);
-    if (m && (!cuentaSel || m.cuenta === cuentaSel) && aq.campos.every(([c, t]) => (m[CAMPOS_IDX[c]] || "").includes(t)) && (carpeta !== "enviados" || m.enviado) && (filtro !== "adjuntos" || m.adj || m.archivos.length)) extra.push(m);
+    if (m && (!cuentaSel || m.cuenta === cuentaSel) && (carpeta !== "enviados" || m.enviado) && (filtro !== "adjuntos" || m.adj || m.archivos.length)) extra.push(m);
   }
   return [...propios, ...viejos, ...extra.sort((a, b) => b.fecha - a.fecha)];
 }
