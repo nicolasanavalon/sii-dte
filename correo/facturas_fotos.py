@@ -99,7 +99,7 @@ if __name__ == "__main__":
     mapa = fotos()
     pend = [r for r in registro() if (r["rut"], r["folio"]) not in hechos and mapa.get(r["folio"])]
     modelos = [m for m in ia._modelos_gemini() if "flash" in m] or ia._modelos_gemini()
-    print(f"Facturas con foto por leer: {len(pend)}; ya leídas: {len(lista)}; modelos: {len(modelos)}")
+    print(f"Facturas con foto por leer: {len(pend)}; ya leídas: {len(lista)}; modelos: {modelos}", flush=True)
     nuevas = errores = 0
     for r in pend:
         if time.time() - inicio > MINUTOS * 60:
@@ -116,8 +116,12 @@ if __name__ == "__main__":
                     res = leer_foto(m, imgs)
                     break
                 except urllib.error.HTTPError as e:
+                    print("Gemini", m, "HTTP", e.code, flush=True)
                     if e.code == 429:
                         time.sleep(20)
+                    continue
+                except Exception as e:
+                    print("Gemini", m, type(e).__name__, flush=True)
                     continue
             if not isinstance(res, dict):
                 errores += 1
@@ -126,6 +130,7 @@ if __name__ == "__main__":
                           "leido": {"rut": res.get("rut_emisor", ""), "folio": str(res.get("folio", ""))},
                           "items": [i for i in res.get("items", []) if isinstance(i, dict)]})
             nuevas += 1
+            print("ok", nuevas, round(time.time() - inicio), "s", flush=True)
             if nuevas % 20 == 0:
                 sha = guardar(lista, sha)
             time.sleep(3)
