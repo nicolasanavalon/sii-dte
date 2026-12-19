@@ -7,7 +7,7 @@ on:
     inputs:
       folio:
         description: "Folio de la factura"
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -15,7 +15,7 @@ permissions:
 jobs:
   buscar:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,6 +34,6 @@ jobs:
           GMAIL_CORREO: ${{ secrets.GMAIL_CORREO }}
           GMAIL_CLAVE: ${{ secrets.GMAIL_CLAVE }}
           FLUJO_DATOS_TOKEN: ${{ secrets.FLUJO_DATOS_TOKEN }}
-        run: |
-          export FOLIO
-          python correo/buscar_factura.py
+          ZOHO_DC: ${{ vars.ZOHO_DC }}
+          DESDE: "2026-08-01"
+        run: python correo/facturas_xml.py
