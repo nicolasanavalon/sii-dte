@@ -2827,10 +2827,12 @@ def archivar(clave, minutos):
                 CUENTAS_Z[acc_id] = (z, principal)
         except Exception as e:
             print(f"::warning::Archivista: no pude conectar '{nombre}': {str(e)[:150]}")
-    gmail = None
+    gmails = []
     if env("GMAIL_CORREO") and env("GMAIL_CLAVE"):
         import gmail as G
-        gmail = _ZOHO["gmail"] = G.Gmail(env("GMAIL_CORREO"), env("GMAIL_CLAVE"))
+        # 4 conexiones: el historial de Gmail (más de 150 mil correos) se baja en paralelo.
+        gmails = [G.Gmail(env("GMAIL_CORREO"), env("GMAIL_CLAVE")) for _ in range(4)]
+        _ZOHO["gmail"] = gmails[0]
     fin, ultimo_estado, ultimo_guardado, vuelta = time.time() + minutos * 60, time.time(), 0.0, 0
     while time.time() < fin:
         t = time.time()
@@ -2844,8 +2846,9 @@ def archivar(clave, minutos):
         except Exception as e:
             print(f"::warning::Historial: {str(e)[:200]}")
         try:
-            hechos += A.descargar(H.HIST, set(estado["mensajes"]), CUENTAS_Z, gmail, hasta=time.time() + 40, maximo=80)
-            hechos += A.analizar(H.HIST, hasta=time.time() + 60)
+            # Solo BAJAR (texto y texto de adjuntos) todos los correos: así se puede buscar y abrir cualquiera.
+            # Sin resúmenes de la IA (no se usan).
+            hechos += A.descargar(H.HIST, set(estado["mensajes"]), CUENTAS_Z, gmails, hasta=time.time() + 240, maximo=6000)
         except Exception as e:
             print(f"::warning::Archivo: {str(e)[:200]}")
         final = time.time() + 150 > fin
@@ -2855,14 +2858,17 @@ def archivar(clave, minutos):
             av = A.avance(estado, H.HIST, estado.get("etiquetas", {}), TOTALES)
             (arch_dir / "progreso.json").write_text(json.dumps(cripto.cifrar(prog, clave)), encoding="utf-8")
             sha = lambda f: hashlib.sha1((arch_dir / f).read_bytes()).hexdigest()[:16] if (arch_dir / f).exists() else ""
+            pz = A.pedazos_version()
             (arch_dir / "arch_version.json").write_text(json.dumps({
-                "h": sha("historial.json"), "ar": sha("busqueda.json") or sha("archivo.json"), "ms": int(time.time() * 1000),
+                "h": sha("historial.json"), "ar": hashlib.sha1(json.dumps(pz, sort_keys=True).encode()).hexdigest()[:16],
+                "pz": pz, "ms": int(time.time() * 1000),
                 "a": cripto.cifrar({"cuentas": av, "t": int(time.time() * 1000)}, clave)}))
             if env("CORREO_GUARDAR"):
                 subprocess.run(["bash", env("CORREO_GUARDAR")], check=False)
             ultimo_guardado = time.time()
-            print("Avance: " + " · ".join(f"{c['n']} {c['pct']}% analizado ({c['analizados']}/{c['total']}), índice {c['pct_indice']}%"
-                                          for c in av), flush=True)
+            print(f"Bajados: {len(A.ARCH['c'])} correos antiguos con su texto · Avance: "
+                  + " · ".join(f"{c['n']} {c['pct']}% bajado ({c['analizados']}/{c['total']}), índice {c['pct_indice']}%"
+                               for c in av), flush=True)
         vuelta += 1
         if not hechos:
             time.sleep(60)          # nada que hacer (o la IA en su límite diario): esperar un poco
