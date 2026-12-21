@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Cuadro de gestión · Platón</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2efe8;--surface:#fffdf8;--fg:#101820;--muted:#68737d;--line:#ded9cf;--head:#101820;--head-ink:#fff;--warn:#b3342b;--green:#0c7a53;--display:"Space Grotesk",system-ui,sans-serif;--body:"Inter",system-ui,-apple-system,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1418;--surface:#171d22;--fg:#eef1f3;--muted:#9aa5ae;--line:#2b343b;--head:#24303a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1418;--surface:#171d22;--fg:#eef1f3;--muted:#9aa5ae;--line:#2b343b;--head:#24303a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:radial-gradient(circle at 8% 0%,rgba(255,107,53,.12),transparent 26rem),radial-gradient(circle at 96% 20%,rgba(12,122,83,.11),transparent 30rem),var(--bg);background-attachment:fixed;min-height:100vh;color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.45;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--green);font-weight:600}
+h1{font-family:var(--display);font-size:28px;margin:4px 0 0}
+.meta{color:var(--muted);font-size:13px;margin:4px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.kpi small{display:block;color:var(--muted);font-size:13px}
+.kpi b{display:block;font-family:var(--display);font-size:clamp(24px,5vw,32px);font-weight:700;margin-top:2px}
+.kpi.final b{color:var(--green)}
+.kpi ul{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--line);font-size:13px}
+.kpi li{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.kpi li b{display:inline;font-family:var(--body);font-size:13px;font-weight:600;color:var(--fg);margin:0}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{font:600 14px var(--body);padding:10px 16px;min-height:44px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;background:none;color:var(--muted);cursor:pointer}
+.pest{margin-top:14px;display:flex;flex-direction:column;gap:14px}
+.kpis.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:760px){.kpis.tres{grid-template-columns:1fr}}
+.cuenta{list-style:none;margin:8px 0 0;padding:0}.cuenta li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+tr.tot td{font-weight:700;background:color-mix(in srgb,var(--green) 7%,transparent)}
+[hidden]{display:none!important}
+.tabs button{white-space:nowrap;padding-inline:12px;flex-shrink:0}
+.leyenda i.lp{border-top:2px dashed var(--fg)}
+.graf{position:relative;margin-top:8px}.graf svg{display:block;width:100%;height:auto;overflow:visible}
+.graf .tip b{display:inline;font:inherit;font-weight:700;margin:0;color:inherit}
+.graf .tip{position:absolute;pointer-events:none;background:var(--head);color:var(--head-ink);font-size:12px;padding:6px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-110%)}
+.leyenda{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:8px}.leyenda i{display:inline-block;width:18px;height:0;border-top:2px solid var(--green);vertical-align:middle;margin-right:6px}.leyenda i.lq{border-top:2px dashed var(--muted)}
+#sem{margin-top:14px}
+.tabs button[aria-selected=true]{background:var(--surface);border-color:var(--line);color:var(--fg);margin-bottom:-1px}
+.kpi span{color:var(--muted);font-size:12px}
+.table-box{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px}
+th{font-weight:600;font-size:13px;background:var(--head);color:var(--head-ink);text-align:center}
+td{text-align:right;white-space:nowrap}
+td.name{text-align:left;font-weight:500;white-space:normal}
+td.name small{display:block;color:var(--warn);font-weight:400;font-size:12px}
+td.name small.nota8{color:var(--muted);white-space:normal;max-width:46ch;margin-top:3px}
+.st.o8{background:color-mix(in srgb,var(--muted) 15%,transparent);color:var(--muted)}
+tr.cero td{color:var(--muted);font-weight:400}
+tfoot td{font-weight:700;font-size:15px}
+td.tot{font-weight:600}
+.nota{font-size:13px;color:var(--muted);margin:0}
+@media (max-width:640px){h1{font-size:24px}th,td{padding:6px 6px;font-size:13px}th{font-size:12px}.u{display:none}}
+
+.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpis.dos{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lnk{all:unset;cursor:pointer;color:var(--muted);text-decoration:underline;font-size:13px}
+@media (max-width:760px){.kpis,.kpis.dos{grid-template-columns:1fr}}
+.kpi.fac b{color:#c2410c}
+td.fac{background:color-mix(in srgb,#ff6b35 7%,transparent)}
+td.fac.nousa{color:var(--muted);text-decoration:line-through}
+.aman{border:1px solid var(--line,#ddd);border-radius:10px;padding:10px 12px;margin-bottom:12px;background:color-mix(in srgb,#2563eb 6%,transparent)}
+.aman h4{margin:0 0 2px}.aman p{margin:0 0 8px;color:var(--muted);font-size:13px}
+.aman .cont{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.aman input{max-width:140px}
+td.dif.up{color:var(--warn);font-weight:600}td.dif.dn{color:var(--green);font-weight:600}
+td.name button{all:unset;cursor:pointer;display:block}
+td.name .st{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+.st.auto{background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
+.st.man{background:color-mix(in srgb,#2563eb 15%,transparent);color:#2563eb}
+.st.no{background:color-mix(in srgb,var(--warn) 13%,transparent);color:var(--warn)}
+tr.det>td{background:var(--bg);text-align:left;white-space:normal;padding:12px}
+.det h4{margin:0 0 6px;font:600 13px var(--body);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.det .grid{position:sticky;left:12px;width:min(100%,calc(100vw - 58px));display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px}
+.cand b{overflow-wrap:anywhere}.det table{width:100%}
+.det table th{background:var(--surface);color:var(--muted);font-weight:600}
+.det table td,.det table th{font-size:13px;padding:4px 8px}
+.cand{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px;background:var(--surface)}
+.cand.sel{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.cand div{min-width:0}.cand small{display:block;color:var(--muted)}
+.btn{font:600 13px var(--body);padding:6px 12px;min-height:36px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--head);color:var(--head-ink);border-color:var(--head)}
+input[type=search],input[type=number]{font:14px var(--body);padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);width:100%}
+input[type=number]{width:90px}
+.cont{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filtros .btn[aria-pressed=true]{background:var(--head);color:var(--head-ink)}
+.aviso{font-size:13px;color:var(--muted)}
+.acceso{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(16,24,32,.55);backdrop-filter:blur(6px)}
+.acceso-card{width:min(380px,100%);display:grid;gap:12px;padding:22px;border-radius:16px;background:#fff;color:#101820;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.acceso-card h2{margin:0;font-size:1.25rem}.acceso-card label{display:grid;gap:6px;font-weight:600;font-size:.9rem}
+.acceso-card input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #c9d1d9;border-radius:10px;width:100%;background:#fff}
+.acceso-card button{font:inherit;font-weight:700;padding:11px;border:0;border-radius:10px;background:#101820;color:#fff}
+.acceso-nota{margin:0;color:#5b6670;font-size:.85rem}.acceso-error{margin:0;min-height:1em;color:#b42318;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header>
+  <div class="eyebrow">Platón · Cuadro de gestión</div>
+  <h1>Cuadro de gestión <span data-x="mes"></span></h1>
+  <p class="meta">Cuadro enviado el <span data-x="env"></span> · conteo al <span data-x="fin"></span> · montos netos · facturas de Justo hasta el <span data-x="justo"></span></p>
+ </header>
+ <nav class="tabs" role="tablist"><button role="tab" aria-selected="true" data-tab="dash">Dashboard</button><button role="tab" aria-selected="false" data-tab="inv">Inventario</button><button role="tab" aria-selected="false" data-tab="prep">Preparados</button><button role="tab" aria-selected="false" data-tab="mer">Mermas</button><button role="tab" aria-selected="false" data-tab="sem">Sem a sem</button></nav>
+<div id="dash" class="pest">
+ <div class="kpis tres">
+  <div class="kpi final"><small>Margen del mes</small><b id="dMg"></b><span>Acumulado al <span data-x="fin"></span></span></div>
+  <div class="kpi final"><small>Margen en plata</small><b id="dMg$"></b><span>Venta neta − venta a costo (<span id="dCosto"></span>)</span></div>
+  <div class="kpi"><small>Venta neta</small><b id="dVenta"></b><span>Del 1 al <span data-x="fin"></span>, sin IVA</span></div>
+ </div>
+ <div class="kpi"><small>Cómo se llega a la venta a costo</small>
+  <ul class="cuenta">
+   <li><span>Inventario inicial (<span data-x="ini"></span>)</span><b id="dIni"></b></li>
+   <li><span>+ Compras con factura</span><b id="dCompras"></b></li>
+   <li><span>− Inventario final (<span data-x="fin"></span>)</span><b id="dFin"></b></li>
+   <li><span>− Colaciones del personal</span><b id="dCol"></b></li>
+  </ul></div>
+ <div class="kpi"><small>Margen semana a semana</small><span>Cada barra es el margen de la semana.</span><div class="leyenda"><span><i class="lp"></i>Promedio del mes <b id="dProm" style="display:inline;font:inherit;font-weight:700;color:var(--fg)"></b></span></div><div id="dGraf" class="graf"></div></div>
+ <div class="table-box"><table>
+  <thead><tr><th>Semana</th><th>Venta neta</th><th class="u">Inv. inicial</th><th class="u">Compras</th><th class="u">Inv. final</th><th class="u">Colaciones</th><th class="u">Venta a costo</th><th>Margen</th><th>%</th></tr></thead>
+  <tbody id="dFilas"></tbody>
+ </table></div>
+ <p class="nota">Venta a costo = inventario inicial + compras con factura − inventario final − colaciones (misma fórmula del cuadro de gestión). Margen = venta neta − venta a costo. Los inventarios usan los costos de la pestaña Inventario e incluyen los productos preparados. Venta, compras y colaciones salen del cuadro del <span data-x="env"></span>. El cuadro dice <span id="dCua"></span> de margen porque usa sus costos viejos y no suma algunos preparados. Las mermas no se restan aparte: ya están dentro de la venta a costo (es producto que salió del inventario).</p>
+</div>
+<div id="prep" hidden class="pest">
+ <div class="kpis dos">
+  <div class="kpi final"><small>Productos preparados</small><b id="pTot"></b><span>Conteo al <span data-x="fin"></span> · <span id="pN"></span> productos</span></div>
+  <div class="kpi"><small>Al <span data-x="ini"></span></small><b id="pIni"></b><span>Se suma al inventario inicial</span></div>
+ </div>
+ <div class="table-box"><table>
+  <thead><tr><th>Producto</th><th>Cantidad</th><th class="u">Unidad</th><th>Costo</th><th>Costo total</th></tr></thead>
+  <tbody id="pFilas"></tbody><tfoot id="pPie"></tfoot>
+ </table></div>
+ <p class="nota">Costo = el costo de la receta que trae el cuadro. <span id="pNota"></span></p>
+</div>
+<div id="mer" hidden class="pest">
+ <div class="kpis dos">
+  <div class="kpi"><small>Mermas del mes</small><b id="mTot"></b><span>Del 1 al <span data-x="fin"></span></span></div>
+  <div class="kpi"><small>% de la venta</small><b id="mPct"></b><span>Venta neta del período: <span id="mVenta"></span></span></div>
+ </div>
+ <div class="table-box"><table>
+  <thead><tr><th>Producto</th><th>Cantidad</th><th class="u">Unidad</th><th>Costo</th><th>Costo total</th></tr></thead>
+  <tbody id="mFilas"></tbody><tfoot id="mPie"></tfoot>
+ </table></div>
+ <p class="nota">Cantidades sumadas día a día de la hoja MERMAS del cuadro del <span data-x="env"></span>; costo = costo menú del cuadro. El cuadro dice $<span id="mCua"></span><span id="mNota"></span></p>
+</div>
+<div id="sem" hidden>
+ <div class="kpi"><small>Inventario semana a semana</small><span>Valor del inventario en cada conteo, con los mismos costos de la pestaña Inventario. Incluye insumos y productos preparados. La línea gris es lo que dice el cuadro de gestión.</span>
+  <div class="leyenda"><span><i class="lc"></i>Costo calculado</span><span><i class="lq"></i>Costo cuadro</span></div>
+  <div id="graf" class="graf"></div></div>
+ <div class="table-box" style="margin-top:14px"><table><thead><tr><th>Conteo</th><th>Costo calculado</th><th>Variación</th><th class="u">Costo cuadro</th></tr></thead><tbody id="semFilas"></tbody></table></div>
+</div>
+<div id="invTab" hidden>
+<div id="simple">
+ <div class="kpis dos">
+  <div class="kpi"><small>Inventario inicial</small><b id="sIni"></b><span>Conteo al <span data-x="ini"></span></span>
+   <ul><li><span>Insumos</span><b id="sIniI"></b></li><li><span>Productos preparados</span><b id="sIniP"></b></li></ul></div>
+  <div class="kpi final"><small>Inventario final</small><b id="sFin"></b><span>Conteo al <span data-x="fin"></span></span>
+   <ul><li><span>Insumos (<span id="sN"></span> productos)</span><b id="sIns"></b></li><li><span>Productos preparados</span><b id="sPrep"></b></li></ul></div>
+ </div>
+ <div class="filtros" style="margin-top:14px"><input type="search" id="sq" placeholder="Buscar producto" style="max-width:260px"></div>
+ <div class="table-box"><table>
+  <thead><tr><th>Producto</th><th>Cantidad</th><th class="u">Unidad</th><th>Costo</th><th>Costo total</th></tr></thead>
+  <tbody id="sFilas"></tbody><tfoot id="sPie"></tfoot>
+ </table></div>
+ <p class="nota">Costo = el de las facturas cuando lo tenemos (o el que pusiste a mano); si no, el del cuadro. Ordenado de mayor a menor costo total. <button class="lnk" id="verRev">Ver revisión de costos</button></p>
+</div>
+<div id="rev" hidden>
+<p class="nota"><button class="lnk" id="verSim">← Volver al inventario</button></p>
+ <div class="kpis">
+  <div class="kpi"><small>Inventario inicial · cuadro</small><b id="iniC"></b><span>Conteo al <span data-x="ini"></span></span></div>
+  <div class="kpi final"><small>Inventario final · costo cuadro</small><b id="fin"></b><span>Conteo al <span data-x="fin"></span></span>
+   <ul><li><span>Insumos (<span id="nCon"></span> productos)</span><b id="ins"></b></li><li><span>Productos terminados</span><b>$0</b></li></ul></div>
+  <div class="kpi fac"><small>Inventario final · costo calculado</small><b id="finF"></b><span id="cobF"></span>
+   <ul><li><span>Diferencia vs cuadro</span><b id="difF"></b></li><li><span>Productos terminados</span><b>$0</b></li></ul></div>
+ </div>
+ <div class="filtros">
+  <input type="search" id="q" placeholder="Buscar producto" style="max-width:260px">
+  <button class="btn" data-f="r80" aria-pressed="true">Revisar del 80%</button>
+  <button class="btn" data-f="o80" aria-pressed="false">80% del stock</button>
+  <button class="btn" data-f="todos" aria-pressed="false">Todos</button>
+  <button class="btn" data-f="revisar" aria-pressed="false">Revisar</button>
+  <button class="btn" data-f="no" aria-pressed="false">Sin asignar</button>
+  <button class="btn" data-f="auto" aria-pressed="false">Automáticos</button>
+  <button class="btn" data-f="man" aria-pressed="false">Asignados por ti</button>
+  <span class="aviso" id="estado"></span>
+ </div>
+ <div class="table-box"><table>
+  <thead><tr><th>Producto</th><th>Cantidad</th><th class="u">Unidad</th><th>Costo cuadro</th><th class="fac">Costo facturas</th><th>Dif.</th><th>Costo total</th></tr></thead>
+  <tbody id="filas"></tbody><tfoot id="pie"></tfoot>
+ </table></div>
+ <p class="nota">Costo facturas = promedio de las últimas 3 compras desde el 20-sep (3 meses), convertido a la unidad del inventario. Toca un producto para ver esas compras y para asignarle otro producto de factura. <b>Auto</b> = lo asigné yo por nombre; revísalos. <b>80% del stock</b> = los productos que suman el 80% del inventario a costo cuadro. <b>Revisar del 80%</b> = de esos, los que tienen una nota mía, se alejan más de 25% del cuadro o no tienen precio de factura; cuando confirmes uno, ábrelo y aprieta <b>Costo revisado ✓</b>, o escribe el costo en <b>Costo a mano</b> (ese manda siempre). <b>Revisar</b> = el costo de facturas se aleja más de 25% del costo del cuadro. No se muestran los productos sin stock. Ordenado de mayor a menor costo total.</p>
+</div>
+</div>
+</div>
+<section id="acceso" class="acceso" hidden>
+  <form id="accesoForm" class="acceso-card" autocomplete="off">
+    <h2>Cuadro de gestión</h2>
+    <p class="acceso-nota">Pega la llave del <b>Flujo de caja</b> (github_pat_…). Se pide una sola vez en cada equipo; si ya abriste el Flujo de caja aquí, no se pide.</p>
+    <label>Llave<input id="accesoLlave" type="password" autocomplete="off" spellcheck="false"></label>
+    <p id="accesoError" class="acceso-error" role="alert"></p>
+    <button type="submit">Guardar</button>
+  </form>
+</section>
+<p id="cargando" class="nota" style="padding:16px">Cargando datos privados…</p>
+<script>
+// Datos en el repositorio PRIVADO nicolasanavalon/flujo-caja-datos (cuadro-gestion/app/). Este archivo es público
+// y no trae datos: usa la misma llave del Flujo de caja guardada en este equipo.
+const GH={api:'https://api.github.com/repos/nicolasanavalon/flujo-caja-datos/contents/cuadro-gestion/app/', clave:'flujoCaja.token.v1'};
+let TK=null; try{TK=localStorage.getItem(GH.clave)}catch{}
+const b64u=t=>{const b=new TextEncoder().encode(t);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(s)};
+async function ghLeer(n){const r=await fetch(GH.api+n+'?ref=main',{cache:'no-store',headers:{Authorization:'Bearer '+TK,Accept:'application/vnd.github+json'}});
+  if(r.status==404) return {datos:null,sha:null}; if(r.status==401||r.status==403) throw Object.assign(new Error('llave'),{llave:true}); if(!r.ok) throw new Error('GitHub '+r.status);
+  const j=await r.json(); let t=j.content?new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g,'')),c=>c.charCodeAt(0))):'';
+  if(!t&&j.size){const r2=await fetch(GH.api+n+'?ref=main',{cache:'no-store',headers:{Authorization:'Bearer '+TK,Accept:'application/vnd.github.raw+json'}});t=await r2.text();}
+  return {datos:t?JSON.parse(t):null,sha:j.sha};}
+async function ghCambiar(n,fn){for(let i=0;i<5;i++){const {datos,sha}=await ghLeer(n); const d=datos||{}; fn(d);
+  const r=await fetch(GH.api+n,{method:'PUT',headers:{Authorization:'Bearer '+TK,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({message:'Cuadro de gestión: asignación',branch:'main',content:b64u(JSON.stringify(d,null,1)),...(sha?{sha}:{})})});
+  if(r.ok) return d; if(r.status!=409&&r.status!=422) throw new Error('GitHub '+r.status); await new Promise(o=>setTimeout(o,500));} throw new Error('choque');}
+function pedirLlave(msg){document.getElementById('cargando').hidden=true;document.getElementById('acceso').hidden=false;document.getElementById('accesoError').textContent=msg||'';}
+document.getElementById('accesoForm').addEventListener('submit',ev=>{ev.preventDefault();const t=document.getElementById('accesoLlave').value.trim();
+  if(!/^github_pat_\w{20,}$/.test(t)){document.getElementById('accesoError').textContent='Pega la llave completa (empieza con github_pat_).';return;}
+  TK=t;try{localStorage.setItem(GH.clave,t)}catch{} document.getElementById('acceso').hidden=true;arrancar();});
+async function arrancar(){
+  if(!TK) return pedirLlave();
+  try{ const [d,a]=await Promise.all([ghLeer('datos.json'),ghLeer('asignaciones.json')]);
+    if(!d.datos) throw new Error('Todavía no hay datos del cuadro.');
+    document.getElementById('cargando').hidden=true; iniciar(d.datos,a.datos||{}); }
+  catch(e){ if(e.llave) pedirLlave('La llave no sirve o no tiene acceso a flujo-caja-datos.'); else document.getElementById('cargando').textContent='No pude cargar los datos: '+e.message; }
+}
+// base de datos de asignaciones (costos a mano, productos de factura) en asignaciones.json
+function dbGitHub(A0){return {collection:()=>({doc:id=>({set:async v=>{await ghCambiar('asignaciones.json',x=>{x[id]=v})},delete:async()=>{await ghCambiar('asignaciones.json',x=>{delete x[id]})}}),
+  onSnapshot:cb=>cb({docs:Object.entries(A0).map(([id,v])=>({id,data:()=>v}))})})};}
+function iniciar(D0,A0){
+const {items:I,prods:P0}=D0;
+const CT=D0.conteos, K=CT.length-1;
+const sig=f=>{const d=new Date(f+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+1); return d.toISOString().slice(0,10);};
+const XV={mes:D0.mes, env:D0.enviado, fin:CT[K].l, ini:CT[0].l, justo:D0.justo};
+document.querySelectorAll('[data-x]').forEach(s=>s.textContent=XV[s.dataset.x]||'');
+document.getElementById('iniC').textContent='$'+CT[0].inv.toLocaleString('es-CL');
+const P=P0.filter(p=>p.q>0);
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const m=(v,d=0)=>(+v).toLocaleString('es-CL',{minimumFractionDigits:d,maximumFractionDigits:d});
+const key=it=>it[0]+'|'+it[1]+'|'+it[2];
+const KI=new Map(I.map((it,i)=>[key(it),i]));
+const slug=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90)||'x';
+const fmtF=f=>f.slice(8,10)+'-'+f.slice(5,7);
+const prom=it=>it[3].reduce((a,c)=>a+c[3],0)/it[3].length;
+let A={}, db=null, abierto=null, filtro='r80', busca='';
+P.sort((a,b)=>b.t-a.t);
+const PUB='2026-12-21T20:00:00Z';
+// Productos que suman el 80% del inventario (costo cuadro), de mayor a menor.
+const O80=new Set(); {const T=P.reduce((a,p)=>a+p.t,0);let s=0;for(const p of P){if(s>=0.8*T)break;s+=p.t;O80.add(p.n);}}
+// Lo que vi al revisar las facturas de esos productos.
+const NOTAS=D0.notas||{};
+const OK_YA=D0.okYa||{};
+function nota(p){const a=A[slug(p.n)]; if(a&&a.en&&a.en>PUB&&!a.ok) return null; return NOTAS[p.n]||null;}
+function marcar(p,pf,rev){ // ¿hay que revisar este producto del 80%?
+  if(!O80.has(p.n)) return false; const a=A[slug(p.n)];
+  if(a&&(a.ok||a.costo>0)) return false; if(a&&a.ninguno) return false;
+  if(OK_YA[p.n]&&!(a&&a.en>PUB)) return false;
+  return !!nota(p)||rev||pf==null;
+}
+function asig(p){ // {i,cq,tipo} o null
+  const a=A[slug(p.n)];
+  if(a){ if(a.ninguno) return {tipo:'nada'}; const i=KI.get(a.k); if(i!=null) return {i,cq:a.cq,tipo:'man'}; }
+  if(p.a) return {i:p.a[0],cq:p.a[1][0],tipo:'auto'};
+  return null;
+}
+function precio(p){const a=A[slug(p.n)]; if(a&&a.costo>0) return +a.costo; const s=asig(p); if(!s||s.tipo=='nada'||!s.cq) return null; return prom(I[s.i])/s.cq;}
+// Costo que se usa: del 80% con factura → factura; fuera del 80% → factura solo si está asignada y no se aleja más de 25% del cuadro; si no, el del cuadro.
+function usado(p,pf){ if(pf==null) return null; if(A[slug(p.n)]?.costo>0) return pf; if(O80.has(p.n)||!p.p) return pf; return Math.abs(pf/p.p-1)<=0.25?pf:null; }
+function render(){
+  let tot=0,totF=0,con=0,cob=0;
+  let c8=0,cf=0;
+  P.forEach(p=>{tot+=p.t; if(p.q)con++; const pu=usado(p,precio(p)); if(pu!=null&&p.q){totF+=p.q*pu;cob++;O80.has(p.n)?c8++:cf++} else totF+=p.t;});
+  document.getElementById('fin').textContent='$'+m(tot);
+  document.getElementById('ins').textContent='$'+m(tot);
+  document.getElementById('nCon').textContent=con;
+  document.getElementById('finF').textContent='$'+m(totF);
+  document.getElementById('cobF').textContent=`Costo de factura en ${c8} de los ${O80.size} productos del 80% y en ${cf} de los demás (los que no se alejan más de 25% del cuadro). El resto, ${con-cob}, usa el costo del cuadro.`;
+  const d=totF-tot; document.getElementById('difF').textContent=(d>=0?'+$':'−$')+m(Math.abs(d));
+  const rows=[], cnt={r80:0,o80:0,todos:0,revisar:0,no:0,auto:0,man:0};
+  for(const p of P){
+    const s=asig(p), pf=precio(p), st=!s?'no':s.tipo=='nada'?'no':s.tipo;
+    const rev=pf!=null&&p.p>0&&Math.abs(pf/p.p-1)>0.25;
+    const man=A[slug(p.n)]?.costo>0, r8=marcar(p,pf,rev), o8=O80.has(p.n), nt=man?null:nota(p), ok=A[slug(p.n)]?.ok;
+    cnt.todos++; cnt[st]++; if(rev) cnt.revisar++; if(o8) cnt.o80++; if(r8) cnt.r80++;
+    if(filtro=='r80'?!r8:filtro=='o80'?!o8:filtro=='revisar'?!rev:(filtro!='todos'&&filtro!=st)) continue;
+    if(busca&&!p.n.toLowerCase().includes(busca)) continue;
+    const dif=pf!=null&&p.p?(pf/p.p-1)*100:null;
+    const lab=st=='auto'?'Auto':st=='man'?'Asignado':(s&&s.tipo=='nada'?'Sin factura':'Sin asignar');
+    const id=slug(p.n);
+    rows.push(`<tr class="${p.q?'':'cero'}"><td class="name"><button data-id="${id}" aria-expanded="${abierto==id}">${e(p.n)}<span class="st ${st}">${lab}</span>${o8?'<span class="st o8">80%</span>':''}${man?'<span class="st man">Costo a mano</span>':ok?'<span class="st man">Revisado ✓</span>':r8||rev?'<span class="st no">Revisar</span>':''}${p.f?`<small>⚠ ${e(p.f)}</small>`:''}${nt&&!ok?`<small class="nota8">${e(nt)}</small>`:''}</button></td><td>${p.q?m(p.q,Number.isInteger(p.q)?0:2):'–'}</td><td class="u">${e(p.u)}</td><td>$${m(p.p)}</td><td class="fac ${pf!=null&&usado(p,pf)==null?'nousa':''}" title="${pf!=null&&usado(p,pf)==null?'No se usa: fuera del 80% y se aleja más de 25% del cuadro':''}">${pf!=null?'$'+m(pf,pf<10?1:0):'–'}</td><td class="dif ${dif==null?'':dif>5?'up':dif<-5?'dn':''}">${dif==null?'':(dif>0?'+':'')+m(dif)+'%'}</td><td class="tot">${p.q?'$'+m(p.t):'–'}</td></tr>`);
+    if(abierto==id) rows.push(`<tr class="det"><td colspan="7">${detalle(p)}</td></tr>`);
+  }
+  const nom={r80:'Revisar del 80%',o80:'80% del stock',todos:'Todos',revisar:'Revisar',no:'Sin asignar',auto:'Automáticos',man:'Asignados por ti'};
+  document.querySelectorAll('[data-f]').forEach(x=>x.textContent=nom[x.dataset.f]+' ('+cnt[x.dataset.f]+')');
+  document.getElementById('filas').innerHTML=rows.join('')||'<tr><td colspan="7" class="name">Nada con este filtro.</td></tr>';
+  document.getElementById('pie').innerHTML=`<tr><td class="name">Total insumos</td><td></td><td class="u"></td><td></td><td class="fac"></td><td></td><td>$${m(tot)}</td></tr>`;
+  renderSimple(); if(!document.getElementById('sem').hidden) semanas();
+}
+let sBusca='';
+function renderSimple(){
+  const L=P.map(p=>{const pu=usado(p,precio(p)); const c=pu!=null?pu:p.p; return {p,c,t:pu!=null?p.q*c:p.t};}).sort((a,b)=>b.t-a.t);
+  const tot=L.reduce((s,x)=>s+x.t,0);
+  const W0=insumosSem(0), P0t=prepSem(0), P2t=prepSem(K);
+  document.getElementById('sIni').textContent='$'+m(W0+P0t); document.getElementById('sIniI').textContent='$'+m(W0); document.getElementById('sIniP').textContent='$'+m(P0t);
+  document.getElementById('sFin').textContent='$'+m(tot+P2t); document.getElementById('sIns').textContent='$'+m(tot); document.getElementById('sPrep').textContent='$'+m(P2t); document.getElementById('sN').textContent=L.length;
+  renderPrep(); renderMermas(); if(!document.getElementById('dash').hidden) dashboard();
+  document.getElementById('sFilas').innerHTML=L.filter(x=>!sBusca||x.p.n.toLowerCase().includes(sBusca)).map(({p,c,t})=>`<tr><td class="name">${e(p.n)}</td><td>${m(p.q,Number.isInteger(p.q)?0:2)}</td><td class="u">${e(p.u)}</td><td>$${m(c,c<10?1:0)}</td><td class="tot">$${m(t)}</td></tr>`).join('')||'<tr><td colspan="5" class="name">Nada con ese nombre.</td></tr>';
+  document.getElementById('sPie').innerHTML=`<tr><td class="name">Total insumos</td><td></td><td class="u"></td><td></td><td>$${m(tot)}</td></tr>`;
+}
+function insumosSem(w){return P0.reduce((s,p)=>{const q=p.s[w]; if(!q) return s; const pu=usado(p,precio(p)); return s+(pu!=null?q*pu:p.ts[w]);},0);}
+function prepSem(w){return D0.prep.reduce((s,p)=>s+(p.s[w]||0)*p.p,0);}
+const fila=(n,q,u,c,t)=>`<tr><td class="name">${e(n)}</td><td>${m(q,Number.isInteger(q)?0:2)}</td><td class="u">${e(u)}</td><td>$${m(c,c&&c<10?1:0)}</td><td class="tot">$${m(t)}</td></tr>`;
+function renderPrep(){
+  const L=D0.prep.filter(p=>p.s[K]).map(p=>({p,t:p.s[K]*p.p})).sort((a,b)=>b.t-a.t), tot=L.reduce((s,x)=>s+x.t,0);
+  document.getElementById('pTot').textContent='$'+m(tot); document.getElementById('pN').textContent=L.length; document.getElementById('pIni').textContent='$'+m(prepSem(0));
+  document.getElementById('pFilas').innerHTML=L.map(({p,t})=>fila(p.n,p.s[K],p.u,p.p,t)).join('');
+  {const ft=D0.prep.filter(p=>p.s[K]&&p.ft&&p.p).map(p=>p.n), sc=D0.prep.filter(p=>p.s[K]&&!p.p).map(p=>p.n); document.getElementById('pNota').textContent=(ft.length?`En el cuadro (que dice $${m(D0.prepCuadro)}), ${ft.join(', ')} tienen cantidad pero no tienen la fórmula del total, así que el cuadro no los sumó; aquí sí se suman. `:'')+(sc.length?`${sc.join(', ')} no tienen costo en el cuadro: quedan en $0.`:'');}
+  document.getElementById('pPie').innerHTML=`<tr><td class="name">Total preparados</td><td></td><td class="u"></td><td></td><td>$${m(tot)}</td></tr>`;
+}
+function renderMermas(){
+  const L=D0.mermas.map(x=>{const p=P0.find(y=>y.n.toLowerCase()==x.n.toLowerCase()); const pu=p&&x.tipo=='INSUMO'?usado(p,precio(p)):null; const c=pu!=null?pu:x.p; return {x,c,t:x.q*c};}).sort((a,b)=>b.t-a.t), tot=L.reduce((s,y)=>s+y.t,0);
+  document.getElementById('mTot').textContent='$'+m(tot); const vn=Object.values(D0.dash.venta).reduce((a,b)=>a+b,0)/1.19; document.getElementById('mPct').textContent=m(tot/vn*100,2)+'%'; document.getElementById('mVenta').textContent='$'+m(vn); document.getElementById('mCua').textContent=m(D0.mermasCuadro);
+  {const ft=D0.mermas.filter(x=>!x.tc).map(x=>x.n); document.getElementById('mNota').textContent=ft.length?` porque a ${ft.join(', ')} le falta la fórmula del total y no lo sumó; aquí sí se suma.`:'.';}
+  document.getElementById('mFilas').innerHTML=L.map(({x,c,t})=>fila(x.n,x.q,x.u,c,t)).join('');
+  document.getElementById('mPie').innerHTML=`<tr><td class="name">Total mermas</td><td></td><td class="u"></td><td></td><td>$${m(tot)}</td></tr>`;
+}
+function dashboard(){
+  const DS=D0.dash, sem=CT.slice(1).map((c,i)=>{const a=sig(CT[i].f); return [`${+a.slice(8)} al ${c.l}`,a,c.f,i,i+1];});
+  const suma=(o,a,b)=>Object.entries(o).reduce((s,[k,v])=>k>=a&&k<=b?s+v:s,0);
+  const inv=w=>insumosSem(w)+prepSem(w);
+  const calc=(n,a,b,wi,wf)=>{const venta=suma(DS.venta,a,b)/1.19, compras=suma(DS.compras,a,b), col=suma(DS.colacion,a,b), ini=inv(wi), fin=inv(wf), costo=ini+compras-fin-col, mg=venta-costo; return {n,venta,compras,col,ini,fin,costo,mg,pct:venta?mg/venta:0};};
+  const W=sem.map(s=>calc(...s)), T=calc('Mes al '+CT[K].l,sig(CT[0].f),CT[K].f,0,K);
+  const pc=v=>m(v*100,1)+'%';
+  document.getElementById('dMg').textContent=pc(T.pct);
+  document.getElementById('dMg$').textContent='$'+m(T.mg);
+  document.getElementById('dVenta').textContent='$'+m(T.venta);
+  document.getElementById('dCosto').textContent='$'+m(T.costo);
+  document.getElementById('dIni').textContent='$'+m(T.ini);
+  document.getElementById('dFin').textContent='$'+m(T.fin);
+  document.getElementById('dCompras').textContent='$'+m(T.compras);
+  document.getElementById('dCol').textContent='$'+m(T.col);
+  document.getElementById('dCua').textContent=pc(DS.cuadro.pct); document.getElementById('dProm').textContent=pc(T.pct);
+  const fila=r=>`<tr${r===T?' class="tot"':''}><td class="name">${e(r.n)}</td><td>$${m(r.venta)}</td><td class="u">$${m(r.ini)}</td><td class="u">$${m(r.compras)}</td><td class="u">−$${m(r.fin)}</td><td class="u">−$${m(r.col)}</td><td class="u">$${m(r.costo)}</td><td>$${m(r.mg)}</td><td><b>${pc(r.pct)}</b></td></tr>`;
+  document.getElementById('dFilas').innerHTML=W.map(fila).join('')+fila(T);
+  // barras de margen % por semana + línea del promedio del mes
+  const el=document.getElementById('dGraf'), Wd=Math.max(300,el.clientWidth||600), H=200, pl=44, pr=16, pt=24, pb=30;
+  const lo=0, hi=Math.max(...W.map(r=>r.pct),T.pct)*1.15;
+  const y=v=>pt+(hi-v)*(H-pt-pb)/(hi-lo), bw=Math.min(90,(Wd-pl-pr)/W.length*0.45), xc=i=>pl+(i+0.5)*(Wd-pl-pr)/W.length;
+  const css=getComputedStyle(document.documentElement), g=css.getPropertyValue('--green').trim(), mu=css.getPropertyValue('--muted').trim(), ln=css.getPropertyValue('--line').trim(), fg=css.getPropertyValue('--fg').trim();
+  let s=`<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Margen por semana">`;
+  for(let v=0;v<=hi;v+=0.2) s+=`<line x1="${pl}" x2="${Wd-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${ln}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${mu}">${m(v*100)}%</text>`;
+  W.forEach((r,i)=>{const x0=xc(i)-bw/2, y0=y(r.pct), h0=y(0)-y0;
+    s+=`<path d="M${x0} ${y(0)} V${y0+4} Q${x0} ${y0} ${x0+4} ${y0} H${x0+bw-4} Q${x0+bw} ${y0} ${x0+bw} ${y0+4} V${y(0)} Z" fill="${g}"><title>${r.n}: ${pc(r.pct)} · $${m(r.mg)}</title></path>`;
+    s+=`<text x="${xc(i)}" y="${y0-6}" text-anchor="middle" font-size="13" font-weight="700" fill="${fg}">${pc(r.pct)}</text><text x="${xc(i)}" y="${H-10}" text-anchor="middle" font-size="12" fill="${mu}">${r.n}</text>`;});
+  s+=`<line x1="${pl}" x2="${Wd-pr}" y1="${y(T.pct)}" y2="${y(T.pct)}" stroke="${fg}" stroke-width="1.5" stroke-dasharray="5 4"/></svg>`;
+  el.innerHTML=s;
+}
+function semanas(){
+  const L=CT.map(c=>c.l), Q=CT.map(c=>c.inv);
+  const C=L.map((_,w)=>insumosSem(w)+prepSem(w));
+  document.getElementById('semFilas').innerHTML=L.map((l,i)=>`<tr><td class="name">${l}${i==0?' <small style="color:var(--muted);display:inline">inicial</small>':''}</td><td>$${m(C[i])}</td><td>${i?((C[i]>=C[i-1]?'+$':'−$')+m(Math.abs(C[i]-C[i-1]))):'–'}</td><td class="u">$${m(Q[i])}</td></tr>`).join('');
+  const el=document.getElementById('graf'), W=Math.max(300,el.clientWidth||640),H=Math.min(300,Math.max(220,W*0.42)),pl=60,pr=82,pt=16,pb=28, all=C.concat(Q);
+  let lo=Math.min(...all), hi=Math.max(...all); const pad=(hi-lo)*0.25||1; lo=Math.floor((lo-pad)/250000)*250000; hi=Math.ceil((hi+pad)/250000)*250000;
+  const x=i=>pl+i*(W-pl-pr)/(L.length-1), y=v=>pt+(hi-v)*(H-pt-pb)/(hi-lo);
+  const css=getComputedStyle(document.documentElement), g=css.getPropertyValue('--green').trim(), mu=css.getPropertyValue('--muted').trim(), ln=css.getPropertyValue('--line').trim(), su=css.getPropertyValue('--surface').trim();
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Inventario por semana">`;
+  for(let v=lo;v<=hi;v+=250000) s+=`<line x1="${pl}" x2="${W-pr+10}" y1="${y(v)}" y2="${y(v)}" stroke="${ln}" stroke-width="1"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${mu}">$${(v/1e6).toLocaleString('es-CL',{maximumFractionDigits:2})} M</text>`;
+  L.forEach((l,i)=>s+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="${mu}">${l}</text>`);
+  const path=A=>A.map((v,i)=>(i?'L':'M')+x(i)+' '+y(v)).join(' ');
+  s+=`<path d="${path(Q)}" fill="none" stroke="${mu}" stroke-width="2" stroke-dasharray="5 4"/><path d="${path(C)}" fill="none" stroke="${g}" stroke-width="2"/>`;
+  Q.forEach((v,i)=>s+=`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${mu}" stroke="${su}" stroke-width="2"/>`);
+  C.forEach((v,i)=>s+=`<circle cx="${x(i)}" cy="${y(v)}" r="5" fill="${g}" stroke="${su}" stroke-width="2"/>`);
+  const n=L.length-1, near=Math.abs(y(C[n])-y(Q[n]))<16, up=y(C[n])<=y(Q[n]), dy=near?9:0;
+  s+=`<text x="${x(n)+10}" y="${y(C[n])+4+(up?-dy:dy)}" font-size="12" font-weight="600" fill="currentColor">Calculado</text><text x="${x(n)+10}" y="${y(Q[n])+4+(up?dy:-dy)}" font-size="12" fill="${mu}">Cuadro</text>`;
+  L.forEach((l,i)=>s+=`<rect class="hit" data-i="${i}" x="${x(i)-40}" y="${pt}" width="80" height="${H-pt-pb}" fill="transparent"/>`);
+  s+='</svg><div class="tip" hidden></div>';
+  el.innerHTML=s; const tip=el.querySelector('.tip');
+  el.querySelectorAll('.hit').forEach(r=>{const i=+r.dataset.i; const show=()=>{const k=el.getBoundingClientRect().width/W; tip.hidden=false; tip.style.left=x(i)*k+'px'; tip.style.top=Math.min(y(C[i]),y(Q[i]))*k+'px'; tip.innerHTML=`<b>${L[i]}</b><br>Calculado $${m(C[i])}<br>Cuadro $${m(Q[i])}`;};
+    r.addEventListener('pointerenter',show); r.addEventListener('click',show); r.addEventListener('pointerleave',()=>tip.hidden=true);});
+}
+addEventListener('resize',()=>{if(!document.getElementById('sem').hidden) semanas(); if(!document.getElementById('dash').hidden) dashboard();});
+function ops(it,u){return it[4].filter(o=>o[1]==u)}
+function bloqueItem(i,p,sel,cq){
+  const it=I[i], pr=prom(it), op=ops(it,p.u);
+  return `<div class="cand ${sel?'sel':''}"><div><b>${e(it[1])}</b><small>${e(it[0])} · ${it[3].length} compra${it[3].length>1?'s':''} · $${m(pr)} por ${e(it[2]||'unidad')}${sel&&cq?` → $${m(pr/cq)} por ${e(p.u)}`:''}</small></div>${sel?'':`<button class="btn" data-usar="${i}">Usar</button>`}</div>`;
+}
+function detalle(p){
+  const s=asig(p); const id=slug(p.n);
+  let h=`<div class="aman"><h4>Costo a mano</h4><p>Si en la factura lo interpretas distinto, escribe aquí el costo por ${e(p.u)}. Manda sobre todo lo demás.</p><div class="cont"><span>$</span><input type="number" step="any" min="0" id="cman" value="${A[id]?.costo||''}" placeholder="costo por ${e(p.u)}"><span>por ${e(p.u)}</span><button class="btn pri" data-cman="1">Guardar costo</button>${A[id]?.costo?'<button class="btn" data-cmanx="1">Quitar</button>':''}</div></div><div class="det grid">`;
+  if(s&&s.tipo!='nada'){
+    const it=I[s.i], op=ops(it,p.u);
+    h+=`<div><h4>Asignado ${s.tipo=='auto'?'automáticamente':'por ti'}</h4>${bloqueItem(s.i,p,true,s.cq)}
+     <div class="cont"><span>1 ${e(it[2]||'unidad')} de factura =</span><input type="number" step="any" min="0" id="cq" value="${+(+s.cq).toFixed(4)}"><span>${e(p.u)}</span><button class="btn pri" data-guardar="${s.i}">Guardar</button></div>
+     ${op.length>1?`<div class="aviso">Lecturas posibles del envase: ${op.map(o=>`<button class="btn" data-cq="${o[0]}">${m(o[0],o[0]<1?3:0)} ${e(p.u)}</button>`).join(' ')}</div>`:''}
+     <table style="margin-top:8px"><thead><tr><th>Fecha</th><th>Folio</th><th>Cant.</th><th>Precio unit.</th><th>Por ${e(p.u)}</th></tr></thead><tbody>${it[3].map(c=>`<tr><td>${fmtF(c[0])}</td><td>${e(c[1])}</td><td>${m(c[2],c[2]%1?2:0)}</td><td>$${m(c[3])}</td><td>$${m(c[3]/s.cq)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  h+=`<div><h4>Sugerencias</h4>${p.c.filter(i=>!s||i!==s.i).map(i=>bloqueItem(i,p,false)).join('')||'<p class="aviso">Sin sugerencias por nombre.</p>'}
+   <h4 style="margin-top:12px">Buscar en facturas</h4><input type="search" id="bf" placeholder="Ej: chorizo, cilantro"><div id="bfr" style="margin-top:6px"></div>
+   <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-nada="1">No se compra por factura</button>${A[id]?.ok?'':'<button class="btn pri" data-ok="1">Costo revisado ✓</button>'}${A[id]?'<button class="btn" data-borrar="1">Volver a lo automático</button>':''}</div></div></div>`;
+  return h;
+}
+function sugerirCq(i,p){const op=ops(I[i],p.u); if(!op.length) return 1; return op.reduce((b,o)=>p.p&&Math.abs(Math.log(prom(I[i])/o[0]/p.p))<Math.abs(Math.log(prom(I[i])/b[0]/p.p))?o:b)[0];}
+async function guardar(p,val){
+  const id=slug(p.n); const prev=A[id];
+  if(val) A[id]=val; else delete A[id];
+  render();
+  if(!db){document.getElementById('estado').textContent='No se pudo guardar.';return;}
+  try{ const r=db.collection('asignaciones').doc(id); if(val) await r.set({...val,n:p.n,en:new Date().toISOString()}); else await r.delete(); document.getElementById('estado').textContent='Guardado ✓'; }
+  catch(err){ if(prev) A[id]=prev; else delete A[id]; render(); document.getElementById('estado').textContent='No se guardó ('+(err&&err.code||'error')+').'; }
+}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button'); if(!b) return;
+  if(b.dataset.tab){const t=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x==b));['sem','prep','mer','dash'].forEach(k=>document.getElementById(k).hidden=k!=t);if(t=='dash')dashboard();document.getElementById('invTab').hidden=t!='inv';if(t=='sem')semanas();return;}
+  if(b.id=='verRev'||b.id=='verSim'){const r=b.id=='verRev';document.getElementById('rev').hidden=!r;document.getElementById('simple').hidden=r;scrollTo(0,0);return;}
+  if(b.dataset.f){filtro=b.dataset.f;document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x==b));render();return;}
+  if(b.dataset.id){abierto=abierto==b.dataset.id?null:b.dataset.id;render();return;}
+  const p=P.find(x=>slug(x.n)==abierto); if(!p) return;
+  if(b.dataset.usar!=null){const i=+b.dataset.usar;guardar(p,{k:key(I[i]),cq:sugerirCq(i,p)});}
+  else if(b.dataset.cq){document.getElementById('cq').value=b.dataset.cq;}
+  else if(b.dataset.guardar!=null){const cq=parseFloat(document.getElementById('cq').value);if(cq>0)guardar(p,{k:key(I[+b.dataset.guardar]),cq});}
+  else if(b.dataset.nada) guardar(p,{ninguno:true});
+  else if(b.dataset.cmanx){const a={...(A[slug(p.n)]||{})};delete a.n;delete a.en;delete a.costo;guardar(p,Object.keys(a).length?a:null);}
+  else if(b.dataset.cman){const v=parseFloat(document.getElementById('cman').value);const a={...(A[slug(p.n)]||{})};delete a.n;delete a.en;if(v>0)a.costo=v;else delete a.costo;guardar(p,Object.keys(a).length?a:null);}
+  else if(b.dataset.ok){const a={...(A[slug(p.n)]||{})};delete a.n;delete a.en;guardar(p,{...a,ok:true});}
+  else if(b.dataset.borrar) guardar(p,null);
+});
+document.addEventListener('input',ev=>{
+  if(ev.target.id=='sq'){sBusca=ev.target.value.trim().toLowerCase();renderSimple();return;}
+  if(ev.target.id=='q'){busca=ev.target.value.trim().toLowerCase();render();return;}
+  if(ev.target.id=='bf'){
+    const p=P.find(x=>slug(x.n)==abierto), w=ev.target.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/\s+/).filter(Boolean);
+    const r=w.length?I.map((it,i)=>[it,i]).filter(([it])=>{const s=(it[1]+' '+it[0]).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return w.every(x=>s.includes(x))}).slice(0,12):[];
+    document.getElementById('bfr').innerHTML=r.map(([it,i])=>bloqueItem(i,p,false)).join('')||(w.length?'<p class="aviso">Nada en las facturas desde el 20-sep.</p>':'');
+  }
+});
+render();
+(async()=>{
+  const est=document.getElementById('estado');
+  db=dbGitHub(A0);
+  if(!db){est.textContent='Las asignaciones solo se guardan abriendo la página con tu cuenta de Claude.';return;}
+  const t=setTimeout(()=>{est.textContent='Cargando asignaciones…'},10000);
+  db.collection('asignaciones').onSnapshot(s=>{clearTimeout(t);const n={};s.docs.forEach(d=>{n[d.id]=d.data()});A=n;if(!document.activeElement||document.activeElement.tagName!='INPUT')render();},err=>{clearTimeout(t);est.textContent='No pude leer las asignaciones guardadas.';});
+})();
+}
+arrancar();
+</script>
+</body>
+</html>

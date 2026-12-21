@@ -3,7 +3,7 @@ flujo-caja-datos los adjuntos cuyo nombre calza con un patrón (por ejemplo los 
 También deja allí un índice con fecha, asunto y nombre de cada adjunto de ese remitente.
 En los registros (públicos) solo se imprimen cantidades, nunca nombres ni datos.
 
-Uso: REMITENTE=marina@platon.cl PATRON='cuadro.*gesti' CARPETA=cuadro-gestion python correo/buscar_adjuntos.py
+Uso: REMITENTE=correo@remitente.cl PATRON='cuadro.*gesti' CARPETA=cuadro-gestion python correo/buscar_adjuntos.py
 """
 import base64
 import email
@@ -26,6 +26,10 @@ REMITENTE = os.environ.get("REMITENTE", "").strip().lower()
 PATRON = re.compile(os.environ.get("PATRON", "cuadro.*gesti"), re.I)
 CARPETA = re.sub(r"[^\w\-]+", "-", os.environ.get("CARPETA", "cuadro-gestion")).strip("-") or "adjuntos"
 TOKEN = os.environ.get("FLUJO_DATOS_TOKEN", "")
+SALTAR = os.environ.get("SALTAR_EXISTENTES", "") == "1"
+# revisión programada: solo los correos de los últimos días (es rápida y puede correr seguido)
+DIAS = int(os.environ.get("DIAS", "0") or 0)
+DESDE_MS = (datetime.now(timezone.utc).timestamp() - DIAS * 86400) * 1000 if DIAS else 0
 DESTINO = f"https://api.github.com/repos/nicolasanavalon/flujo-caja-datos/contents/{CARPETA}/"
 
 
@@ -46,6 +50,8 @@ def subir(nombre, datos, mensaje):
     cuerpo = {"message": mensaje, "branch": "main", "content": base64.b64encode(datos).decode()}
     try:
         cuerpo["sha"] = _req(ruta)["sha"]
+        if SALTAR and nombre != "indice.json":
+            return  # ya estaba copiado: no se vuelve a subir (cada subida es un commit)
     except urllib.error.HTTPError:
         pass
     _req(ruta, "PUT", cuerpo)
@@ -74,6 +80,8 @@ def buscar_zoho(indice, vistos):
                     if not fid or not mid or REMITENTE not in de:
                         continue
                     ms = int(m.get("receivedTime") or m.get("sentDateInGMT") or 0)
+                    if DESDE_MS and ms and ms < DESDE_MS:
+                        continue
                     fecha = datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone().isoformat() if ms else ""
                     clave = (m.get("subject", ""), ms // 60000)
                     if clave in vistos:
@@ -107,7 +115,8 @@ def buscar_gmail(indice, vistos):
     g = gmail.Gmail(correo, clave)
     c = g.conexion()
     c.select(f'"{g.carpeta_todos()}"', readonly=True)
-    _typ, datos = c.uid("search", None, "X-GM-RAW", f'"from:{REMITENTE}"')
+    filtro = f"from:{REMITENTE}" + (f" newer_than:{DIAS}d" if DIAS else "")
+    _typ, datos = c.uid("search", None, "X-GM-RAW", f'"{filtro}"')
     n = 0
     for uid in (datos[0] or b"").split():
         _typ, partes = c.uid("fetch", uid, "(RFC822)")
@@ -137,6 +146,12 @@ def buscar_gmail(indice, vistos):
 
 
 if __name__ == "__main__":
+    if not REMITENTE and TOKEN:
+        # ejecución programada: el remitente se guarda en el repositorio privado (no en este, que es público)
+        try:
+            REMITENTE = base64.b64decode(_req(DESTINO + "remitente.txt")["content"]).decode().strip().lower()
+        except Exception:
+            REMITENTE = ""
     if not REMITENTE or not TOKEN:
         sys.exit("Falta REMITENTE o FLUJO_DATOS_TOKEN.")
     indice, vistos = [], set()
@@ -146,5 +161,8 @@ if __name__ == "__main__":
     except Exception as e:  # Gmail es opcional
         print("Gmail: no se pudo buscar:", type(e).__name__)
     indice.sort(key=lambda x: x["fecha"])
+    if DIAS:  # revisión rápida: el índice completo solo lo rehace la búsqueda manual
+        print(f"{len(indice)} correo(s) reciente(s); {total} adjunto(s) nuevo(s) copiados al repositorio privado.")
+        sys.exit(0)
     subir("indice.json", json.dumps(indice, ensure_ascii=False, indent=1).encode(), "Índice de correos")
     print(f"{len(indice)} correo(s) del remitente; {total} adjunto(s) copiados al repositorio privado.")
