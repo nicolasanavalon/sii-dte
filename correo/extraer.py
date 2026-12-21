@@ -107,15 +107,18 @@ def _ocr_pdf(contenido: bytes, paginas=4):
         return ""
 
 
-def texto_de(nombre, contenido: bytes) -> str:
-    """Devuelve el texto del archivo, o '' si el tipo no se puede leer (imágenes, zip, etc.)."""
+def texto_de(nombre, contenido: bytes, ocr=True) -> str:
+    """Devuelve el texto del archivo, o '' si el tipo no se puede leer (imágenes, zip, etc.).
+    ocr=False: sin leer fotos ni PDF escaneados (lento; para bajar el historial completo)."""
     ext = (nombre or "").lower().rsplit(".", 1)[-1] if "." in (nombre or "") else ""
     try:
         if ext == "pdf" or contenido[:5] == b"%PDF-":
             t = _pdf(contenido)
-            if len(re.sub(r"\[pág\. \d+\]|\s", "", t)) < 40:      # PDF escaneado: leer la imagen
+            if ocr and len(re.sub(r"\[pág\. \d+\]|\s", "", t)) < 40:      # PDF escaneado: leer la imagen
                 t = _ocr_pdf(contenido) or t
         elif ext in ("jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "gif"):
+            if not ocr:
+                return ""
             t = _ocr(contenido)
             if t.strip():
                 t = "[texto leído de la imagen]\n" + t

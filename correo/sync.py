@@ -2830,8 +2830,8 @@ def archivar(clave, minutos):
     gmails = []
     if env("GMAIL_CORREO") and env("GMAIL_CLAVE"):
         import gmail as G
-        # 4 conexiones: el historial de Gmail (más de 150 mil correos) se baja en paralelo.
-        gmails = [G.Gmail(env("GMAIL_CORREO"), env("GMAIL_CLAVE")) for _ in range(4)]
+        # 6 conexiones: el historial de Gmail (más de 150 mil correos) se baja en paralelo.
+        gmails = [G.Gmail(env("GMAIL_CORREO"), env("GMAIL_CLAVE")) for _ in range(6)]
         _ZOHO["gmail"] = gmails[0]
     fin, ultimo_estado, ultimo_guardado, vuelta = time.time() + minutos * 60, time.time(), 0.0, 0
     while time.time() < fin:

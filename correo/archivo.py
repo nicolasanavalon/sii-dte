@@ -163,7 +163,7 @@ def _leer(e, cuentas_z, g):
                                      z.descargar_adjunto(e["a"], e["f"], e["i"], a["attachmentId"])))
     for nombre, datos in adjuntos:
         try:
-            texto += f"\n[ADJUNTO {nombre}] {texto_de(nombre, datos)[:1500]}"
+            texto += f"\n[ADJUNTO {nombre}] {texto_de(nombre, datos, ocr=False)[:1500]}"
         except Exception:
             pass
     return texto, False
