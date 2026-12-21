@@ -4,11 +4,10 @@ name: "Correo: copiar adjuntos de un remitente"
 # (carpeta <carpeta>/) los adjuntos cuyo nombre calza con el patrón, más un índice. En los registros solo
 # quedan cantidades.
 on:
-  # Los cuadros de gestión llegan el lunes en la noche o el martes: se buscan martes y miércoles.
+  # El cuadro de gestión puede llegar cualquier día a cualquier hora: cada 30 minutos se revisan los correos
+  # de los últimos 3 días y se copia solo lo nuevo. Al llegar al repositorio privado, allí se arman los datos.
   schedule:
-    - cron: "17 15 * * 2"   # martes ~12:17 hora de Chile
-    - cron: "17 22 * * 2"   # martes ~19:17
-    - cron: "17 13 * * 3"   # miércoles ~10:17
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       remitente:
@@ -30,6 +29,9 @@ jobs:
   buscar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: buscar-adjuntos
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,6 +44,7 @@ jobs:
           PATRON: ${{ inputs.patron || 'cuadro.*gesti' }}
           CARPETA: ${{ inputs.carpeta || 'cuadro-gestion' }}
           SALTAR_EXISTENTES: ${{ github.event_name == 'schedule' && '1' || '' }}
+          DIAS: ${{ github.event_name == 'schedule' && '3' || '' }}
           CORREO_CLAVE: ${{ secrets.CORREO_CLAVE }}
           ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
           ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}

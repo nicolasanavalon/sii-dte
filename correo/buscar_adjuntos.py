@@ -27,6 +27,9 @@ PATRON = re.compile(os.environ.get("PATRON", "cuadro.*gesti"), re.I)
 CARPETA = re.sub(r"[^\w\-]+", "-", os.environ.get("CARPETA", "cuadro-gestion")).strip("-") or "adjuntos"
 TOKEN = os.environ.get("FLUJO_DATOS_TOKEN", "")
 SALTAR = os.environ.get("SALTAR_EXISTENTES", "") == "1"
+# revisión programada: solo los correos de los últimos días (es rápida y puede correr seguido)
+DIAS = int(os.environ.get("DIAS", "0") or 0)
+DESDE_MS = (datetime.now(timezone.utc).timestamp() - DIAS * 86400) * 1000 if DIAS else 0
 DESTINO = f"https://api.github.com/repos/nicolasanavalon/flujo-caja-datos/contents/{CARPETA}/"
 
 
@@ -77,6 +80,8 @@ def buscar_zoho(indice, vistos):
                     if not fid or not mid or REMITENTE not in de:
                         continue
                     ms = int(m.get("receivedTime") or m.get("sentDateInGMT") or 0)
+                    if DESDE_MS and ms and ms < DESDE_MS:
+                        continue
                     fecha = datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone().isoformat() if ms else ""
                     clave = (m.get("subject", ""), ms // 60000)
                     if clave in vistos:
@@ -110,7 +115,8 @@ def buscar_gmail(indice, vistos):
     g = gmail.Gmail(correo, clave)
     c = g.conexion()
     c.select(f'"{g.carpeta_todos()}"', readonly=True)
-    _typ, datos = c.uid("search", None, "X-GM-RAW", f'"from:{REMITENTE}"')
+    filtro = f"from:{REMITENTE}" + (f" newer_than:{DIAS}d" if DIAS else "")
+    _typ, datos = c.uid("search", None, "X-GM-RAW", f'"{filtro}"')
     n = 0
     for uid in (datos[0] or b"").split():
         _typ, partes = c.uid("fetch", uid, "(RFC822)")
@@ -155,5 +161,8 @@ if __name__ == "__main__":
     except Exception as e:  # Gmail es opcional
         print("Gmail: no se pudo buscar:", type(e).__name__)
     indice.sort(key=lambda x: x["fecha"])
+    if DIAS:  # revisión rápida: el índice completo solo lo rehace la búsqueda manual
+        print(f"{len(indice)} correo(s) reciente(s); {total} adjunto(s) nuevo(s) copiados al repositorio privado.")
+        sys.exit(0)
     subir("indice.json", json.dumps(indice, ensure_ascii=False, indent=1).encode(), "Índice de correos")
     print(f"{len(indice)} correo(s) del remitente; {total} adjunto(s) copiados al repositorio privado.")
