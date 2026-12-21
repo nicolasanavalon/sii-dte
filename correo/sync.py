@@ -2846,11 +2846,9 @@ def archivar(clave, minutos):
         except Exception as e:
             print(f"::warning::Historial: {str(e)[:200]}")
         try:
-            # Primero BAJAR todo (texto y adjuntos, sin IA): así se puede buscar y abrir cualquier correo.
-            # La IA (lenta, con límite diario) resume después, en el tiempo que sobra.
-            bajados = A.descargar(H.HIST, set(estado["mensajes"]), CUENTAS_Z, gmails, hasta=time.time() + 180, maximo=4000)
-            hechos += bajados
-            hechos += A.analizar(H.HIST, hasta=time.time() + (30 if bajados else 120))
+            # Solo BAJAR (texto y texto de adjuntos) todos los correos: así se puede buscar y abrir cualquiera.
+            # Sin resúmenes de la IA (no se usan).
+            hechos += A.descargar(H.HIST, set(estado["mensajes"]), CUENTAS_Z, gmails, hasta=time.time() + 240, maximo=6000)
         except Exception as e:
             print(f"::warning::Archivo: {str(e)[:200]}")
         final = time.time() + 150 > fin
@@ -2869,7 +2867,7 @@ def archivar(clave, minutos):
                 subprocess.run(["bash", env("CORREO_GUARDAR")], check=False)
             ultimo_guardado = time.time()
             print(f"Bajados: {len(A.ARCH['c'])} correos antiguos con su texto · Avance: "
-                  + " · ".join(f"{c['n']} {c['pct']}% analizado ({c['analizados']}/{c['total']}), índice {c['pct_indice']}%"
+                  + " · ".join(f"{c['n']} {c['pct']}% bajado ({c['analizados']}/{c['total']}), índice {c['pct_indice']}%"
                                for c in av), flush=True)
         vuelta += 1
         if not hechos:

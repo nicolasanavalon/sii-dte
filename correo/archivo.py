@@ -263,20 +263,18 @@ def analizar(hist, hasta):
 
 
 def avance(estado, hist, etiquetas, totales):
-    """% por casilla: indexados (del total de la casilla) y analizados (del total conocido)."""
+    """% por casilla: indexados (del total de la casilla) y bajados con su texto (del total conocido)."""
     filas = {}
     for m in estado["mensajes"].values():
         acc = m.get("cuenta") or ""
         f = filas.setdefault(acc, {"ids": set(), "ok": 0})
         f["ids"].add(m["id"])
-        if m.get("analisis") is not None or m.get("boletin"):
-            f["ok"] += 1
+        f["ok"] += 1                         # en la bandeja: ya está completo
     for e in hist.values():
         f = filas.setdefault(e.get("c") or "", {"ids": set(), "ok": 0})
         if e["i"] not in f["ids"]:
             f["ids"].add(e["i"])
-            c = ARCH["c"].get(e["i"])
-            if c and c.get("r") is not None:
+            if e["i"] in ARCH["c"]:          # bajado (con su texto)
                 f["ok"] += 1
     out = []
     for acc, f in filas.items():

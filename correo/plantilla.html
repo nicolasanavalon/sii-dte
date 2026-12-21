@@ -510,7 +510,7 @@ body.lectura-full .read .readbar{display:none}
       <button class="chip" id="verOD" title="Facturas de la valija a OneDrive">☁️<span class="pc"> OneDrive</span><span id="odNum"></span></button>
       <button class="chip" id="verImp" data-impver hidden title="Archivos para imprimir">🖨️</button>
       <button class="chip movil-ocultar" data-pago="nuevo" title="Anotar un pago o una deuda mensual">💰<span class="pc"> Pagos</span></button>
-      <button class="chip" id="verAvance" title="Avance: correos indexados y analizados por la IA">📊<span class="pc"> Avance</span></button>
+      <button class="chip" id="verAvance" title="Avance: correos descargados">📊<span class="pc"> Avance</span></button>
       <button class="chip" id="salir" title="Olvidar la contraseña en este dispositivo"><span class="pc">Cerrar sesión</span><span class="movil">Salir</span></button>
     </div>
   </header>
@@ -1497,7 +1497,7 @@ function pintarCorreo(){
     $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button><div class="actions"><button class="btn sec" data-estrella="${esc(h.id)}">${esEstrella(h.id) ? "★ Destacado" : "☆ Destacar"}</button></div></div>
       <h2 class="asunto">${esc(h.asunto)}</h2>
       <div class="muted small">${h.enviado ? "Para: " + esc(h.para.join(", ")) : "De: " + esc(h.de_nombre || h.de) + " &lt;" + esc(h.de) + "&gt;"} · ${esc(fmtF(h.fecha))} · ${esc(etiqueta(h.cuenta))}${h.carpeta_nombre ? " · " + esc(h.carpeta_nombre) : ""}</div>
-      <div class="hist-caja"><span class="muted small">📁 Correo antiguo del historial${h.analisis ? " · ✨ analizado por la IA" : ": aún no lo analiza la IA (avanza de a poco)"}.</span>
+      <div class="hist-caja"><span class="muted small">📁 Correo antiguo del historial${h.textoArch === "" ? ": aún no se descarga su texto (avanza solo)" : ""}.</span>
         ${h.textoArch ? `${h.analisis ? `<p style="margin:0"><strong>✨</strong> ${esc(h.vista_previa)}</p>` : ""}<div class="cuerpo" style="margin-top:8px;white-space:pre-wrap">${resaltar(h.textoArch, terminos())}</div>`
           : h.textoArch === null ? `<p class="small muted" style="margin:0">⏳ Cargando el texto…</p>` : h.vista_previa ? `<p style="margin:0">${esc(h.vista_previa)}</p>` : ""}
         ${(HISTORIAL.hilos || {})[h.hilo_arch] ? `<details class="resumen"><summary><strong class="small">✨ Resumen de la conversación</strong></summary><p style="margin:4px 0 0">${esc(HISTORIAL.hilos[h.hilo_arch].resumen)}</p>
@@ -3391,7 +3391,7 @@ function pintarAvance(){
   const filas = AVANCE && AVANCE.cuentas || [];
   p.innerHTML = `<h3>📊 Avance del análisis <button class="chip" data-cerraravance aria-label="Cerrar">✕</button></h3>
     ${filas.length ? filas.map(c => `<div class="fila-av"><strong>${esc(c.n)}</strong>
-      <span>Analizados por la IA: <b>${c.pct}%</b> <span class="muted">(${num(c.analizados)} de ${num(c.total)})</span></span>
+      <span>Descargados: <b>${c.pct}%</b> <span class="muted">(${num(c.analizados)} de ${num(c.total)})</span></span>
       <div class="barra2"><i style="width:${Math.min(100, c.pct)}%"></i></div>
       <span class="muted small">En el índice para buscar: ${c.pct_indice}% (${num(c.conocidos)} de ${num(c.total)})</span>
       <div class="barra2 idx"><i style="width:${Math.min(100, c.pct_indice)}%"></i></div></div>`).join("")
