@@ -102,6 +102,7 @@ class Gmail:
         return self._enviados
 
     def _sel(self, carpeta):
+        self._abierta = None
         typ, _ = self.conexion().select(f'"{carpeta}"', readonly=True)
         if typ != "OK":
             raise GmailError(f"No pude abrir la carpeta {carpeta}.")
@@ -158,6 +159,29 @@ class Gmail:
             for uid in (datos[0] or b"").split():
                 return self.mensaje(carpeta, uid.decode())
         raise GmailError("No encontré el correo original en Gmail.")
+
+    def mensaje_todos(self, gm_id):
+        """Como mensaje_por_id pero rápido (para bajar el historial completo): busca solo en "Todos",
+        dejando la carpeta abierta entre un correo y otro."""
+        for intento in (1, 2):
+            try:
+                if self._c is None or getattr(self, "_abierta", None) != "todos":
+                    self._sel(self.carpeta_todos())
+                    self._abierta = "todos"
+                c = self._c
+                typ, datos = c.uid("search", None, "X-GM-MSGID", str(gm_id))
+                uids = (datos[0] or b"").split()
+                if not uids:
+                    raise GmailError("No encontré el correo original en Gmail.")
+                typ, datos = c.uid("fetch", uids[0].decode(), "(BODY.PEEK[])")
+                for d in datos or []:
+                    if isinstance(d, tuple):
+                        return email.message_from_bytes(d[1], policy=email.policy.default)
+                raise GmailError("No pude leer el correo.")
+            except (imaplib.IMAP4.abort, OSError, ssl.SSLError):
+                self._c, self._abierta = None, None
+                if intento == 2:
+                    raise
 
     def no_leidos(self, carpeta, desde_ms):
         return {x[1] for x in self.listar(carpeta, desde_ms) if x[4]}

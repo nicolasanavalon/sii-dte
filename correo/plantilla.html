@@ -791,6 +791,50 @@ async function buscarTodo(){
   } catch(e) { BUSQ = null; aviso("No se pudo pedir la búsqueda: " + esc(e.message), "mal", 8000); pintarLista(); }
 }
 
+/* ---------- pedazos cifrados del archivo: se guardan en el navegador y solo se baja lo que cambió ---------- */
+const PZ = { ver: {}, mem: {} };
+function idbCaja(){ return new Promise((ok, mal) => { const r = indexedDB.open("correo-pedazos", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("p"); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); }); }
+async function idbLeer(k){ try { const db = await idbCaja(); return await new Promise(ok => { const q = db.transaction("p").objectStore("p").get(k);
+  q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch(e) { return null; } }
+async function idbGuardar(k, v){ try { const db = await idbCaja(); db.transaction("p", "readwrite").objectStore("p").put(v, k); } catch(e) {} }
+async function idbLimpiar(){   // borra las versiones viejas de los pedazos
+  try { const db = await idbCaja(), vale = new Set(Object.entries(PZ.ver).map(([r, s]) => r + "@" + s));
+    const q = db.transaction("p", "readwrite").objectStore("p").openKeyCursor();
+    q.onsuccess = () => { const c = q.result; if (!c) return; if (!vale.has(c.key)) c.source.delete(c.key); c.continue(); }; } catch(e) {}
+}
+async function pedazo(ruta, recordar = true){
+  const sha = PZ.ver[ruta]; if (!sha) return null;
+  const k = ruta + "@" + sha;
+  if (PZ.mem[k]) return PZ.mem[k];
+  const p = (async () => {
+    let caja = await idbLeer(k);
+    if (!caja) { caja = await deDatos(ruta, "correo-archivo"); idbGuardar(k, caja); }
+    return abrirCaja(caja, CLAVE);
+  })();
+  if (recordar) { PZ.mem[k] = p; p.catch(() => { delete PZ.mem[k]; }); }
+  return p;
+}
+function fnv(s){ let h = 0x811c9dc5; for (const b of new TextEncoder().encode(String(s))) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h; }
+// Mismo cálculo que archivo.pedazo() en Python: año (UTC) de la fecha y FNV-1a del id.
+const rutaArchivo = h => `archivo/a${h.fecha > 0 ? new Date(h.fecha).getUTCFullYear() : "0000"}-${fnv(h.id) % 8}.json`;
+async function cargarBusqueda(v){
+  if (!v || !v.pz) return abrirCaja(await deDatos("busqueda.json", "correo-archivo"), CLAVE);   // formato antiguo
+  const rutas = Object.keys(v.pz).filter(r => r.startsWith("busqueda/")).sort().reverse(), out = {c: {}, h: {}};
+  for (let k = 0; k < rutas.length; k += 3) {
+    const partes = await Promise.all(rutas.slice(k, k + 3).map(r => pedazo(r, false).catch(() => null)));
+    for (const p of partes) if (p) { Object.assign(out.c, p.c || {}); Object.assign(out.h, p.h || {}); }
+  }
+  return out;
+}
+// Texto completo de un correo antiguo (del archivo), para mostrarlo apenas se abre.
+function textoArchivo(h){
+  if (h.textoArch !== undefined) return;
+  h.textoArch = null;
+  pedazo(rutaArchivo(h)).then(p => { const c = p && p.c && p.c[h.id]; h.textoArch = c ? String(c.tx || "") : ""; })
+    .catch(() => { h.textoArch = ""; }).finally(() => { if (abierto === h.id) pintarCorreo(); });
+}
+
 /* ---------- historial completo (correos antiguos): se descarga solo al buscar ---------- */
 const HISTORIAL = { lista: null, cargando: false, version: "", porId: {} };
 const ES_CELULAR = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
@@ -800,13 +844,14 @@ async function cargarHistorial(){
   let v = null; try { v = await deDatos("arch_version.json", "correo-archivo"); } catch(e) {}
   if (HISTORIAL.lista && (!v || (v.h === HISTORIAL.version && v.ar === HISTORIAL.varchivo))) return;
   HISTORIAL.cargando = true; pintarLista();
+  if (v && v.pz) { PZ.ver = v.pz; idbLimpiar(); }
   try {
     // En el celular el índice completo (cientos de miles de correos) no cabe en la memoria y Safari cerraba la página:
     // ahí se usa el índice liviano (los correos más recientes, sin el texto analizado).
     let crudo = null, arch = {c: {}, h: {}};
     if (ES_CELULAR) { try { crudo = await abrirCaja(await deDatos("historial_movil.json", "correo-archivo"), CLAVE); } catch(e) {} }
     if (!crudo) crudo = await abrirCaja(await deDatos("historial.json", "correo-archivo"), CLAVE);
-    if (!ES_CELULAR) { try { arch = await abrirCaja(await deDatos("busqueda.json", "correo-archivo"), CLAVE); } catch(e) {} }
+    if (!ES_CELULAR) { try { arch = await cargarBusqueda(v); } catch(e) {} }
     HISTORIAL.hilos = {};
     for (const [k, x] of Object.entries(arch.h || {})) HISTORIAL.hilos[k] = {resumen: x[0], puntos_clave: x[1] || []};
     HISTORIAL.lista = crudo.map(e => { const de = correosDe(desHtml(e.de))[0] || desHtml(e.de), h = {
@@ -1443,6 +1488,7 @@ function pintarCorreo(){
     const h = HISTORIAL.porId[abierto];
     // Se trae solo al abrirlo (sin apretar nada), UNA vez; si falla o no llega, se avisa y queda el botón Reintentar.
     if (!pedidosTraer[h.id] && !traerAuto[h.id]) { traerAuto[h.id] = Date.now(); traerVarios([h.id]); }
+    textoArchivo(h);      // el texto ya bajado al archivo se muestra al tiro; formato y adjuntos llegan después
     const res = ((D && D.traer_res) || {})[h.id];
     const fallo = res && res[1] !== "ok" && res[0] >= (traerAuto[h.id] || 0) - 120000 ? res[1] : "";
     const pidiendo = !!pedidosTraer[h.id] && !fallo;
@@ -1452,10 +1498,11 @@ function pintarCorreo(){
       <h2 class="asunto">${esc(h.asunto)}</h2>
       <div class="muted small">${h.enviado ? "Para: " + esc(h.para.join(", ")) : "De: " + esc(h.de_nombre || h.de) + " &lt;" + esc(h.de) + "&gt;"} · ${esc(fmtF(h.fecha))} · ${esc(etiqueta(h.cuenta))}${h.carpeta_nombre ? " · " + esc(h.carpeta_nombre) : ""}</div>
       <div class="hist-caja"><span class="muted small">📁 Correo antiguo del historial${h.analisis ? " · ✨ analizado por la IA" : ": aún no lo analiza la IA (avanza de a poco)"}.</span>
-        ${h.vista_previa ? `<p style="margin:0">${esc(h.vista_previa)}</p>` : ""}
+        ${h.textoArch ? `${h.analisis ? `<p style="margin:0"><strong>✨</strong> ${esc(h.vista_previa)}</p>` : ""}<div class="cuerpo" style="margin-top:8px;white-space:pre-wrap">${resaltar(h.textoArch, terminos())}</div>`
+          : h.textoArch === null ? `<p class="small muted" style="margin:0">⏳ Cargando el texto…</p>` : h.vista_previa ? `<p style="margin:0">${esc(h.vista_previa)}</p>` : ""}
         ${(HISTORIAL.hilos || {})[h.hilo_arch] ? `<details class="resumen"><summary><strong class="small">✨ Resumen de la conversación</strong></summary><p style="margin:4px 0 0">${esc(HISTORIAL.hilos[h.hilo_arch].resumen)}</p>
           ${(HISTORIAL.hilos[h.hilo_arch].puntos_clave || []).length ? `<ul style="margin:6px 0 0">${HISTORIAL.hilos[h.hilo_arch].puntos_clave.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</details>` : ""}
-        ${aviso_}<div class="actions"><button class="btn" data-traer="${esc(h.id)}" ${pidiendo ? "disabled" : ""}>${pidiendo ? "⏳ Abriendo el correo completo… (unos segundos)" : traerAuto[h.id] ? "🔄 Reintentar" : "📥 Traer correo completo (texto y adjuntos)"}</button></div></div>`;
+        ${aviso_}<div class="actions"><button class="btn" data-traer="${esc(h.id)}" ${pidiendo ? "disabled" : ""}>${pidiendo ? (h.textoArch ? "⏳ Trayendo el formato y los adjuntos…" : "⏳ Abriendo el correo completo… (unos segundos)") : traerAuto[h.id] ? "🔄 Reintentar" : "📥 Traer correo completo (texto y adjuntos)"}</button></div></div>`;
     return;
   }
   if (abierto === "__nuevo__" && borrador && borrador.modo === "nuevo") { $("#read").innerHTML = `<div class="readbar"><button class="back" data-back>← Volver a la lista</button></div>${redactor()}`; return; }
