@@ -11,8 +11,8 @@ on:
   workflow_dispatch:
     inputs:
       remitente:
-        description: "Correo del remitente"
-        required: true
+        description: "Correo del remitente (vacío: el remitente guardado del cuadro, últimos 3 días)"
+        required: false
       patron:
         description: "Patrón del nombre del adjunto (regex)"
         required: true
@@ -43,8 +43,8 @@ jobs:
           REMITENTE: ${{ inputs.remitente }}
           PATRON: ${{ inputs.patron || 'cuadro.*gesti' }}
           CARPETA: ${{ inputs.carpeta || 'cuadro-gestion' }}
-          SALTAR_EXISTENTES: ${{ github.event_name == 'schedule' && '1' || '' }}
-          DIAS: ${{ github.event_name == 'schedule' && '3' || '' }}
+          SALTAR_EXISTENTES: ${{ inputs.remitente == '' && '1' || '' }}
+          DIAS: ${{ inputs.remitente == '' && '3' || '' }}
           CORREO_CLAVE: ${{ secrets.CORREO_CLAVE }}
           ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
           ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}

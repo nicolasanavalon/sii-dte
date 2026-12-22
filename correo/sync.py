@@ -1523,6 +1523,69 @@ def stock_a_webhook(estado, clave):
     return cambio
 
 
+# ---------------------------------------------------------------- Cuadro de gestión al repositorio privado
+
+def cuadro_a_privado(estado, clave):
+    """El Excel "CUADRO DE GESTION ..." que manda el local se copia solo a flujo-caja-datos/cuadro-gestion/.
+    Allí un Action rearma los datos que lee el módulo Cuadro de gestión de Platón."""
+    import unicodedata
+    import onedrive
+    token = env("FLUJO_DATOS_TOKEN")
+    if not (token and ADJ_DIR):
+        return False
+    st = estado.setdefault("cuadro", {})
+    st.setdefault("desde_ms", int(time.time() * 1000) - 3 * 86400000)    # al activarse, también los últimos 3 días
+    hechos, intentos, cambio = st.setdefault("hechos", {}), st.setdefault("intentos", {}), False
+    h = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "BandejaZoho-vigilante/1.0"}
+    base = "https://api.github.com/repos/nicolasanavalon/flujo-caja-datos/contents/cuadro-gestion/"
+    for m in sorted(estado["mensajes"].values(), key=lambda m: m["fecha"]):
+        if m["fecha"] < st["desde_ms"] or m["id"] in hechos or m.get("enviado") \
+                or "platon.cl" not in (m.get("de") or "").lower():
+            continue
+        archivos = [f for f in m.get("archivos", []) if f["nombre"].lower().endswith(".xlsx")
+                    and "CUADRODEGESTI" in onedrive.norm(f["nombre"])]
+        if not archivos:
+            continue
+        it = intentos.get(m["id"]) or {"n": 0, "t": 0}
+        if it["n"] >= 50 or time.time() - it["t"] < (60 if it["n"] < 3 else 600):
+            continue
+        f = archivos[0]
+        if not f.get("ref") or not (Path(ADJ_DIR) / f"{f['ref']}.bin").exists():
+            continue                                             # el adjunto aún no se baja: próxima vuelta
+        datos = cripto.descifrar_bytes((Path(ADJ_DIR) / f"{f['ref']}.bin").read_bytes(), clave)
+        fecha = datetime.fromtimestamp(m["fecha"] / 1000, TZ).strftime("%Y-%m-%d")
+        plano = re.sub(r"[^\w.\-]+", "_", unicodedata.normalize("NFKD", f["nombre"]).encode("ascii", "ignore").decode())
+        ruta = base + f"{fecha}_{plano[:110]}"
+        cuerpo = {"message": f"Cuadro de gestión {fecha}", "branch": "main", "content": base64.b64encode(datos).decode()}
+        try:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(ruta + "?ref=main", headers=h), timeout=60) as r:
+                    cuerpo["sha"] = json.loads(r.read())["sha"]
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+            req = urllib.request.Request(ruta, data=json.dumps(cuerpo).encode(), method="PUT",
+                                         headers={**h, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=90) as r:
+                codigo = r.status
+        except urllib.error.HTTPError as e:
+            codigo = e.code
+        except Exception:
+            codigo = 0
+        if codigo in (200, 201):
+            hechos[m["id"]] = [codigo, int(time.time() * 1000)]
+            intentos.pop(m["id"], None)
+            print("Cuadro de gestión: copiado al repositorio privado.")
+        else:
+            intentos[m["id"]] = {"n": it["n"] + 1, "t": time.time(), "c": codigo}
+            print(f"::warning::Cuadro de gestión: el repositorio privado respondió {codigo}; se reintenta.")
+        cambio = True
+    if len(hechos) > 200:
+        st["hechos"] = dict(sorted(hechos.items(), key=lambda kv: kv[1][1])[-150:])
+    return cambio
+
+
 # ---------------------------------------------------------------- Caja diaria al Flujo de caja (webhook)
 
 _MESES = {"ENERO": 1, "FEBRERO": 2, "MARZO": 3, "ABRIL": 4, "MAYO": 5, "JUNIO": 6, "JULIO": 7, "AGOSTO": 8,
@@ -2665,6 +2728,11 @@ def una_vuelta(estado, clave, rapido):
             estado["_cambio_otro"] = True
     except Exception as e:
         print(f"::warning::Stock: {str(e)[:200]}")
+    try:
+        if cuadro_a_privado(estado, clave):
+            estado["_cambio_otro"] = True
+    except Exception as e:
+        print(f"::warning::Cuadro de gestión: {str(e)[:200]}")
     try:
         if ot_a_taller(estado, clave):
             estado["_cambio_otro"] = True
