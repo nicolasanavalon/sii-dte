@@ -92,6 +92,7 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;padding:4px 0 8px}
 .chips button{padding:5px 11px;border-radius:999px;font-size:13px;font-weight:600}
 .chips button.on{background:var(--fg);color:#fff;border-color:var(--fg)}
+.chips button.grupo{background:#fff4dc;color:#8a5a00;border-color:#f0d9a6}.chips button.grupo.on{background:#8a5a00;color:#fff;border-color:#8a5a00}
 .mtot{display:flex;gap:16px;font-size:13px;color:var(--muted);padding-bottom:6px}
 .mtot b{font-family:var(--mono);color:var(--fg)}
 .mdia{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;padding:10px 0 2px}
@@ -295,7 +296,6 @@ ${estadoBanco()}
 ${meses.length > 1 ? `<nav class="meses">${meses.map(m => `<button data-m="${m}" class="${m === mes ? "on" : ""}">${corto(m)}</button>`).join("")}</nav>` : ""}
 ${cuerpo}
 ${panelMovs()}
-${panelGrupos()}
 </div>`;
   const $ = id => document.getElementById(id);
   $("actualizar").onclick = pedirBanco;
@@ -307,7 +307,6 @@ ${panelGrupos()}
   document.querySelectorAll(".chips button").forEach(b => b.onclick = () => { filtro = b.dataset.f; render(); });
   document.querySelectorAll(".mov .x[data-id]").forEach(b => b.onclick = () => borrarMov(b.dataset.id));
   document.querySelectorAll(".mov .ed[data-id]").forEach(b => b.onclick = () => abrirGrupo(b.dataset.id));
-  document.querySelectorAll(".gchips button").forEach(b => b.onclick = () => { gSel = b.dataset.g; render(); });
   document.querySelectorAll(".mov .ed[data-g]").forEach(b => b.onclick = () => abrirGrupo(null, b.dataset.g));
   document.querySelectorAll(".mov .foto").forEach(b => b.onclick = () => verFoto(b.dataset.f));
 }
@@ -389,8 +388,9 @@ const CAMPO_SALDO = { cc: "saldo_actual", vista: "vista", ripley: "ripley", wml:
 let filtro = "todos";
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 function panelMovs() {
+  if (filtro.startsWith("g:") && !nombresGrupos().includes(filtro.slice(2))) filtro = "todos";
   const todos = (D.movimientos || []).filter(m => m.fecha.startsWith(mes));
-  const ms = todos.filter(m => filtro === "todos" || m.cuenta === filtro)
+  const ms = filtro.startsWith("g:") ? [] : todos.filter(m => filtro === "todos" || m.cuenta === filtro)
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.orden ?? 0) - (b.orden ?? 0));
   const cargos = ms.filter(m => m.tipo !== "abono").reduce((s, m) => s + m.monto, 0);
   const abonos = ms.filter(m => m.tipo === "abono").reduce((s, m) => s + m.monto, 0);
@@ -400,8 +400,9 @@ function panelMovs() {
     html += `<div class="mov"><span class="det" title="${esc(m.detalle)}">${esc(m.detalle)}</span>${grupoDe(m.id) ? `<span class="gr">${esc(grupoDe(m.id).grupo)}</span>` : ""}<span class="cta ${m.cuenta}">${CTAS[m.cuenta]}</span><span class="m ${m.tipo === "abono" ? "ab" : ""}">${m.tipo === "abono" ? "+" : "−"}${fmt(m.monto).replace("−", "")}</span><button class="ed" data-id="${m.id}" aria-label="Agrupar">✏️</button><button class="x" data-id="${m.id}" aria-label="Borrar">✕</button></div>`;
   }
   return `<div class="panel"><div class="mhead"><h2>Movimientos de ${largo(mes)}</h2><button id="subirFotos">📷 Subir</button></div>
-  <div class="chips">${[["todos", "Todos"], ...Object.entries(CTAS)].map(([k, n]) => `<button data-f="${k}" class="${filtro === k ? "on" : ""}">${n}</button>`).join("")}</div>
-  ${ms.length ? `<div class="mtot"><span>Gastos <b>${fmt(cargos)}</b></span>${abonos ? `<span>Abonos <b>${fmt(abonos)}</b></span>` : ""}<span>${ms.length} mov.</span></div>${html}`
+  <div class="chips">${[["todos", "Todos"], ...Object.entries(CTAS)].map(([k, n]) => `<button data-f="${k}" class="${filtro === k ? "on" : ""}">${n}</button>`).join("")}${nombresGrupos().map((g, i) => `<button data-f="g:${esc(g)}" class="grupo ${filtro === "g:" + g ? "on" : ""}" ${i === 0 ? 'style="margin-left:auto"' : ""}>🏷 ${esc(g)}</button>`).join("")}</div>
+  ${filtro.startsWith("g:") ? vistaGrupo(filtro.slice(2)) : ""}
+  ${filtro.startsWith("g:") ? "" : ms.length ? `<div class="mtot"><span>Gastos <b>${fmt(cargos)}</b></span>${abonos ? `<span>Abonos <b>${fmt(abonos)}</b></span>` : ""}<span>${ms.length} mov.</span></div>${html}`
     : `<p class="vacio">Sin movimientos${filtro !== "todos" ? " de " + CTAS[filtro] : ""} en ${largo(mes)}.<br>Toca <b>📷 Subir</b> y elige capturas de la app del Santander.</p>`}</div>`;
 }
 async function borrarMov(id) {
@@ -583,7 +584,7 @@ async function borrarUltimo() {
 // Copias de movimientos en datos/grupos.json (archivo aparte: el robot del banco no lo toca).
 // Cada copia: { id, origen, grupo, nombre, monto, tipo, fecha, cuenta, detalle, foto }. Fotos en datos/fotos/.
 const RUTA_G = "datos/grupos.json";
-let G = { items: [] }, shaG = null, gSel = null, gAbierto = null, gFoto = null;
+let G = { items: [] }, shaG = null, gAbierto = null, gFoto = null;
 async function leerG() {
   const r = await gh(API + RUTA_G);
   if (r.status === 404) { shaG = null; return { version: 1, items: [] }; }
@@ -603,16 +604,13 @@ async function cambiarG(fn, mensaje) {
 }
 const grupoDe = id => G.items.find(x => x.origen === id);
 const nombresGrupos = () => [...new Set(G.items.map(x => x.grupo))].sort();
-function panelGrupos() {
-  const gs = nombresGrupos(); if (!gs.length) return "";
-  if (!gs.includes(gSel)) gSel = gs[0];
-  const its = G.items.filter(x => x.grupo === gSel).sort((a, b) => b.fecha.localeCompare(a.fecha));
+function vistaGrupo(g) {
+  const its = G.items.filter(x => x.grupo === g).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const neto = its.reduce((s, x) => s + (x.tipo === "abono" ? -x.monto : x.monto), 0);
-  return `<div class="panel"><div class="mhead"><h2>🏷 Agrupaciones</h2></div>
-  ${gs.length > 1 ? `<div class="chips gchips">${gs.map(g => `<button data-g="${esc(g)}" class="${g === gSel ? "on" : ""}">${esc(g)}</button>`).join("")}</div>` : ""}
-  <div class="gtot"><span>${esc(gSel)} · ${its.length} mov.</span><b>${fmt(neto)}</b></div>
-  ${its.map(x => `<div class="mov"><span class="det" title="${esc(x.detalle)}">${esc(x.nombre || x.detalle)}<br><small style="color:var(--muted)">${x.fecha.slice(8)}-${x.fecha.slice(5, 7)} · ${CTAS[x.cuenta] || ""}</small></span>${x.foto ? `<button class="foto" data-f="${esc(x.foto)}" aria-label="Ver foto">📎</button>` : ""}<span class="m ${x.tipo === "abono" ? "ab" : ""}">${x.tipo === "abono" ? "+" : "−"}${fmt(x.monto).replace("−", "")}</span><button class="ed" data-g="${x.id}" aria-label="Editar">✏️</button></div>`).join("")}</div>`;
+  return `<div class="gtot"><span>${esc(g)} · ${its.length} mov.</span><b>${fmt(neto)}</b></div>
+  ${its.map(x => `<div class="mov"><span class="det" title="${esc(x.detalle)}">${esc(x.nombre || x.detalle)}<br><small style="color:var(--muted)">${x.fecha.slice(8)}-${x.fecha.slice(5, 7)} · ${CTAS[x.cuenta] || ""}</small></span>${x.foto ? `<button class="foto" data-f="${esc(x.foto)}" aria-label="Ver foto">📎</button>` : ""}<span class="m ${x.tipo === "abono" ? "ab" : ""}">${x.tipo === "abono" ? "+" : "−"}${fmt(x.monto).replace("−", "")}</span><button class="ed" data-g="${x.id}" aria-label="Editar">✏️</button></div>`).join("") || '<p class="vacio">Sin movimientos en esta agrupación.</p>'}`;
 }
+
 function abrirGrupo(movId, gid) {
   const x = gid ? G.items.find(i => i.id === gid) : grupoDe(movId);
   const m = movId ? (D.movimientos || []).find(i => i.id === movId) : (D.movimientos || []).find(i => i.id === x?.origen);
@@ -664,7 +662,7 @@ document.getElementById("gForm").addEventListener("submit", async ev => {
       it.foto = ruta;
     }
     G = await cambiarG(d => { d.items = (d.items || []).filter(i => i.id !== it.id); d.items.push(it); }, "Caja casa: agrupación " + grupo);
-    gSel = grupo; $("gEd").close(); render();
+    filtro = "g:" + grupo; $("gEd").close(); render();
   } catch (e) { $("gError").textContent = e.message; }
   finally { $("gGuardar").disabled = false; }
 });
