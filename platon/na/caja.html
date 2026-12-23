@@ -114,6 +114,19 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
 .hoja .chk input{width:auto}
 .hoja .url{display:grid;gap:6px;grid-template-columns:none}
 .hoja .url input{text-align:left;font-size:13px}
+/* agrupaciones (ej. vacaciones): copias de movimientos con nombre y foto */
+.mov .ed{border:0;background:none;color:var(--faint);padding:2px 4px;font-size:15px}
+.mov .gr{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:#fff4dc;color:#8a5a00;flex:none;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gtot{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0 6px;font-size:13px;color:var(--muted)}
+.gtot b{font-family:var(--mono);color:var(--fg);font-size:16px}
+.mov .foto{border:0;background:none;padding:2px 4px;font-size:15px}
+.hoja .txt{display:grid;gap:6px;grid-template-columns:none}
+.hoja .txt input{text-align:left;font-family:inherit;font-size:16px}
+.hoja .orig{margin:0;font-size:12.5px;color:var(--muted)}
+.gfoto{display:flex;gap:10px;align-items:center}
+.gfoto img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.visor{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:12px}
+.visor img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
 </head>
 <body>
@@ -137,6 +150,21 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
     <div class="botones"><button type="button" id="fCancelar">Cancelar</button><button type="submit" class="primary" id="fGuardar" disabled>Guardar</button></div>
   </form>
 </dialog>
+
+<dialog id="gEd">
+  <form method="dialog" class="hoja" id="gForm" autocomplete="off">
+    <h3>✏️ Agrupar movimiento</h3>
+    <p class="orig" id="gOrig"></p>
+    <label class="txt">Agrupación<input id="gGrupo" list="gLista" placeholder="Ej: Vacaciones"></label>
+    <datalist id="gLista"></datalist>
+    <label class="txt">Nombre<input id="gNombre" placeholder="Ej: Hotel Pucón"></label>
+    <label>Monto<input id="gMonto" inputmode="decimal"></label>
+    <div class="gfoto"><label class="file" style="flex:1">📎 Foto o boleta<input type="file" id="gArchivo" accept="image/*"></label><img id="gPrev" hidden alt=""></div>
+    <p class="msg" id="gError"></p>
+    <div class="botones"><button type="button" id="gQuitar">Quitar</button><button type="button" id="gCancelar">Cancelar</button><button type="submit" class="primary" id="gGuardar">Guardar</button></div>
+  </form>
+</dialog>
+<div class="visor" id="visor" hidden><img id="visorImg" alt="Foto"></div>
 
 <dialog id="hoja">
   <form method="dialog" class="hoja" id="hojaForm" autocomplete="off">
@@ -262,6 +290,7 @@ ${estadoBanco()}
 ${meses.length > 1 ? `<nav class="meses">${meses.map(m => `<button data-m="${m}" class="${m === mes ? "on" : ""}">${corto(m)}</button>`).join("")}</nav>` : ""}
 ${cuerpo}
 ${panelMovs()}
+${panelGrupos()}
 </div>`;
   const $ = id => document.getElementById(id);
   $("actualizar").onclick = pedirBanco;
@@ -272,6 +301,10 @@ ${panelMovs()}
   $("subirFotos").onclick = abrirFotos;
   document.querySelectorAll(".chips button").forEach(b => b.onclick = () => { filtro = b.dataset.f; render(); });
   document.querySelectorAll(".mov .x[data-id]").forEach(b => b.onclick = () => borrarMov(b.dataset.id));
+  document.querySelectorAll(".mov .ed[data-id]").forEach(b => b.onclick = () => abrirGrupo(b.dataset.id));
+  document.querySelectorAll(".gchips button").forEach(b => b.onclick = () => { gSel = b.dataset.g; render(); });
+  document.querySelectorAll(".mov .ed[data-g]").forEach(b => b.onclick = () => abrirGrupo(null, b.dataset.g));
+  document.querySelectorAll(".mov .foto").forEach(b => b.onclick = () => verFoto(b.dataset.f));
 }
 
 // ---------------------------------------------------------------- robot del Santander (corre en el Mac de la casa)
@@ -315,7 +348,7 @@ function panelMovs() {
   let html = "", dia = "";
   for (const m of ms) {
     if (m.fecha !== dia) { dia = m.fecha; const f = new Date(dia + "T12:00"); html += `<div class="mdia">${DIAS[f.getDay()]} ${f.getDate()} ${MESL[f.getMonth()].slice(0, 3).toLowerCase()}</div>`; }
-    html += `<div class="mov"><span class="det" title="${esc(m.detalle)}">${esc(m.detalle)}</span><span class="cta ${m.cuenta}">${CTAS[m.cuenta]}</span><span class="m ${m.tipo === "abono" ? "ab" : ""}">${m.tipo === "abono" ? "+" : "−"}${fmt(m.monto).replace("−", "")}</span><button class="x" data-id="${m.id}" aria-label="Borrar">✕</button></div>`;
+    html += `<div class="mov"><span class="det" title="${esc(m.detalle)}">${esc(m.detalle)}</span>${grupoDe(m.id) ? `<span class="gr">${esc(grupoDe(m.id).grupo)}</span>` : ""}<span class="cta ${m.cuenta}">${CTAS[m.cuenta]}</span><span class="m ${m.tipo === "abono" ? "ab" : ""}">${m.tipo === "abono" ? "+" : "−"}${fmt(m.monto).replace("−", "")}</span><button class="ed" data-id="${m.id}" aria-label="Agrupar">✏️</button><button class="x" data-id="${m.id}" aria-label="Borrar">✕</button></div>`;
   }
   return `<div class="panel"><div class="mhead"><h2>Movimientos de ${largo(mes)}</h2><button id="subirFotos">📷 Subir</button></div>
   <div class="chips">${[["todos", "Todos"], ...Object.entries(CTAS)].map(([k, n]) => `<button data-f="${k}" class="${filtro === k ? "on" : ""}">${n}</button>`).join("")}</div>
@@ -497,10 +530,100 @@ async function borrarUltimo() {
   render();
 }
 
+// ---------------------------------------------------------------- agrupaciones (ej. vacaciones)
+// Copias de movimientos en datos/grupos.json (archivo aparte: el robot del banco no lo toca).
+// Cada copia: { id, origen, grupo, nombre, monto, tipo, fecha, cuenta, detalle, foto }. Fotos en datos/fotos/.
+const RUTA_G = "datos/grupos.json";
+let G = { items: [] }, shaG = null, gSel = null, gAbierto = null, gFoto = null;
+async function leerG() {
+  const r = await gh(API + RUTA_G);
+  if (r.status === 404) { shaG = null; return { version: 1, items: [] }; }
+  if (!r.ok) throw new Error("GitHub " + r.status);
+  const j = await r.json(); shaG = j.sha; return JSON.parse(deb64(j.content));
+}
+async function cambiarG(fn, mensaje) {
+  for (let i = 0; i < 5; i++) {
+    const d = await leerG(); fn(d);
+    const r = await gh(API + RUTA_G, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: mensaje, content: a64(JSON.stringify(d, null, 1)), ...(shaG ? { sha: shaG } : {}) }) });
+    if (r.ok) { shaG = (await r.json()).content.sha; return d; }
+    if (r.status !== 409 && r.status !== 422) throw new Error("GitHub " + r.status + " al guardar");
+    await new Promise(ok => setTimeout(ok, 500));
+  }
+  throw new Error("Otro cambio al mismo tiempo; intenta de nuevo");
+}
+const grupoDe = id => G.items.find(x => x.origen === id);
+const nombresGrupos = () => [...new Set(G.items.map(x => x.grupo))].sort();
+function panelGrupos() {
+  const gs = nombresGrupos(); if (!gs.length) return "";
+  if (!gs.includes(gSel)) gSel = gs[0];
+  const its = G.items.filter(x => x.grupo === gSel).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const neto = its.reduce((s, x) => s + (x.tipo === "abono" ? -x.monto : x.monto), 0);
+  return `<div class="panel"><div class="mhead"><h2>🏷 Agrupaciones</h2></div>
+  ${gs.length > 1 ? `<div class="chips gchips">${gs.map(g => `<button data-g="${esc(g)}" class="${g === gSel ? "on" : ""}">${esc(g)}</button>`).join("")}</div>` : ""}
+  <div class="gtot"><span>${esc(gSel)} · ${its.length} mov.</span><b>${fmt(neto)}</b></div>
+  ${its.map(x => `<div class="mov"><span class="det" title="${esc(x.detalle)}">${esc(x.nombre || x.detalle)}<br><small style="color:var(--muted)">${x.fecha.slice(8)}-${x.fecha.slice(5, 7)} · ${CTAS[x.cuenta] || ""}</small></span>${x.foto ? `<button class="foto" data-f="${esc(x.foto)}" aria-label="Ver foto">📎</button>` : ""}<span class="m ${x.tipo === "abono" ? "ab" : ""}">${x.tipo === "abono" ? "+" : "−"}${fmt(x.monto).replace("−", "")}</span><button class="ed" data-g="${x.id}" aria-label="Editar">✏️</button></div>`).join("")}</div>`;
+}
+function abrirGrupo(movId, gid) {
+  const x = gid ? G.items.find(i => i.id === gid) : grupoDe(movId);
+  const m = movId ? (D.movimientos || []).find(i => i.id === movId) : (D.movimientos || []).find(i => i.id === x?.origen);
+  const base = x || { origen: movId, grupo: nombresGrupos().slice(-1)[0] || "Vacaciones", nombre: m.detalle, monto: m.monto, tipo: m.tipo, fecha: m.fecha, cuenta: m.cuenta, detalle: m.detalle };
+  gAbierto = { ...base }; gFoto = null;
+  $("gOrig").textContent = `${base.detalle} · ${fmt(base.monto)} · ${base.fecha.slice(8)}-${base.fecha.slice(5, 7)}`;
+  $("gLista").innerHTML = nombresGrupos().map(g => `<option value="${esc(g)}">`).join("");
+  $("gGrupo").value = base.grupo; $("gNombre").value = base.nombre || "";
+  $("gMonto").value = base.monto.toLocaleString("es-CL");
+  $("gArchivo").value = ""; $("gPrev").hidden = true; $("gError").textContent = "";
+  $("gQuitar").hidden = !x;
+  if (x?.foto) cargarFoto(x.foto).then(u => { $("gPrev").src = u; $("gPrev").hidden = false; }).catch(() => {});
+  $("gEd").showModal();
+}
+async function cargarFoto(ruta) {
+  const r = await gh(API + ruta, { headers: { Accept: "application/vnd.github.raw" } });
+  if (!r.ok) throw new Error("GitHub " + r.status);
+  return URL.createObjectURL(await r.blob());
+}
+async function verFoto(ruta) {
+  $("visor").hidden = false; $("visorImg").removeAttribute("src");
+  try { $("visorImg").src = await cargarFoto(ruta); } catch { $("visor").hidden = true; alert("No se pudo abrir la foto."); }
+}
+document.getElementById("visor").onclick = () => { $("visor").hidden = true; };
+document.getElementById("gArchivo").onchange = () => {
+  const f = $("gArchivo").files[0]; if (!f) return;
+  gFoto = f; $("gPrev").src = URL.createObjectURL(f); $("gPrev").hidden = false;
+};
+document.getElementById("gCancelar").onclick = () => $("gEd").close();
+document.getElementById("gQuitar").onclick = async () => {
+  if (!confirm("¿Quitar este movimiento de la agrupación?")) return;
+  try { G = await cambiarG(d => { d.items = d.items.filter(i => i.id !== gAbierto.id); }, "Caja casa: quitar de agrupación"); $("gEd").close(); render(); }
+  catch (e) { $("gError").textContent = e.message; }
+};
+document.getElementById("gForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const grupo = $("gGrupo").value.trim(), nombre = $("gNombre").value.trim();
+  const mt = $("gMonto").value.trim() === gAbierto.monto.toLocaleString("es-CL") ? gAbierto.monto : monto($("gMonto").value);
+  if (!grupo) { $("gError").textContent = "Escribe la agrupación (ej. Vacaciones)."; return; }
+  if (!(mt > 0)) { $("gError").textContent = "Revisa el monto."; return; }
+  $("gGuardar").disabled = true; $("gError").textContent = gFoto ? "Subiendo la foto…" : "Guardando…";
+  try {
+    const it = { ...gAbierto, id: gAbierto.id || "g" + Date.now().toString(36), grupo, nombre, monto: mt };
+    if (gFoto) {
+      const ruta = `datos/fotos/${it.id}-${Date.now().toString(36)}.jpg`;
+      const r = await gh(API + ruta, { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Caja casa: foto de " + grupo, content: await achicar(gFoto) }) });
+      if (!r.ok) throw new Error("No se pudo subir la foto (GitHub " + r.status + ")");
+      it.foto = ruta;
+    }
+    G = await cambiarG(d => { d.items = (d.items || []).filter(i => i.id !== it.id); d.items.push(it); }, "Caja casa: agrupación " + grupo);
+    gSel = grupo; $("gEd").close(); render();
+  } catch (e) { $("gError").textContent = e.message; }
+  finally { $("gGuardar").disabled = false; }
+});
+
 // ---------------------------------------------------------------- arranque
 const $ = id => document.getElementById(id);
 async function arrancar() {
-  try { D = (await leer()) || vacio(); render(); vigilar(); }
+  try { [D, G] = await Promise.all([leer().then(d => d || vacio()), leerG().catch(() => ({ items: [] }))]); render(); vigilar(); }
   catch (e) {
     if (e.llave) { localStorage.removeItem(LLAVE); token = null; pedirLlave("Esa llave no abre tus datos. Pégala de nuevo."); }
     else $("root").innerHTML = '<p class="cargando">No se pudo cargar: ' + esc(e.message) + '</p>';
