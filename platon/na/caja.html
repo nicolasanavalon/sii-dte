@@ -96,11 +96,11 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
 .mov{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--grid);font-size:14px}
 .mov .det{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mov .cta{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--grid);color:var(--muted);flex:none}
-.mov .cta.vista{background:#e8f6ee;color:#1f7a45}.mov .cta.wml{background:#eef1ff;color:#2346d8}.mov .cta.gaby{background:#fdeef4;color:#b0306a}
+.mov .cta.ripley{background:#f1e9fb;color:#6b2fb3}.mov .cta.vista{background:#e8f6ee;color:#1f7a45}.mov .cta.wml{background:#eef1ff;color:#2346d8}.mov .cta.gaby{background:#fdeef4;color:#b0306a}
 .mov .m{font-family:var(--mono);font-weight:600;white-space:nowrap}
 .mov .m.ab{color:var(--ok)}
 .mov .x{border:0;background:none;color:var(--faint);padding:2px 4px;font-size:15px}
-.ctas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ctas{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .ctas label{display:block;grid-template-columns:none}
 .ctas input{position:absolute;opacity:0;width:1px}
 .ctas span{display:block;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;font-weight:700;font-size:14px}
@@ -141,6 +141,7 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
       <label><input type="radio" name="cta" value="wml"><span>WML</span></label>
       <label><input type="radio" name="cta" value="gaby"><span>Gaby</span></label>
       <label><input type="radio" name="cta" value="vista"><span>Vista</span></label>
+      <label><input type="radio" name="cta" value="ripley"><span>Ripley</span></label>
     </div>
     <label class="url" id="fUrlBox" hidden>Conexión con la IA (una sola vez): pega la URL del puente de Google, la misma de Impresión en la app del taller (⚙️ Conexión → 📋 Copiar URL).
       <input id="fUrl" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false"></label>
@@ -336,8 +337,8 @@ async function pedirBanco() {
 }
 
 // ---------------------------------------------------------------- movimientos (capturas del Santander leídas por la IA)
-const CTAS = { cc: "Cuenta", vista: "Vista", wml: "WML", gaby: "Gaby" };
-const CAMPO_SALDO = { cc: "saldo_actual", vista: "vista", wml: "wml", gaby: "gaby" };
+const CTAS = { cc: "Cuenta", vista: "Vista", ripley: "Ripley", wml: "WML", gaby: "Gaby" };
+const CAMPO_SALDO = { cc: "saldo_actual", vista: "vista", ripley: "ripley", wml: "wml", gaby: "gaby" };
 let filtro = "todos";
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 function panelMovs() {
