@@ -110,7 +110,7 @@ input[type=number]{width:90px}
  <div class="kpis tres">
   <div class="kpi final"><small>Margen del mes</small><b id="dMg"></b><span>Acumulado al <span data-x="fin"></span></span></div>
   <div class="kpi final"><small>Margen en plata</small><b id="dMg$"></b><span>Venta neta − venta a costo (<span id="dCosto"></span>)</span></div>
-  <div class="kpi"><small>Venta neta</small><b id="dVenta"></b><span>Del 1 al <span data-x="fin"></span>, sin IVA</span></div>
+  <div class="kpi"><small>Inventario final</small><b id="dInv"></b><span>Al <span data-x="fin"></span> · inicial <span id="dInvIni"></span></span></div>
  </div>
  <div class="kpi"><small>Cómo se llega a la venta a costo</small>
   <ul class="cuenta">
@@ -121,7 +121,7 @@ input[type=number]{width:90px}
   </ul></div>
  <div class="kpi"><small>Margen semana a semana</small><span>Cada barra es el margen de la semana.</span><div class="leyenda"><span><i class="lp"></i>Promedio del mes <b id="dProm" style="display:inline;font:inherit;font-weight:700;color:var(--fg)"></b></span></div><div id="dGraf" class="graf"></div></div>
  <div class="table-box"><table>
-  <thead><tr><th>Semana</th><th>Venta neta</th><th class="u">Inv. inicial</th><th class="u">Compras</th><th class="u">Inv. final</th><th class="u">Colaciones</th><th class="u">Venta a costo</th><th>Margen</th><th>%</th></tr></thead>
+  <thead><tr><th>Semana</th><th class="u">Venta neta</th><th class="u">Inv. inicial</th><th class="u">Compras</th><th>Inv. final</th><th class="u">Colaciones</th><th class="u">Venta a costo</th><th>Margen</th><th>%</th></tr></thead>
   <tbody id="dFilas"></tbody>
  </table></div>
  <p class="nota">Venta a costo = inventario inicial + compras con factura − inventario final − colaciones (misma fórmula del cuadro de gestión). Margen = venta neta − venta a costo. Los inventarios usan los costos de la pestaña Inventario e incluyen los productos preparados. Venta, compras y colaciones salen del cuadro del <span data-x="env"></span>. El cuadro dice <span id="dCua"></span> de margen porque usa sus costos viejos y no suma algunos preparados. Las mermas no se restan aparte: ya están dentro de la venta a costo (es producto que salió del inventario).</p>
@@ -341,14 +341,14 @@ function dashboard(){
   const pc=v=>m(v*100,1)+'%';
   document.getElementById('dMg').textContent=pc(T.pct);
   document.getElementById('dMg$').textContent='$'+m(T.mg);
-  document.getElementById('dVenta').textContent='$'+m(T.venta);
+  document.getElementById('dInv').textContent='$'+m(T.fin);document.getElementById('dInvIni').textContent='$'+m(T.ini);
   document.getElementById('dCosto').textContent='$'+m(T.costo);
   document.getElementById('dIni').textContent='$'+m(T.ini);
   document.getElementById('dFin').textContent='$'+m(T.fin);
   document.getElementById('dCompras').textContent='$'+m(T.compras);
   document.getElementById('dCol').textContent='$'+m(T.col);
   document.getElementById('dCua').textContent=pc(DS.cuadro.pct); document.getElementById('dProm').textContent=pc(T.pct);
-  const fila=r=>`<tr${r===T?' class="tot"':''}><td class="name">${e(r.n)}</td><td>$${m(r.venta)}</td><td class="u">$${m(r.ini)}</td><td class="u">$${m(r.compras)}</td><td class="u">−$${m(r.fin)}</td><td class="u">−$${m(r.col)}</td><td class="u">$${m(r.costo)}</td><td>$${m(r.mg)}</td><td><b>${pc(r.pct)}</b></td></tr>`;
+  const fila=r=>`<tr${r===T?' class="tot"':''}><td class="name">${e(r.n)}</td><td class="u">$${m(r.venta)}</td><td class="u">$${m(r.ini)}</td><td class="u">$${m(r.compras)}</td><td>$${m(r.fin)}</td><td class="u">−$${m(r.col)}</td><td class="u">$${m(r.costo)}</td><td>$${m(r.mg)}</td><td><b>${pc(r.pct)}</b></td></tr>`;
   document.getElementById('dFilas').innerHTML=W.map(fila).join('')+fila(T);
   // barras de margen % por semana + línea del promedio del mes
   const el=document.getElementById('dGraf'), Wd=Math.max(300,el.clientWidth||600), H=200, pl=44, pr=16, pt=24, pb=30;
@@ -412,7 +412,7 @@ async function guardar(p,val){
   const id=slug(p.n); const prev=A[id];
   if(val) A[id]=val; else delete A[id];
   render();
-  if(!db){document.getElementById('estado').textContent='No se pudo guardar.';return;}
+  if(!db){document.getElementById('estado').textContent='No se pudo guardar: abre la página con tu cuenta.';return;}
   try{ const r=db.collection('asignaciones').doc(id); if(val) await r.set({...val,n:p.n,en:new Date().toISOString()}); else await r.delete(); document.getElementById('estado').textContent='Guardado ✓'; }
   catch(err){ if(prev) A[id]=prev; else delete A[id]; render(); document.getElementById('estado').textContent='No se guardó ('+(err&&err.code||'error')+').'; }
 }
