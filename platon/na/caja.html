@@ -74,6 +74,8 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
 .msg{margin:0;min-height:1em;font-size:13px;font-weight:600;color:var(--bad)}
 .cargando{padding:40px 16px;text-align:center;color:var(--muted)}
 [hidden]{display:none!important}
+.aviso-arriba{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:55;padding:14px 16px;border-radius:14px;background:#0c7a53;color:#fff;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.aviso-arriba[data-error=true]{background:#a21d27}
 /* acceso: la llave NA personal, una vez por equipo */
 .acceso{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(16,24,32,.55);backdrop-filter:blur(6px)}
 .acceso-card{width:min(380px,100%);display:grid;gap:12px;padding:22px;border-radius:16px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.25)}
@@ -131,6 +133,7 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
 </head>
 <body>
 <div id="root"><p class="cargando">Cargando…</p></div>
+<div id="avisoArriba" class="aviso-arriba" role="status" hidden></div>
 
 <dialog id="fotos">
   <form method="dialog" class="hoja" id="fotosForm" autocomplete="off">
@@ -323,15 +326,59 @@ function estadoBanco() {
   } else if (r.intento && r.ok === false) t += `<br><span class="neg">⚠️ El último intento (${cuando(r.intento)}) no pudo leer el banco.</span>`;
   return `<p class="ayuda estado">${t} · <button class="link" id="anotar">✏️ Anotar a mano</button></p>`;
 }
-let vigia = null;
+let vigia = null, avisoT = null;
+function avisoArriba(texto, error = false, ms = 0) {
+  const a = document.getElementById("avisoArriba"); a.textContent = texto; a.dataset.error = String(error); a.hidden = false;
+  clearTimeout(avisoT); if (ms) avisoT = setTimeout(() => { a.hidden = true; }, ms);
+}
 function vigilar() {
   clearTimeout(vigia);
   if (!pendiente()) return;
-  vigia = setTimeout(async () => { try { D = (await leer()) || D; } catch {} render(); vigilar(); }, 15000);
+  vigia = setTimeout(async () => {
+    try { D = (await leer()) || D; } catch {}
+    render();
+    if (!pendiente()) {          // terminó con la app abierta
+      const r = D.robot || {};
+      if (r.ok) avisoArriba("Caja casa actualizada ✓", false, 8000);
+      else if (r.intento && Date.parse(r.intento) >= Date.parse(r.pedido)) avisoArriba("No se pudo leer el banco. Intenta de nuevo más rato.", true, 10000);
+    }
+    vigilar();
+  }, 15000);
+}
+// Avisos al teléfono: la misma notificación del Flujo de caja (Web Push). El Mac la manda al terminar.
+// La suscripción de este teléfono se guarda en el repositorio privado (avisos/suscripciones.json).
+const deb64url = t => { const b = atob(t.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(t.length / 4) * 4, "=")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function suscribirAvisos(permiso) {
+  try {
+    if ((await permiso) !== "granted" || !("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+    const r = await gh(API + "avisos/vapid.json"); if (!r.ok) return false;
+    const vapid = JSON.parse(deb64((await r.json()).content));
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deb64url(vapid.publica) });
+    const js = sub.toJSON();
+    for (let i = 0; i < 4; i++) {
+      const g = await gh(API + "avisos/suscripciones.json");
+      const j = g.ok ? await g.json() : null, lista = j ? JSON.parse(deb64(j.content)) : [];
+      if (lista.some(x => x.sub.endpoint === js.endpoint)) return true;
+      lista.push({ sub: js, equipo: navigator.userAgent.slice(0, 80), fecha: new Date().toISOString() });
+      const p = await gh(API + "avisos/suscripciones.json", { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Avisos: suscribir teléfono", content: a64(JSON.stringify(lista, null, 1)), ...(j ? { sha: j.sha } : {}) }) });
+      if (p.ok) return true;
+    }
+  } catch {}
+  return false;
 }
 async function pedirBanco() {
+  // el permiso de notificaciones se pide en el mismo toque (iPhone lo exige)
+  const permiso = window.Notification ? (Notification.permission === "default" ? Notification.requestPermission() : Promise.resolve(Notification.permission)) : Promise.resolve("no");
   const b = document.getElementById("actualizar"); b.disabled = true; b.textContent = "⏳ Actualizando…";
-  try { D = await cambiar(d => { d.robot = { ...(d.robot || {}), pedido: new Date().toISOString() }; }, "Caja casa: pedir actualización al robot"); }
+  try {
+    D = await cambiar(d => { d.robot = { ...(d.robot || {}), pedido: new Date().toISOString() }; }, "Caja casa: pedir actualización al robot");
+    const conAviso = await suscribirAvisos(permiso);
+    avisoArriba(conAviso ? "Listo ✓ Tu Mac está actualizando el banco. Ya puedes cerrar la app: te aviso cuando termine."
+      : "Listo ✓ Tu Mac está actualizando el banco. Ya puedes cerrar la app y volver en unos minutos.", false, 12000);
+  }
   catch (e) { alert("No se pudo pedir la actualización: " + e.message); }
   render(); vigilar();
 }
