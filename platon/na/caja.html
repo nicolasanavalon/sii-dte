@@ -96,11 +96,11 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
 .mov{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--grid);font-size:14px}
 .mov .det{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mov .cta{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--grid);color:var(--muted);flex:none}
-.mov .cta.wml{background:#eef1ff;color:#2346d8}.mov .cta.gaby{background:#fdeef4;color:#b0306a}
+.mov .cta.vista{background:#e8f6ee;color:#1f7a45}.mov .cta.wml{background:#eef1ff;color:#2346d8}.mov .cta.gaby{background:#fdeef4;color:#b0306a}
 .mov .m{font-family:var(--mono);font-weight:600;white-space:nowrap}
 .mov .m.ab{color:var(--ok)}
 .mov .x{border:0;background:none;color:var(--faint);padding:2px 4px;font-size:15px}
-.ctas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ctas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .ctas label{display:block;grid-template-columns:none}
 .ctas input{position:absolute;opacity:0;width:1px}
 .ctas span{display:block;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;font-weight:700;font-size:14px}
@@ -140,6 +140,7 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
       <label><input type="radio" name="cta" value="cc" checked><span>Cuenta</span></label>
       <label><input type="radio" name="cta" value="wml"><span>WML</span></label>
       <label><input type="radio" name="cta" value="gaby"><span>Gaby</span></label>
+      <label><input type="radio" name="cta" value="vista"><span>Vista</span></label>
     </div>
     <label class="url" id="fUrlBox" hidden>Conexión con la IA (una sola vez): pega la URL del puente de Google, la misma de Impresión en la app del taller (⚙️ Conexión → 📋 Copiar URL).
       <input id="fUrl" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false"></label>
@@ -218,17 +219,17 @@ const hoyMes = () => { const d = new Date(); return d.getFullYear() + "-" + Stri
 const vacio = () => ({ version: 1, config: { saldo_inicial: 5600000, vacaciones: 0.15 }, periodos: {} });
 
 // ---------------------------------------------------------------- cálculo (reglas de ChatGPT)
-const CAMPOS = [["saldo_actual", "Cuenta corriente"], ["ripley", "Ripley"], ["wml", "WML"], ["gaby", "Gaby"]];
+const CAMPOS = [["saldo_actual", "Cuenta corriente"], ["vista", "Cuenta vista"], ["ripley", "Ripley"], ["wml", "WML"], ["gaby", "Gaby"]];
 // Lo que tengo (cuenta corriente) menos lo que debo (las 3 tarjetas) = disponible real.
 // Lo gastado del mes es lo que falta para llegar al presupuesto (5,6 millones).
 function calcular(p, r) {
   const si = p.saldo_inicial;
   const total_deudas = r.ripley + r.wml + r.gaby;
-  const saldo_disponible_real = r.saldo_actual - total_deudas;
-  return { ...r, saldo_inicial: si, total_deudas, saldo_disponible_real, gasto_realizado: si - saldo_disponible_real };
+  const saldo_disponible_real = r.saldo_actual + (r.vista || 0) - total_deudas;
+  return { ...r, vista: r.vista || 0, saldo_inicial: si, total_deudas, saldo_disponible_real, gasto_realizado: si - saldo_disponible_real };
 }
 // sube = bueno (+1) o malo (-1), para pintar el diferencial
-const SENTIDO = { saldo_actual: 1, ripley: -1, wml: -1, gaby: -1, total_deudas: -1, saldo_disponible_real: 1, gasto_realizado: -1 };
+const SENTIDO = { saldo_actual: 1, vista: 1, ripley: -1, wml: -1, gaby: -1, total_deudas: -1, saldo_disponible_real: 1, gasto_realizado: -1 };
 
 /** "125" → 125.000 · "1.955" → 1.955.000 · "54.000" → 54.000 · "2.018.242" → 2.018.242 */
 function monto(txt) {
@@ -266,14 +267,14 @@ function render() {
     : `<small>Vas bien: día ${dia} de ${dm} (${Math.round(ritmo * 100)}% del mes).</small>`;
   cuerpo = `
 <div class="hero"><span>Disponible real · ${largo(mes)}</span><b>${fmt(act.saldo_disponible_real)}</b>
-  <small>Cuenta corriente menos lo que debes en las tarjetas ${ant ? `· <span class="d">${fmtD(act.saldo_disponible_real - ant.saldo_disponible_real)}</span>` : ""}</small>
+  <small>Lo que tienes en las cuentas menos lo que debes en las tarjetas ${ant ? `· <span class="d">${fmtD(act.saldo_disponible_real - ant.saldo_disponible_real)}</span>` : ""}</small>
   <div class="barra"><i style="width:${(usado * 100).toFixed(1)}%"></i>${esHoy ? `<em style="left:${(ritmo * 100).toFixed(1)}%"></em>` : ""}</div>
   <small>Gastado ${fmt(act.gasto_realizado)} de ${fmt(p.saldo_inicial)} (${Math.round(usado * 100)}%)</small>${nota}</div>
 ${act.saldo_disponible_real < 0 ? `<p class="aviso">Déficit: las tarjetas superan lo que hay en la cuenta corriente.</p>` : ""}
 <div class="panel">
   <div class="fila"><span class="n">Presupuesto del mes</span><span class="v">${fmt(p.saldo_inicial)}</span><span class="d"><button class="link" id="cambiarInicial">Cambiar</button></span></div>
   <div class="tit">🏦 Lo que tengo</div>
-  ${fila("saldo_actual", "Cuenta corriente", "sub")}
+  ${fila("saldo_actual", "Cuenta corriente", "sub")}${fila("vista", "Cuenta vista", "sub")}
   <div class="tit">💳 Lo que debo (tarjetas)</div>
   ${fila("ripley", "Ripley", "sub")}${fila("wml", "WML", "sub")}${fila("gaby", "Gaby", "sub")}
   ${fila("total_deudas", "Total tarjetas", "tot")}
@@ -281,7 +282,7 @@ ${act.saldo_disponible_real < 0 ? `<p class="aviso">Déficit: las tarjetas super
   ${fila("gasto_realizado", "Gastado del mes")}
 </div>
 <div class="panel"><details><summary>Actualizaciones de ${largo(mes)} (${regs.length})</summary><ul class="regs">
-  ${regs.map((r, i) => ({ r, i, c: calcular(p, r) })).reverse().map(({ r, i, c }) => `<li><span>${r.fecha ? new Date(r.fecha).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "sin fecha"}<br><small>Cuenta ${fmt(r.saldo_actual)} · Tarjetas ${fmt(c.total_deudas)}</small></span><span class="num">${fmt(c.saldo_disponible_real)}${i === regs.length - 1 ? `<br><button class="link" id="borrarUltimo">Borrar</button>` : ""}</span></li>`).join("")}
+  ${regs.map((r, i) => ({ r, i, c: calcular(p, r) })).reverse().map(({ r, i, c }) => `<li><span>${r.fecha ? new Date(r.fecha).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "sin fecha"}<br><small>Cuenta ${fmt(r.saldo_actual)}${r.vista ? " · Vista " + fmt(r.vista) : ""} · Tarjetas ${fmt(c.total_deudas)}</small></span><span class="num">${fmt(c.saldo_disponible_real)}${i === regs.length - 1 ? `<br><button class="link" id="borrarUltimo">Borrar</button>` : ""}</span></li>`).join("")}
 </ul></details></div>`;
   }
   document.getElementById("root").innerHTML = `<div class="wrap">
@@ -335,8 +336,8 @@ async function pedirBanco() {
 }
 
 // ---------------------------------------------------------------- movimientos (capturas del Santander leídas por la IA)
-const CTAS = { cc: "Cuenta", wml: "WML", gaby: "Gaby" };
-const CAMPO_SALDO = { cc: "saldo_actual", wml: "wml", gaby: "gaby" };
+const CTAS = { cc: "Cuenta", vista: "Vista", wml: "WML", gaby: "Gaby" };
+const CAMPO_SALDO = { cc: "saldo_actual", vista: "vista", wml: "wml", gaby: "gaby" };
 let filtro = "todos";
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 function panelMovs() {
@@ -363,7 +364,7 @@ async function borrarMov(id) {
 }
 
 const IA_SISTEMA = `Eres un lector de capturas de pantalla de la app o la web del Banco Santander Chile (personas).
-La imagen muestra movimientos de una CUENTA CORRIENTE o de una TARJETA DE CRÉDITO.
+La imagen muestra movimientos de una CUENTA CORRIENTE, una CUENTA VISTA o una TARJETA DE CRÉDITO.
 Devuelve SOLO un JSON con esta forma:
 {"movimientos":[{"fecha":"AAAA-MM-DD","detalle":"texto tal como aparece","monto":12345,"tipo":"cargo"|"abono","pendiente":false}],
  "saldo":{"valor":123456,"que":"texto de la etiqueta"} o null}
@@ -374,7 +375,7 @@ Reglas:
 - "tipo": "cargo" si es un gasto, compra, giro, pago hecho o transferencia enviada (suele salir con signo menos o en rojo); "abono" si entra plata (depósito, transferencia recibida, pago a la tarjeta, devolución).
 - Fechas: usa el año de HOY que te doy. "Hoy" y "Ayer" se resuelven con esa fecha. Si una fecha sin año quedaría en el futuro, es del año anterior.
 - "pendiente": true si la fila dice pendiente, en proceso o por confirmar.
-- "saldo": en cuenta corriente, el "Saldo disponible". En tarjeta de crédito, lo que se debe en pesos ("Cupo utilizado", "Deuda total", "Monto utilizado"). Si no aparece, null.
+- "saldo": en cuenta corriente o cuenta vista, el "Saldo disponible". En tarjeta de crédito, lo que se debe en pesos ("Cupo utilizado", "Deuda total", "Monto utilizado"). Si no aparece, null.
 - Si la imagen no es de movimientos bancarios, devuelve {"movimientos":[],"saldo":null,"error":"no es una captura de movimientos"}.`;
 const hoyISO = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 async function achicar(file) {
@@ -470,7 +471,7 @@ function abrirFotos() {
         d.movimientos = (d.movimientos || []).concat(aun.map(m => ({ id: crypto.randomUUID().slice(0, 12), cuenta, fecha: m.fecha, detalle: m.detalle, monto: m.monto, tipo: m.tipo, pendiente: m.pendiente || undefined, orden: m.orden, cargado: ahora })));
         if (conSaldo) {
           const mm = hoyMes(), per = d.periodos[mm] = d.periodos[mm] || { saldo_inicial: d.config.saldo_inicial, vacaciones: d.config.vacaciones, registros: [] };
-          const base = ultimoRegistro(d) || { saldo_actual: 0, ripley: 0, wml: 0, gaby: 0 };
+          const base = ultimoRegistro(d) || { saldo_actual: 0, vista: 0, ripley: 0, wml: 0, gaby: 0 };
           per.registros.push({ ...base, fecha: ahora, [CAMPO_SALDO[cuenta]]: saldo.valor, fuente: "foto " + CTAS[cuenta] });
         }
       }, `Caja casa: ${nuevos.length} movimientos ${CTAS[cuenta]}`);
