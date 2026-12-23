@@ -1811,6 +1811,29 @@ def _flujo_privado(token, cuerpo):
     return 409
 
 
+_FAC_PEND = {"t": 0, "v": None}
+
+
+def facturas_al_flujo():
+    """Cada 3 minutos recalcula las facturas pendientes del mes (sin estado y con pago este mes) y, si cambió,
+    las deja en el Flujo de caja. Así sigue al módulo Facturas: cambios de estado hechos a mano y facturas nuevas
+    que traen los procesos automáticos, sin esperar el correo de caja."""
+    token = env("FLUJO_DATOS_TOKEN")
+    if not token or time.time() - _FAC_PEND["t"] < 180:
+        return False
+    _FAC_PEND["t"] = time.time()
+    hoy = datetime.now(TZ)
+    valor = facturas_pendientes(hoy.year, hoy.month)
+    if valor == _FAC_PEND["v"]:
+        return False
+    codigo = _flujo_privado(token, {"mes": f"{hoy.year:04d}-{hoy.month:02d}", "facturas_pendiente": valor})
+    if codigo in (200, 201):
+        if _FAC_PEND["v"] is not None:
+            print("Facturas pendientes: cambió el monto; Flujo de caja al día.")
+        _FAC_PEND["v"] = valor
+    return False
+
+
 def _enviar_flujo(url, token, cuerpo):
     """Manda a la app nueva (repositorio privado) y, mientras siga configurada, también a la de ChatGPT."""
     privado = env("FLUJO_DATOS_TOKEN")
@@ -2728,6 +2751,10 @@ def una_vuelta(estado, clave, rapido):
             estado["_cambio_otro"] = True
     except Exception as e:
         print(f"::warning::Stock: {str(e)[:200]}")
+    try:
+        facturas_al_flujo()
+    except Exception as e:
+        print(f"::warning::Facturas pendientes: {str(e)[:200]}")
     try:
         if cuadro_a_privado(estado, clave):
             estado["_cambio_otro"] = True
