@@ -210,6 +210,45 @@ class Zoho:
         data = d.get("data") or {}
         return [a for a in (data.get("inline") or []) if isinstance(a, dict) and a.get("attachmentId")] if isinstance(data, dict) else []
 
+    def original(self, account_id, folder_id, message_id):
+        """El correo ORIGINAL completo (MIME: cabeceras, texto y adjuntos), sin límite de tamaño. Para archivarlo."""
+        rutas = [f"/accounts/{account_id}/messages/{message_id}/originalmessage",
+                 f"/accounts/{account_id}/folders/{folder_id}/messages/{message_id}/originalmessage"]
+        ultimo = None
+        for ruta in rutas:
+            for intento in range(4):
+                req = urllib.request.Request(f"{self.base}{ruta}", headers={"Authorization": f"Zoho-oauthtoken {self._access()}"})
+                try:
+                    with urllib.request.urlopen(req, timeout=180) as r:
+                        datos, tipo = r.read(), r.headers.get("Content-Type", "")
+                    break
+                except urllib.error.HTTPError as e:
+                    ultimo = f"Error {e.code} en originalmessage"
+                    if e.code in (429, 500, 502, 503, 504) and intento < 3:
+                        time.sleep(2 ** intento * 5)
+                        continue
+                    datos = None
+                    break
+                except urllib.error.URLError:
+                    if intento < 3:
+                        time.sleep(2 ** intento * 5)
+                        continue
+                    raise
+            if datos is None:
+                continue
+            if "json" in tipo or datos[:1] == b"{":
+                try:
+                    d = json.loads(datos)
+                    c = (d.get("data") or {}).get("content") if isinstance(d.get("data"), dict) else d.get("data")
+                    if isinstance(c, str) and c:
+                        return c.encode("utf-8", "surrogateescape")
+                except Exception:
+                    pass
+                ultimo = "Zoho no entregó el original"
+                continue
+            return datos
+        raise ZohoError(ultimo or "Zoho no entregó el original")
+
     def descargar_adjunto(self, account_id, folder_id, message_id, attachment_id):
         return self.get(f"/accounts/{account_id}/folders/{folder_id}/messages/{message_id}/attachments/{attachment_id}",
                         _crudo=True)

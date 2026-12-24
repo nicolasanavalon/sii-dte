@@ -2116,6 +2116,8 @@ def avanzar_historial(estado, hasta, max_paginas=8):
         while pos < len(uids) and time.time() < hasta:
             for gid, th, enviado, ms, h in g.cabeceras(carpeta, uids[pos:pos + 300]):
                 import gmail as G
+                if gid in movidos()["g"]:
+                    continue                  # correo de Gary archivado en Gmail: ya está en el índice como de Gary
                 H.agregar({"i": "g" + gid, "a": acc, "c": correo, "f": carpeta, "fn": "Gmail", "e": 1 if enviado else 0,
                            "t": G.fecha_ms(h, ms), "de": G._dec(h["From"]), "dn": "", "pa": G._dec(h["To"]),
                            "cc": G._dec(h["Cc"]), "s": G._dec(h["Subject"]), "r": "", "j": 0, "th": th})
@@ -2477,7 +2479,16 @@ def buscar_en_casillas(estado, q, pid):
             g._sel(carpeta)
             typ, datos = g.conexion().uid("search", None, "X-GM-RAW", '"' + q.replace('"', " ") + '"')
             uids = (datos[0] or b"").split()[-300:]
+            import historial as H
             for gid, th, enviado, ms, msg in g.cabeceras(carpeta, [u.decode() for u in uids]):
+                zid = movidos()["g"].get(gid)
+                if zid:                       # archivado de Gary: se muestra como el correo de Gary de siempre
+                    e = H.HIST.get(zid)
+                    if e and not any(x["i"] == zid for x in res):
+                        res.append({"i": zid, "a": e["a"], "c": e["c"], "f": e["f"], "t": e.get("t", ms), "de": e.get("de", "")[:200],
+                                    "dn": e.get("dn", "")[:80], "pa": e.get("pa", "")[:200], "s": e.get("s", "")[:200],
+                                    "r": e.get("r", "")[:220], "j": bool(e.get("j"))})
+                    continue
                 de = G.direcciones(msg["From"]) or [("", "")]
                 res.append({"i": "g" + gid, "a": "gmail:" + correo, "c": correo, "f": carpeta, "t": ms, "e": enviado,
                             "de": de[0][1], "dn": de[0][0][:80], "pa": ", ".join(a for _, a in G.direcciones(msg["To"]))[:200],
@@ -2489,6 +2500,42 @@ def buscar_en_casillas(estado, q, pid):
     for k in sorted(b, key=lambda k: b[k]["t"])[:-5]:
         b.pop(k)
     print(f"Búsqueda completa: {len(res)} correos encontrados" + (f" ({'; '.join(errores)})" if errores else "") + ".")
+
+
+_MOVIDOS = {"t": 0, "z": {}, "g": {}}
+
+
+def movidos():
+    """Correos de Gary archivados en Gmail por mover.py (rama correo-movidos, cifrado): {"z": {id Zoho: {...}},
+    "g": {id Gmail: id Zoho}}. Con esto se siguen viendo en la casilla Gary aunque ya no estén en Zoho."""
+    if time.time() - _MOVIDOS["t"] < 600:
+        return _MOVIDOS
+    _MOVIDOS["t"] = time.time()
+    repo, token = env("GITHUB_REPOSITORY") or "nicolasanavalon/sii-dte", env("GH_TOKEN_ENVIO") or env("GITHUB_TOKEN")
+    try:
+        h = {"Accept": "application/vnd.github.raw"}
+        if token:
+            h["Authorization"] = "Bearer " + token
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/contents/movidos.json?ref=correo-movidos", headers=h)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            mapa = cripto.descifrar(json.loads(r.read()), env("CORREO_CLAVE"))
+        _MOVIDOS["z"], _MOVIDOS["g"] = mapa, {str(v["g"]): k for k, v in mapa.items()}
+        try:
+            import archivo as A
+            A.MOVIDOS = mapa
+        except Exception:
+            pass
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            print(f"::warning::No pude leer la lista de correos archivados en Gmail (HTTP {e.code}).")
+    except Exception as e:
+        print(f"::warning::No pude leer la lista de correos archivados en Gmail ({type(e).__name__}).")
+    return _MOVIDOS
+
+
+def _gmail():
+    import gmail as G
+    return _ZOHO.get("gmail") or _ZOHO.setdefault("gmail", G.Gmail(env("GMAIL_CORREO").lower(), env("GMAIL_CLAVE")))
 
 
 def traer_pedidos(estado, ids):
@@ -2517,7 +2564,15 @@ def traer_pedidos(estado, ids):
             hechos += 1
             continue
         try:
-            if e["a"].startswith("gmail:"):
+            mv = None if e["a"].startswith("gmail:") else movidos()["z"].get(i)
+            if mv:
+                # Archivado en Gmail: se abre desde ahí, pero queda en la casilla Gary con su id de siempre.
+                gid = str(mv["g"])
+                m = construir_gmail(_gmail().mensaje_todos(gid), e["a"], e["c"], e["f"], bool(e["e"]), gid, e["th"], e["t"], estado)
+                estado["mensajes"].pop("g" + gid, None)
+                m["id"] = i
+                estado["mensajes"][i] = m
+            elif e["a"].startswith("gmail:"):
                 g = _ZOHO.get("gmail")
                 m = construir_gmail(g.mensaje_por_id(e["i"][1:]), e["a"], e["c"], e["f"], bool(e["e"]), e["i"][1:], e["th"], e["t"], estado)
             else:
@@ -2943,6 +2998,7 @@ def archivar(clave, minutos):
         try:
             # Solo BAJAR (texto y texto de adjuntos) todos los correos: así se puede buscar y abrir cualquiera.
             # Sin resúmenes de la IA (no se usan).
+            movidos()
             hechos += A.descargar(H.HIST, set(estado["mensajes"]), CUENTAS_Z, gmails, hasta=time.time() + 240, maximo=6000)
         except Exception as e:
             print(f"::warning::Archivo: {str(e)[:200]}")
