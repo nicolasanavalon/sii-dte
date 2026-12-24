@@ -159,12 +159,16 @@ dialog::backdrop{background:rgba(16,24,32,.45)}
 
 <dialog id="gEd">
   <form method="dialog" class="hoja" id="gForm" autocomplete="off">
-    <h3>✏️ Agrupar movimiento</h3>
+    <h3 id="gTit">✏️ Agrupar movimiento</h3>
     <p class="orig" id="gOrig"></p>
     <label class="txt">Agrupación<input id="gGrupo" list="gLista" placeholder="Ej: Vacaciones"></label>
     <datalist id="gLista"></datalist>
     <label class="txt">Nombre<input id="gNombre" placeholder="Ej: Hotel Pucón"></label>
     <label>Monto<input id="gMonto" inputmode="decimal"></label>
+    <div id="gManual" style="display:grid;gap:10px">
+      <label>Fecha<input id="gFecha" type="date"></label>
+      <label>Pagado con<select id="gMedio" style="font:inherit;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="otra">Otra tarjeta</option><option value="otro">Otro</option></select></label>
+    </div>
     <div class="gfoto"><label class="file" style="flex:1">📎 Foto o boleta<input type="file" id="gArchivo" accept="image/*"></label><img id="gPrev" hidden alt=""></div>
     <p class="msg" id="gError"></p>
     <div class="botones"><button type="button" id="gQuitar">Quitar</button><button type="button" id="gCancelar">Cancelar</button><button type="submit" class="primary" id="gGuardar">Guardar</button></div>
@@ -308,6 +312,7 @@ ${panelMovs()}
   document.querySelectorAll(".mov .x[data-id]").forEach(b => b.onclick = () => borrarMov(b.dataset.id));
   document.querySelectorAll(".mov .ed[data-id]").forEach(b => b.onclick = () => abrirGrupo(b.dataset.id));
   document.querySelectorAll(".mov .ed[data-g]").forEach(b => b.onclick = () => abrirGrupo(null, b.dataset.g));
+  if ($("gAgregar")) $("gAgregar").onclick = () => abrirGrupo(null, null, $("gAgregar").dataset.g);
   document.querySelectorAll(".mov .foto").forEach(b => b.onclick = () => verFoto(b.dataset.f));
 }
 
@@ -607,19 +612,26 @@ const nombresGrupos = () => [...new Set(G.items.map(x => x.grupo))].sort();
 function vistaGrupo(g) {
   const its = G.items.filter(x => x.grupo === g).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const neto = its.reduce((s, x) => s + (x.tipo === "abono" ? -x.monto : x.monto), 0);
-  return `<div class="gtot"><span>${esc(g)} · ${its.length} mov.</span><b>${fmt(neto)}</b></div>
-  ${its.map(x => `<div class="mov"><span class="det" title="${esc(x.detalle)}">${esc(x.nombre || x.detalle)}<br><small style="color:var(--muted)">${x.fecha.slice(8)}-${x.fecha.slice(5, 7)} · ${CTAS[x.cuenta] || ""}</small></span>${x.foto ? `<button class="foto" data-f="${esc(x.foto)}" aria-label="Ver foto">📎</button>` : ""}<span class="m ${x.tipo === "abono" ? "ab" : ""}">${x.tipo === "abono" ? "+" : "−"}${fmt(x.monto).replace("−", "")}</span><button class="ed" data-g="${x.id}" aria-label="Editar">✏️</button></div>`).join("") || '<p class="vacio">Sin movimientos en esta agrupación.</p>'}`;
+  return `<div class="gtot"><span>${esc(g)} · ${its.length} mov. · <button class="link" id="gAgregar" data-g="${esc(g)}">＋ Agregar pago</button></span><b>${fmt(neto)}</b></div>
+  ${its.map(x => `<div class="mov"><span class="det" title="${esc(x.detalle)}">${esc(x.nombre || x.detalle)}<br><small style="color:var(--muted)">${x.fecha.slice(8)}-${x.fecha.slice(5, 7)} · ${CTAS[x.cuenta] || MEDIOS[x.cuenta] || ""}${x.manual ? " · a mano" : ""}</small></span>${x.foto ? `<button class="foto" data-f="${esc(x.foto)}" aria-label="Ver foto">📎</button>` : ""}<span class="m ${x.tipo === "abono" ? "ab" : ""}">${x.tipo === "abono" ? "+" : "−"}${fmt(x.monto).replace("−", "")}</span><button class="ed" data-g="${x.id}" aria-label="Editar">✏️</button></div>`).join("") || '<p class="vacio">Sin movimientos en esta agrupación.</p>'}`;
 }
 
-function abrirGrupo(movId, gid) {
-  const x = gid ? G.items.find(i => i.id === gid) : grupoDe(movId);
+// Pagos a mano (efectivo, transferencia, otra tarjeta…): van solo a la agrupación, no a los movimientos del banco.
+const MEDIOS = { efectivo: "Efectivo", transferencia: "Transferencia", otra: "Otra tarjeta", otro: "Otro" };
+function abrirGrupo(movId, gid, nuevoEn) {
+  const x = gid ? G.items.find(i => i.id === gid) : nuevoEn ? null : grupoDe(movId);
   const m = movId ? (D.movimientos || []).find(i => i.id === movId) : (D.movimientos || []).find(i => i.id === x?.origen);
-  const base = x || { origen: movId, grupo: nombresGrupos().slice(-1)[0] || "Vacaciones", nombre: m.detalle, monto: m.monto, tipo: m.tipo, fecha: m.fecha, cuenta: m.cuenta, detalle: m.detalle };
+  const base = x || (nuevoEn ? { origen: null, manual: true, grupo: nuevoEn, nombre: "", monto: 0, tipo: "cargo", fecha: hoyISO(), cuenta: "efectivo", detalle: "Pago a mano" }
+    : { origen: movId, grupo: nombresGrupos().slice(-1)[0] || "Vacaciones", nombre: m.detalle, monto: m.monto, tipo: m.tipo, fecha: m.fecha, cuenta: m.cuenta, detalle: m.detalle });
   gAbierto = { ...base }; gFoto = null;
+  const manual = !!base.manual;
+  $("gManual").hidden = !manual; $("gOrig").hidden = manual;
+  $("gTit").textContent = manual ? (x ? "✏️ Pago a mano" : "＋ Agregar pago") : "✏️ Agrupar movimiento";
+  if (manual) { $("gFecha").value = base.fecha; $("gMedio").value = MEDIOS[base.cuenta] ? base.cuenta : "otro"; }
   $("gOrig").textContent = `${base.detalle} · ${fmt(base.monto)} · ${base.fecha.slice(8)}-${base.fecha.slice(5, 7)}`;
   $("gLista").innerHTML = nombresGrupos().map(g => `<option value="${esc(g)}">`).join("");
   $("gGrupo").value = base.grupo; $("gNombre").value = base.nombre || "";
-  $("gMonto").value = base.monto.toLocaleString("es-CL");
+  $("gMonto").value = base.monto ? base.monto.toLocaleString("es-CL") : "";
   $("gArchivo").value = ""; $("gPrev").hidden = true; $("gError").textContent = "";
   $("gQuitar").hidden = !x;
   if (x?.foto) cargarFoto(x.foto).then(u => { $("gPrev").src = u; $("gPrev").hidden = false; }).catch(() => {});
@@ -653,7 +665,10 @@ document.getElementById("gForm").addEventListener("submit", async ev => {
   if (!(mt > 0)) { $("gError").textContent = "Revisa el monto."; return; }
   $("gGuardar").disabled = true; $("gError").textContent = gFoto ? "Subiendo la foto…" : "Guardando…";
   try {
-    const it = { ...gAbierto, id: gAbierto.id || "g" + Date.now().toString(36), grupo, nombre, monto: mt };
+    if (gAbierto.manual && !nombre) throw new Error("Escribe el nombre del pago.");
+    if (gAbierto.manual && !$("gFecha").value) throw new Error("Elige la fecha.");
+    const it = { ...gAbierto, id: gAbierto.id || "g" + Date.now().toString(36), grupo, nombre, monto: mt,
+      ...(gAbierto.manual ? { fecha: $("gFecha").value, cuenta: $("gMedio").value } : {}) };
     if (gFoto) {
       const ruta = `datos/fotos/${it.id}-${Date.now().toString(36)}.jpg`;
       const r = await gh(API + ruta, { method: "PUT", headers: { "Content-Type": "application/json" },
