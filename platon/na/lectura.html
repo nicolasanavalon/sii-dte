@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3eee2">
+<title>Lectura</title>
+<style>
+/* Lector de EPUB estilo Kindle: colores que no encandilan. Los libros quedan SOLO en este teléfono (IndexedDB). */
+:root{--bg:#f3eee2;--fg:#2c2924;--muted:#857d6e;--line:#e2dacb;--card:#faf6ec;--acc:#8a5a00}
+html[data-tema="sepia"]{--bg:#ead9b8;--fg:#3b2f1e;--muted:#7d6a4c;--line:#d8c39c;--card:#f1e3c6;--acc:#7a4f10}
+html[data-tema="noche"]{--bg:#121110;--fg:#b8975e;--muted:#6f6450;--line:#2a2621;--card:#1a1816;--acc:#c8a36a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:Georgia,"Iowan Old Style","Palatino",serif;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) 18px 110px}
+.eyebrow{font:600 12px/1 -apple-system,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:34px;margin:6px 0 4px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--muted);font:14px/1.4 -apple-system,system-ui,sans-serif;margin:0 0 18px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 14px;font:600 15px -apple-system,system-ui,sans-serif;cursor:pointer}
+.btn.pri{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.libros{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:18px;margin-top:18px}
+.libro{background:none;border:0;padding:0;text-align:left;cursor:pointer;position:relative}
+.tapa{aspect-ratio:2/3;width:100%;border-radius:6px;background:var(--card);border:1px solid var(--line);object-fit:cover;display:flex;align-items:center;justify-content:center;padding:10px;text-align:center;font-size:14px;color:var(--muted);overflow:hidden}
+html[data-tema="noche"] img.tapa{filter:brightness(.55) sepia(.3)}
+.libro b{display:block;font-size:14px;line-height:1.25;margin-top:8px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.libro small{color:var(--muted);font:12px -apple-system,system-ui,sans-serif}
+.barra{height:3px;background:var(--line);border-radius:2px;margin-top:5px;overflow:hidden}.barra i{display:block;height:100%;background:var(--acc)}
+.quitar{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.45);color:#fff;border:0;border-radius:50%;width:26px;height:26px;font-size:14px;display:none}
+.editando .quitar{display:block}
+.vacio{border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--muted);font:15px/1.5 -apple-system,system-ui,sans-serif}
+.temas{display:flex;gap:8px;margin-top:16px;font:14px -apple-system,system-ui,sans-serif}
+.temas button{flex:1;border-radius:10px;padding:9px;border:1px solid var(--line);cursor:pointer}
+.temas [data-t="papel"]{background:#f3eee2;color:#2c2924}.temas [data-t="sepia"]{background:#ead9b8;color:#3b2f1e}.temas [data-t="noche"]{background:#121110;color:#b8975e}
+.temas button.on{outline:2px solid var(--acc);outline-offset:1px}
+/* Lector */
+#lector{position:fixed;inset:0;background:var(--bg);display:none;z-index:10}
+#lector.abierto{display:block}
+#visor{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 34px);bottom:96px;padding:0 6px}
+.zona{position:absolute;top:calc(env(safe-area-inset-top) + 34px);bottom:96px;z-index:3}
+#zIzq{left:0;width:30%}#zDer{right:0;width:30%}#zMed{left:30%;right:30%}
+.cab,.pie{position:absolute;left:0;right:0;z-index:4;font:12px -apple-system,system-ui,sans-serif;color:var(--muted);padding:0 18px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.cab{top:calc(env(safe-area-inset-top) + 8px);height:22px}.pie{bottom:74px;height:18px}
+.cab span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:70%}
+#menu{position:absolute;left:0;right:0;top:0;z-index:6;background:var(--card);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 10px) 14px 12px;display:none;box-shadow:0 6px 24px rgba(0,0,0,.12)}
+#menu.ver{display:block}
+#menu .fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;font:14px -apple-system,system-ui,sans-serif}
+#menu .fila .btn{padding:8px 11px;font-size:14px}
+#menu input[type=range]{flex:1;accent-color:var(--acc)}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);width:min(92vw,520px);max-height:75vh;padding:0}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog h3{margin:0;padding:16px 18px 10px;font-size:18px}
+.toc{overflow:auto;max-height:58vh;padding:0 8px 10px}
+.toc button{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:12px 10px;font:15px/1.3 Georgia,serif;cursor:pointer}
+.toc button.sub2{padding-left:26px;font-size:14px;color:var(--muted)}
+.toc button.aqui{color:var(--acc);font-weight:700}
+.dpie{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px 14px}
+#cargando{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.25);z-index:20;font:600 15px -apple-system,system-ui,sans-serif}
+#cargando.ver{display:flex}#cargando div{background:var(--card);padding:16px 20px;border-radius:12px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap" id="biblio">
+  <div class="eyebrow">NA · Lectura</div>
+  <h1>Mis libros</h1>
+  <p class="sub">Los libros quedan guardados solo en este iPhone.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <label class="btn pri">＋ Cargar EPUB<input id="archivo" type="file" accept=".epub,application/epub+zip" multiple hidden></label>
+    <button class="btn" id="editar">Quitar libros</button>
+  </div>
+  <div class="temas" id="temasBib"></div>
+  <div class="libros" id="libros"></div>
+  <p class="sub" style="margin-top:28px">Para leer de noche, combínalo con el iPhone: Ajustes → Accesibilidad → Pantalla y tamaño de texto → <b>Reducir punto blanco</b>.</p>
+</div>
+
+<div id="lector">
+  <div class="cab"><span id="tit"></span><span id="cap"></span></div>
+  <div id="visor"></div>
+  <div class="zona" id="zIzq"></div><div class="zona" id="zMed"></div><div class="zona" id="zDer"></div>
+  <div class="pie"><span id="pag"></span><span id="pct"></span></div>
+  <div id="menu">
+    <div class="fila">
+      <button class="btn" id="volver">← Biblioteca</button>
+      <button class="btn" id="bCap">☰ Capítulos</button>
+      <button class="btn" id="bIr">Ir a %</button>
+    </div>
+    <div class="fila">Letra <button class="btn" id="aMenos">A−</button><button class="btn" id="aMas">A+</button>
+      <span style="margin-left:6px">Interlineado</span><input type="range" id="interl" min="1.3" max="2.1" step="0.1"></div>
+    <div class="temas" id="temasLec"></div>
+  </div>
+</div>
+
+<dialog id="dCap"><h3>Capítulos</h3><div class="toc" id="toc"></div><div class="dpie"><button class="btn" onclick="this.closest('dialog').close()">Cerrar</button></div></dialog>
+<dialog id="dIr"><h3>Ir a una parte del libro</h3>
+  <div style="padding:6px 18px"><input type="range" id="irRango" min="0" max="100" step="1" style="width:100%;accent-color:var(--acc)"><p style="text-align:center;font-size:22px;margin:6px 0" id="irVal">0%</p>
+  <p class="sub" id="irNota" style="margin:0"></p></div>
+  <div class="dpie"><button class="btn" onclick="this.closest('dialog').close()">Cancelar</button><button class="btn pri" id="irOk">Ir</button></div></dialog>
+<div id="cargando"><div id="cargandoTxt">Abriendo…</div></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/epub.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const AJ = "na.lectura.ajustes.v1";
+let aj = Object.assign({ tema: "papel", letra: 108, interl: 1.6 }, JSON.parse(localStorage.getItem(AJ) || "{}"));
+const guardarAj = () => localStorage.setItem(AJ, JSON.stringify(aj));
+const TEMAS = {
+  papel: { bg: "#f3eee2", fg: "#2c2924" },
+  sepia: { bg: "#ead9b8", fg: "#3b2f1e" },
+  noche: { bg: "#121110", fg: "#b8975e" },
+};
+
+// ---------- almacenamiento local (IndexedDB) ----------
+let _db;
+function db() {
+  return _db || (_db = new Promise((ok, mal) => {
+    const r = indexedDB.open("na-lectura", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("libros", { keyPath: "id" });
+    r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
+  }));
+}
+async function tx(modo, fn) {
+  const d = await db();
+  return new Promise((ok, mal) => {
+    const t = d.transaction("libros", modo), s = t.objectStore("libros");
+    const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => mal(t.error);
+  });
+}
+const todos = () => tx("readonly", (s) => s.getAll());
+const uno = (id) => tx("readonly", (s) => s.get(id));
+const guardar = (l) => tx("readwrite", (s) => s.put(l));
+const borrar = (id) => tx("readwrite", (s) => s.delete(id));
+async function actualizar(id, cambios) { const l = await uno(id); if (l) await guardar(Object.assign(l, cambios)); }
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
+
+// ---------- temas ----------
+function pintarTemas(cont) {
+  cont.innerHTML = Object.keys(TEMAS).map((t) => `<button data-t="${t}" class="${aj.tema === t ? "on" : ""}">${{ papel: "Papel", sepia: "Sepia", noche: "Noche" }[t]}</button>`).join("");
+  cont.querySelectorAll("button").forEach((b) => b.onclick = () => { aj.tema = b.dataset.t; guardarAj(); aplicarTema(); });
+}
+function aplicarTema() {
+  document.documentElement.dataset.tema = aj.tema;
+  document.querySelector('meta[name="theme-color"]').content = TEMAS[aj.tema].bg;
+  pintarTemas($("temasBib")); pintarTemas($("temasLec"));
+  if (rend) estiloLibro();
+}
+
+// ---------- biblioteca ----------
+const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let editando = false;
+async function pintarBiblio() {
+  const ls = (await todos()).sort((a, b) => (b.leido || b.creado) - (a.leido || a.creado));
+  $("libros").classList.toggle("editando", editando);
+  $("libros").innerHTML = ls.length ? ls.map((l) => `<div class="libro" data-id="${l.id}" role="button" tabindex="0">
+      ${l.portada ? `<img class="tapa" src="${URL.createObjectURL(l.portada)}" alt="">` : `<div class="tapa">${esc(l.titulo)}</div>`}
+      <button class="quitar" data-q="${l.id}" aria-label="Quitar">✕</button>
+      <b>${esc(l.titulo)}</b><small>${esc(l.autor || "")}${l.pct != null ? ` · ${Math.round(l.pct * 100)}%` : ""}</small>
+      <div class="barra"><i style="width:${Math.round((l.pct || 0) * 100)}%"></i></div></div>`).join("")
+    : `<div class="vacio" style="grid-column:1/-1">Aún no hay libros.<br>Toca <b>＋ Cargar EPUB</b> y elige uno desde Archivos.</div>`;
+  $("libros").querySelectorAll(".libro").forEach((el) => el.onclick = (e) => {
+    if (e.target.dataset.q) { if (confirm("¿Quitar este libro del iPhone?")) borrar(e.target.dataset.q).then(pintarBiblio); return; }
+    if (!editando) abrir(el.dataset.id);
+  });
+}
+$("editar").onclick = () => { editando = !editando; $("editar").textContent = editando ? "Listo" : "Quitar libros"; pintarBiblio(); };
+$("archivo").onchange = async (e) => {
+  const fs = [...e.target.files]; e.target.value = "";
+  for (const f of fs) {
+    cargando("Guardando " + f.name + "…");
+    try {
+      const datos = await f.arrayBuffer();
+      const b = ePub(datos);
+      const meta = await b.loaded.metadata;
+      let portada = null;
+      try { const u = await b.coverUrl(); if (u) portada = await (await fetch(u)).blob(); } catch (_) {}
+      try { await b.ready; } catch (_) {}
+      b.destroy();
+      await guardar({ id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titulo: meta.title || f.name.replace(/\.epub$/i, ""),
+        autor: meta.creator || "", datos, portada, creado: Date.now(), cfi: null, pct: 0 });
+    } catch (err) { alert("No pude abrir " + f.name + ": " + (err.message || err)); }
+  }
+  cargando(); pintarBiblio();
+};
+function cargando(t) { $("cargando").classList.toggle("ver", !!t); if (t) $("cargandoTxt").textContent = t; }
+
+// ---------- lector ----------
+let libro = null, rend = null, actual = null, toc = [];
+function estiloLibro() {
+  const t = TEMAS[aj.tema];
+  rend.themes.default({
+    "html, body": { background: t.bg + " !important", color: t.fg + " !important" },
+    "body": { "font-family": 'Georgia, "Iowan Old Style", Palatino, serif !important', "line-height": aj.interl + " !important",
+      "-webkit-hyphens": "auto", hyphens: "auto", "text-align": "justify" },
+    "p, li, div, span, blockquote": { color: t.fg + " !important", "line-height": aj.interl + " !important" },
+    "a": { color: t.fg + " !important" },
+    "img": { "max-width": "100% !important", filter: aj.tema === "noche" ? "brightness(.6) sepia(.25)" : "none" },
+  });
+  rend.themes.fontSize(aj.letra + "%");
+}
+async function abrir(id) {
+  cargando("Abriendo…");
+  try {
+    actual = await uno(id);
+    libro = ePub(actual.datos);
+    $("lector").classList.add("abierto"); $("menu").classList.remove("ver");
+    rend = libro.renderTo("visor", { width: "100%", height: "100%", flow: "paginated", spread: "none", allowScriptedContent: false });
+    estiloLibro();
+    $("tit").textContent = actual.titulo;
+    await rend.display(actual.cfi || undefined);
+    rend.on("relocated", alMoverse);
+    rend.on("keyup", teclas);
+    toc = (await libro.loaded.navigation).toc || [];
+    // Posiciones para el % (se calculan una vez por libro y quedan guardadas)
+    if (actual.locs) { libro.locations.load(actual.locs); alMoverse(rend.currentLocation()); }
+    else libro.ready.then(() => libro.locations.generate(1200)).then(() => {
+      actualizar(actual.id, { locs: libro.locations.save() }); alMoverse(rend.currentLocation());
+    }).catch(() => {});
+    actualizar(id, { leido: Date.now() });
+  } catch (e) { alert("No pude abrir el libro: " + (e.message || e)); cerrar(); }
+  cargando();
+}
+function capituloDe(href) {
+  const base = (href || "").split("#")[0];
+  let r = null;
+  const rec = (lista) => lista.forEach((c) => { if (base && (c.href || "").split("#")[0] === base) r = r || c; if (c.subitems) rec(c.subitems); });
+  rec(toc); return r;
+}
+let guardarT = null;
+function alMoverse(loc) {
+  if (!loc || !loc.start) return;
+  const cap = capituloDe(loc.start.href);
+  $("cap").textContent = cap ? cap.label.trim() : "";
+  const d = loc.start.displayed;
+  $("pag").textContent = d && d.total ? `Pág. ${d.page} de ${d.total} del capítulo` : "";
+  let pct = null;
+  if (libro.locations.length()) { pct = libro.locations.percentageFromCfi(loc.start.cfi); $("pct").textContent = Math.round(pct * 100) + "%"; }
+  clearTimeout(guardarT);
+  guardarT = setTimeout(() => actualizar(actual.id, Object.assign({ cfi: loc.start.cfi, leido: Date.now() }, pct != null ? { pct } : {})), 400);
+}
+function cerrar() {
+  if (rend) { try { rend.destroy(); } catch (_) {} } if (libro) { try { libro.destroy(); } catch (_) {} }
+  rend = libro = null; $("visor").innerHTML = ""; $("lector").classList.remove("abierto"); $("menu").classList.remove("ver"); pintarBiblio();
+}
+const sig = () => rend && rend.next(), ant = () => rend && rend.prev();
+function teclas(e) { if (e.key === "ArrowRight") sig(); if (e.key === "ArrowLeft") ant(); }
+document.addEventListener("keyup", teclas);
+// Toques: izquierda = atrás, derecha = adelante, centro = menú. Deslizar también cambia de página.
+let x0 = null, y0 = null;
+document.querySelectorAll(".zona").forEach((z) => {
+  z.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  z.addEventListener("touchend", (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); dx < 0 ? sig() : ant(); }
+  });
+});
+$("zIzq").onclick = () => { if ($("menu").classList.contains("ver")) return $("menu").classList.remove("ver"); ant(); };
+$("zDer").onclick = () => { if ($("menu").classList.contains("ver")) return $("menu").classList.remove("ver"); sig(); };
+$("zMed").onclick = () => $("menu").classList.toggle("ver");
+$("volver").onclick = cerrar;
+$("aMas").onclick = () => { aj.letra = Math.min(200, aj.letra + 8); guardarAj(); estiloLibro(); };
+$("aMenos").onclick = () => { aj.letra = Math.max(70, aj.letra - 8); guardarAj(); estiloLibro(); };
+$("interl").value = aj.interl;
+$("interl").oninput = (e) => { aj.interl = +e.target.value; guardarAj(); estiloLibro(); };
+$("bCap").onclick = () => {
+  const aqui = capituloDe(rend.currentLocation()?.start?.href);
+  const filas = [];
+  const rec = (lista, n) => lista.forEach((c) => { filas.push(`<button data-h="${esc(c.href)}" class="${n ? "sub2" : ""} ${c === aqui ? "aqui" : ""}">${esc(c.label.trim())}</button>`); if (c.subitems) rec(c.subitems, n + 1); });
+  rec(toc, 0);
+  $("toc").innerHTML = filas.join("") || '<p class="sub" style="padding:10px">Este libro no trae índice de capítulos.</p>';
+  $("toc").querySelectorAll("button").forEach((b) => b.onclick = () => { rend.display(b.dataset.h); $("dCap").close(); $("menu").classList.remove("ver"); });
+  $("dCap").showModal();
+  const a = $("toc").querySelector(".aqui"); if (a) a.scrollIntoView({ block: "center" });
+};
+$("bIr").onclick = () => {
+  const listo = libro.locations.length() > 0;
+  $("irNota").textContent = listo ? "" : "Calculando las posiciones del libro… inténtalo en unos segundos.";
+  $("irRango").disabled = !listo;
+  $("irRango").value = Math.round((actual.pct || 0) * 100); $("irVal").textContent = $("irRango").value + "%";
+  $("dIr").showModal();
+};
+$("irRango").oninput = (e) => $("irVal").textContent = e.target.value + "%";
+$("irOk").onclick = () => {
+  if (libro.locations.length()) rend.display(libro.locations.cfiFromPercentage(+$("irRango").value / 100));
+  $("dIr").close(); $("menu").classList.remove("ver");
+};
+
+aplicarTema(); pintarBiblio();
+</script>
+</body>
+</html>
