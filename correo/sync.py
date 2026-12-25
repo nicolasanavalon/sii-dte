@@ -124,7 +124,9 @@ def _abrir_estado(caja, clave):
 def recortar(estado):
     if len(estado["mensajes"]) > MAX_MENSAJES:
         orden = sorted(estado["mensajes"].values(), key=lambda m: m["fecha"], reverse=True)
-        traidos = [m for m in orden if m.get("traido")][:400]      # los que pediste desde la página se conservan
+        # Los que pediste desde la página se conservan: los 400 pedidos MÁS RECIENTEMENTE (no los de fecha más nueva:
+        # así un correo antiguo recién pedido no se descartaba apenas llegaba y la página quedaba esperando).
+        traidos = sorted((m for m in orden if m.get("traido")), key=lambda m: -int(m["traido"]))[:400]
         estado["mensajes"] = {m["id"]: m for m in orden[:MAX_MENSAJES] + traidos}
 
 
@@ -2551,7 +2553,7 @@ def traer_pedidos(estado, ids):
         ya = estado["mensajes"].get(i)
         if ya and ya.get("v") == 2:
             # Ya estaba traído: se vuelve a publicar (antes se ignoraba y la página se quedaba esperando).
-            ya["traido"] = True
+            ya["traido"] = int(time.time() * 1000)
             res[i] = [ahora, "ok"]
             hechos += 1
             continue
@@ -2580,7 +2582,7 @@ def traer_pedidos(estado, ids):
                 meta = {"messageId": e["i"], "fromAddress": e["de"], "sender": e["dn"], "toAddress": e["pa"], "ccAddress": e["cc"],
                         "subject": e["s"], "summary": e["r"], "hasAttachment": e["j"], "threadId": e["th"]}
                 m, _ = construir_zoho(z, e["a"], direccion, {"folderId": e["f"], "folderName": e["fn"]}, bool(e["e"]), e["t"], meta, estado)
-            m["traido"] = True
+            m["traido"] = int(time.time() * 1000)
             res[i] = [ahora, "ok"]
             hechos += 1
         except Exception as ex:
