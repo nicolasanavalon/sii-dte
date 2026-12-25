@@ -45,6 +45,8 @@
     box-shadow:0 6px 18px rgba(2,38,77,.22);display:flex;align-items:center;justify-content:center;
     cursor:pointer;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .15s}
   #botonNA{right:auto;left:calc(14px + env(safe-area-inset-left))}
+  /* Un módulo pide ocultar los círculos (p. ej. Lectura mientras lees un libro) */
+  body.sin-botones #boton,body.sin-botones #botonNA,body.sin-botones #botonGary{display:none!important}
   /* círculo del medio: abre la app de Gary */
   #botonGary{position:fixed;z-index:30;left:calc(50% - 26px);bottom:calc(14px + env(safe-area-inset-bottom));
     width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.92);
@@ -193,6 +195,10 @@
 </nav>
 
 <script>
+// Los módulos de esta misma app pueden pedir ocultar los tres círculos de abajo (Lectura, al abrir un libro).
+window.addEventListener("message", (e) => {
+  if (e.origin === location.origin && e.data && e.data.tipo === "ocultarBotones") document.body.classList.toggle("sin-botones", !!e.data.ocultar);
+});
 /* ===================================================================
    MÓDULOS DE LA APP (aparecen en el menú del botón con el logo)
    Para agregar una página nueva basta con sumar una línea aquí:

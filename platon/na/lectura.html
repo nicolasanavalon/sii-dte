@@ -36,11 +36,12 @@ html[data-tema="noche"] img.tapa{filter:brightness(.55) sepia(.3)}
 /* Lector */
 #lector{position:fixed;inset:0;background:var(--bg);display:none;z-index:10}
 #lector.abierto{display:block}
-#visor{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 34px);bottom:96px;padding:0 6px}
-.zona{position:absolute;top:calc(env(safe-area-inset-top) + 34px);bottom:96px;z-index:3}
+#visor{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 38px);bottom:calc(env(safe-area-inset-bottom) + 40px);padding:0 6px}
+.zona{position:absolute;top:calc(env(safe-area-inset-top) + 38px);bottom:calc(env(safe-area-inset-bottom) + 40px);z-index:3}
 #zIzq{left:0;width:30%}#zDer{right:0;width:30%}#zMed{left:30%;right:30%}
 .cab,.pie{position:absolute;left:0;right:0;z-index:4;font:12px -apple-system,system-ui,sans-serif;color:var(--muted);padding:0 18px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
-.cab{top:calc(env(safe-area-inset-top) + 8px);height:22px}.pie{bottom:74px;height:18px}
+.cab{top:calc(env(safe-area-inset-top) + 4px);height:30px}.pie{bottom:calc(env(safe-area-inset-bottom) + 14px);height:18px}
+.cab .ic{pointer-events:auto;border:0;background:none;font:600 15px -apple-system,system-ui,sans-serif;color:var(--muted);padding:4px 6px;cursor:pointer}
 .cab span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:70%}
 #menu{position:absolute;left:0;right:0;top:0;z-index:6;background:var(--card);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 10px) 14px 12px;display:none;box-shadow:0 6px 24px rgba(0,0,0,.12)}
 #menu.ver{display:block}
@@ -74,10 +75,10 @@ dialog h3{margin:0;padding:16px 18px 10px;font-size:18px}
 </div>
 
 <div id="lector">
-  <div class="cab"><span id="tit"></span><span id="cap"></span></div>
+  <div class="cab"><button class="ic" id="atras" aria-label="Volver a la biblioteca">‹ Libros</button><span id="tit" style="flex:1;text-align:center;padding:0 8px"></span><button class="ic" id="ajustes" aria-label="Ajustes">Aa</button></div>
   <div id="visor"></div>
   <div class="zona" id="zIzq"></div><div class="zona" id="zMed"></div><div class="zona" id="zDer"></div>
-  <div class="pie"><span id="pag"></span><span id="pct"></span></div>
+  <div class="pie"><span id="cap" style="max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span><span><span id="pag"></span> · <span id="pct"></span></span></div>
   <div id="menu">
     <div class="fila">
       <button class="btn" id="volver">← Biblioteca</button>
@@ -202,7 +203,7 @@ async function abrir(id) {
   try {
     actual = await uno(id);
     libro = ePub(actual.datos);
-    $("lector").classList.add("abierto"); $("menu").classList.remove("ver");
+    $("lector").classList.add("abierto"); $("menu").classList.remove("ver"); botones(false);
     rend = libro.renderTo("visor", { width: "100%", height: "100%", flow: "paginated", spread: "none", allowScriptedContent: false });
     estiloLibro();
     $("tit").textContent = actual.titulo;
@@ -231,7 +232,7 @@ function alMoverse(loc) {
   const cap = capituloDe(loc.start.href);
   $("cap").textContent = cap ? cap.label.trim() : "";
   const d = loc.start.displayed;
-  $("pag").textContent = d && d.total ? `Pág. ${d.page} de ${d.total} del capítulo` : "";
+  $("pag").textContent = d && d.total ? `${d.page}/${d.total}` : "";
   let pct = null;
   if (libro.locations.length()) { pct = libro.locations.percentageFromCfi(loc.start.cfi); $("pct").textContent = Math.round(pct * 100) + "%"; }
   clearTimeout(guardarT);
@@ -239,7 +240,7 @@ function alMoverse(loc) {
 }
 function cerrar() {
   if (rend) { try { rend.destroy(); } catch (_) {} } if (libro) { try { libro.destroy(); } catch (_) {} }
-  rend = libro = null; $("visor").innerHTML = ""; $("lector").classList.remove("abierto"); $("menu").classList.remove("ver"); pintarBiblio();
+  rend = libro = null; $("visor").innerHTML = ""; $("lector").classList.remove("abierto"); $("menu").classList.remove("ver"); botones(true); pintarBiblio();
 }
 const sig = () => rend && rend.next(), ant = () => rend && rend.prev();
 function teclas(e) { if (e.key === "ArrowRight") sig(); if (e.key === "ArrowLeft") ant(); }
@@ -258,6 +259,10 @@ $("zIzq").onclick = () => { if ($("menu").classList.contains("ver")) return $("m
 $("zDer").onclick = () => { if ($("menu").classList.contains("ver")) return $("menu").classList.remove("ver"); sig(); };
 $("zMed").onclick = () => $("menu").classList.toggle("ver");
 $("volver").onclick = cerrar;
+$("atras").onclick = cerrar;
+$("ajustes").onclick = () => $("menu").classList.toggle("ver");
+// Mientras lees se esconden los círculos de la app (NA · Gary · Anasep); vuelven al salir a la biblioteca.
+function botones(ver) { try { parent !== window && parent.postMessage({ tipo: "ocultarBotones", ocultar: !ver }, location.origin); } catch (_) {} }
 $("aMas").onclick = () => { aj.letra = Math.min(200, aj.letra + 8); guardarAj(); estiloLibro(); };
 $("aMenos").onclick = () => { aj.letra = Math.max(70, aj.letra - 8); guardarAj(); estiloLibro(); };
 $("interl").value = aj.interl;
