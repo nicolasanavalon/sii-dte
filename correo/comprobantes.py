@@ -64,15 +64,17 @@ def _envolver(html, texto):
 
 
 def a_pdf(html, texto=""):
-    """Dibuja el correo tal cual se ve y lo guarda como PDF (Chromium sin JavaScript y sin salir a internet)."""
+    """Dibuja el correo tal cual se ve y lo guarda como PDF (Chromium sin JavaScript; de internet solo baja las imágenes)."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         nav = p.chromium.launch()
         try:
             ctx = nav.new_context(java_script_enabled=False)
-            ctx.route("**/*", lambda ruta: ruta.continue_() if ruta.request.url.startswith(("data:", "about:")) else ruta.abort())
+            # Solo se dejan pasar IMÁGENES (logo del banco, íconos); nada de scripts, estilos externos ni páginas.
+            ctx.route("**/*", lambda ruta: ruta.continue_() if ruta.request.url.startswith(("data:", "about:")) or (
+                ruta.request.resource_type == "image" and ruta.request.url.startswith("https://")) else ruta.abort())
             pag = ctx.new_page()
-            pag.set_content(_envolver(html, texto), wait_until="load")
+            pag.set_content(_envolver(html, texto), wait_until="load", timeout=45000)
             return pag.pdf(format="A4", print_background=True, margin={"top": "12mm", "bottom": "12mm", "left": "12mm", "right": "12mm"})
         finally:
             nav.close()

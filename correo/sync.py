@@ -1422,16 +1422,19 @@ def comprobantes_onedrive(estado, clave, hasta, maximo=12):
     od = estado.get("onedrive") or {}
     if not od.get("token"):
         return False
+    if od.get("comp_ver") != 2:                  # v2: con el logo del banco (antes las imágenes salían rotas)
+        od["comp_hechos"], od["comp_fallos"], od["comp_ver"] = {}, {}, 2
     hechos = od.setdefault("comp_hechos", {})
     fallos = od.setdefault("comp_fallos", {})
     pend = [m for m in sorted(estado["mensajes"].values(), key=lambda m: -m["fecha"])
             if m["id"] not in hechos and fallos.get(m["id"], 0) < 4 and C.es_comprobante(m)]
+    publicado = _publicar_facturas_si_hay_comprobantes(od)
     if not pend:
-        return False
+        return publicado
     cli = _od_cliente(od)
     if cli is None:
-        return False
-    cambio = False
+        return publicado
+    cambio = publicado
     for m in pend[:maximo]:
         if time.time() > hasta:
             break
@@ -1448,6 +1451,7 @@ def comprobantes_onedrive(estado, clave, hasta, maximo=12):
             for n in nombres:
                 cli.subir(pdf, f"{carpeta}/{n}")
             hechos[m["id"]] = nombres
+            od["comp_nuevo"] = time.time()
             print(f"Comprobantes: subido ({len(nombres)} archivo(s)).")
         except Exception as e:
             fallos[m["id"]] = fallos.get(m["id"], 0) + 1
@@ -1457,6 +1461,28 @@ def comprobantes_onedrive(estado, clave, hasta, maximo=12):
         for k in list(hechos)[:300]:
             hechos.pop(k, None)
     return cambio or cli._token_al_dia()
+
+
+def _publicar_facturas_si_hay_comprobantes(od):
+    """Comprobante nuevo en OneDrive -> se vuelve a armar la página de Facturas (antes solo a las 7:00), para que el
+    "Ver" del comprobante aparezca al tiro. Como mucho una vez cada 10 minutos (junta varios comprobantes seguidos)."""
+    nuevo, pedido = od.get("comp_nuevo", 0), od.get("comp_publicado", 0)
+    if not nuevo or nuevo <= pedido or time.time() - pedido < 600:
+        return False
+    token, repo = env("GH_TOKEN_ENVIO") or env("GITHUB_TOKEN"), env("GITHUB_REPOSITORY") or "nicolasanavalon/sii-dte"
+    if not token:
+        return False
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/workflows/update.yml/dispatches",
+                                     data=b'{"ref":"main"}', method="POST",
+                                     headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"})
+        urllib.request.urlopen(req, timeout=30).read()
+        od["comp_publicado"] = time.time()
+        print("Comprobantes: se pidió actualizar la página de Facturas.")
+        return True
+    except Exception as e:
+        print(f"::warning::No pude pedir la actualización de Facturas ({type(e).__name__}).")
+        return False
 
 
 # ---------------------------------------------------------------- Stock diario a la app de compras (webhook)
