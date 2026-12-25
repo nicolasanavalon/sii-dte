@@ -295,7 +295,7 @@ function crearMarco(m){
   const f = document.createElement("iframe");
   f.title = m.completo || m.nombre;
   f.src = urlModulo(m);
-  f.allow = "clipboard-write; fullscreen; publickey-credentials-get; publickey-credentials-create";
+  f.allow = "clipboard-write; fullscreen; publickey-credentials-get; publickey-credentials-create; microphone";
   f.addEventListener("load", () => {
     f.classList.add("listo");
     const ma = DENTRO.find(x => x.id === actual);
