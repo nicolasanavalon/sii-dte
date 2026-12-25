@@ -27,6 +27,19 @@ import cripto  # noqa: E402
 import sync as S  # noqa: E402
 
 ETIQUETA = "Archivo Gary"
+MESES = "ene feb mar abr may jun jul ago sep oct nov dic".split()
+
+
+def mes(t_ms):
+    """Mes del correo en hora de Chile ("2025-04"): se archiva por meses completos, para borrarlos fácil de Zoho."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.fromtimestamp(t_ms / 1000, ZoneInfo("America/Santiago")).strftime("%Y-%m") if t_ms else "0000-00"
+
+
+def nombre_mes(m):
+    a, n = m.split("-")
+    return f"{MESES[int(n) - 1]} {a}" if n != "00" else "sin fecha"
 CASILLA = (os.environ.get("MOVER_CASILLA") or "garyconfecciones.com").strip().lower()
 
 
@@ -157,27 +170,26 @@ def mover(gb, limite, clave):
     pendientes = sorted((x for x in todos if x["i"] not in mapa), key=lambda x: x["t"])
     elegidos, suma = [], 0
     for x in pendientes:
-        if suma >= meta or (limite and len(elegidos) >= limite):
+        if limite and len(elegidos) >= limite:
             break
+        if elegidos and suma >= meta and mes(x["t"]) != mes(elegidos[-1]["t"]):
+            break                                 # meta alcanzada: se termina el mes en curso y se para
         elegidos.append(x)
         suma += x["s"]
     if elegidos:
-        desde, hasta = [time.strftime("%Y-%m", time.gmtime(elegidos[k]["t"] / 1000)) for k in (0, -1)]
+        desde, hasta = [nombre_mes(mes(elegidos[k]["t"])) for k in (0, -1)]
         print(f"Por archivar: {len(elegidos)} correos ({suma / 1e9:.2f} GB), de {desde} a {hasta}.")
     d = Destino()
     n = {"ok": 0, "ya": 0, "unido": 0, "error": 0, "dif_adj": 0}
     bytes_ok, ultimo_guardado = 0, time.time()
     for k, x in enumerate(elegidos, 1):
-        if bytes_ok >= meta:
-            break
         try:
             raw = z.original(acc, x["f"], x["i"])
             if raw[:200].lstrip().startswith(b"<") and b"<html" in raw[:200].lower():
                 raise RuntimeError("Zoho entregó una página en vez del correo")
             nombres, msg = adjuntos_de(raw)
             if x["j"] and not nombres:
-                n["dif_adj"] += 1                 # Zoho dice que tiene adjuntos y el original no trae ninguno
-                continue
+                n["dif_adj"] += 1                 # Zoho lo marca con adjunto pero solo trae imágenes pegadas: se copia igual
             mid = str(msg["Message-ID"] or "").strip()
             uid = d.buscar(mid)
             estado = "ya" if uid else "ok"
@@ -206,8 +218,19 @@ def mover(gb, limite, clave):
             print(f"Avance: {k}/{len(elegidos)} · {bytes_ok / 1e9:.2f} GB verificados.")
     guardar(mapa, clave)
     print(f"Listo: {n['ok']} copiados y verificados, {n['ya']} ya estaban en Gmail, {n['unido']} unidos a un correo que ya "
-          f"tenías en Gmail, {n['dif_adj']} saltados (adjuntos no calzan), {n['error']} con error. "
+          f"tenías en Gmail ({n['dif_adj']} con imágenes pegadas en vez de adjuntos), {n['error']} con error. "
           f"Verificados: {bytes_ok / 1e9:.2f} GB. Total archivado: {len(mapa)} correos. Zoho no se tocó.")
+    # Resumen por mes: un mes está COMPLETO cuando todos sus correos de Zoho están en Gmail.
+    por_mes = {}
+    for x in todos:
+        t = por_mes.setdefault(mes(x["t"]), [0, 0])
+        t[0] += 1
+        t[1] += 1 if x["i"] in mapa else 0
+    completos = [m for m, (tot, ok) in sorted(por_mes.items()) if ok == tot]
+    print("MESES COMPLETOS en Gmail (se pueden borrar de Zoho): " + (", ".join(nombre_mes(m) for m in completos) or "ninguno"))
+    for m, (tot, ok) in sorted(por_mes.items()):
+        if 0 < ok < tot:
+            print(f"Mes incompleto: {nombre_mes(m)}: {ok} de {tot} en Gmail (reintentar la copia).")
 
 
 if __name__ == "__main__":
