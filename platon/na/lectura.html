@@ -367,24 +367,48 @@ async function irA(it) {
   } catch (_) {}
   alMoverse(rend.currentLocation());
 }
-// Escuchar con el micrófono (lo que suena en Audible) y buscar lo último que se oyó
+// Escuchar con el micrófono (lo que suena en Audible) y buscar lo último que se oyó.
+// En iPhone el reconocimiento se corta solo cada pocos segundos: se relanza y se va juntando lo oído.
 const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
-let reco = null, oido = "";
+let reco = null, escuchando = false, oido = "", parcial = "", relojNada = null;
+function mostrarOido() { $("frase").value = (oido + " " + parcial).trim(); }
 function pararEscucha(buscar) {
+  escuchando = false; clearTimeout(relojNada);
   if (reco) { try { reco.stop(); } catch (_) {} reco = null; }
   $("bEsc").textContent = "🎤 Escuchar"; $("bEsc").classList.remove("pri");
-  if (buscar && $("frase").value.trim()) buscarFrase($("frase").value);
+  if (!buscar) return;
+  if ($("frase").value.trim().split(/\s+/).length >= 3) buscarFrase($("frase").value);
+  else { $("dondeEstado").innerHTML = "No alcancé a oír nada. En el iPhone esto a veces no funciona con Audible sonando al mismo tiempo: "
+    + "toca el cuadro de arriba, aprieta el <b>micrófono del teclado</b> 🎙️ y repite la frase que acabas de escuchar."; $("frase").focus(); }
+}
+function lanzar() {
+  reco = new Reco(); reco.lang = "es-CL"; reco.continuous = false; reco.interimResults = true; reco.maxAlternatives = 1;
+  reco.onresult = (e) => {
+    clearTimeout(relojNada); parcial = "";
+    for (let k = e.resultIndex; k < e.results.length; k++) {
+      if (e.results[k].isFinal) oido = (oido + " " + e.results[k][0].transcript).trim(); else parcial += e.results[k][0].transcript;
+    }
+    mostrarOido();
+  };
+  reco.onerror = (e) => {
+    if (e.error === "no-speech" || e.error === "aborted") return;
+    $("dondeEstado").textContent = e.error === "not-allowed" || e.error === "service-not-allowed"
+      ? "El iPhone no dio permiso para el micrófono aquí. Usa el micrófono del teclado 🎙️ en el cuadro de arriba." : "No pude escuchar (" + e.error + ").";
+    pararEscucha(false);
+  };
+  reco.onend = () => { if (escuchando) { oido = (oido + " " + parcial).trim(); parcial = ""; try { lanzar(); } catch (_) { pararEscucha(true); } } };
+  reco.start();
 }
 $("bEsc").onclick = () => {
-  if (reco) return pararEscucha(true);
-  if (!Reco) { $("dondeEstado").textContent = "Este teléfono no permite escuchar desde aquí: toca el cuadro y usa el micrófono del teclado para dictar."; $("frase").focus(); return; }
-  oido = ""; $("frase").value = "";
-  reco = new Reco(); reco.lang = "es-CL"; reco.continuous = true; reco.interimResults = true;
-  reco.onresult = (e) => { let t = ""; for (const r of e.results) t += r[0].transcript + " "; $("frase").value = t.trim(); };
-  reco.onerror = (e) => { $("dondeEstado").textContent = e.error === "not-allowed" ? "Falta permiso para el micrófono (Ajustes → Safari → Micrófono)." : "No pude escuchar (" + e.error + ")."; pararEscucha(false); };
-  reco.onend = () => { if (reco) pararEscucha(true); };
-  try { reco.start(); $("bEsc").textContent = "⏹ Detener y buscar"; $("bEsc").classList.add("pri"); $("dondeEstado").textContent = "Escuchando… deja sonar Audible 10 a 20 segundos y aprieta Detener."; }
-  catch (err) { $("dondeEstado").textContent = "No pude usar el micrófono."; reco = null; }
+  if (escuchando) return pararEscucha(true);
+  if (!Reco) { $("dondeEstado").innerHTML = "Este iPhone no deja escuchar desde aquí: toca el cuadro y usa el <b>micrófono del teclado</b> 🎙️."; $("frase").focus(); return; }
+  oido = parcial = ""; $("frase").value = ""; escuchando = true;
+  try { lanzar(); } catch (err) { escuchando = false; $("dondeEstado").textContent = "No pude usar el micrófono."; return; }
+  $("bEsc").textContent = "⏹ Detener y buscar"; $("bEsc").classList.add("pri");
+  $("dondeEstado").textContent = "Escuchando… deja sonar Audible 10 a 20 segundos y aprieta Detener.";
+  relojNada = setTimeout(() => { if (escuchando && !$("frase").value) $("dondeEstado").innerHTML =
+    "Todavía no oigo nada. Sube el volumen de Audible, o aprieta Detener y usa el <b>micrófono del teclado</b> 🎙️."; }, 9000);
+  setTimeout(() => { if (escuchando) pararEscucha(true); }, 45000);   // por si queda encendido
 };
 $("bBuscar").onclick = () => buscarFrase($("frase").value);
 $("dondeCerrar").onclick = () => { pararEscucha(false); $("dDonde").close(); };
