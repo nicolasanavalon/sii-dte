@@ -172,7 +172,7 @@ def mover(gb, limite, clave):
     for x in pendientes:
         if limite and len(elegidos) >= limite:
             break
-        if suma >= meta and mes(x["t"]) != mes(elegidos[-1]["t"]):
+        if elegidos and suma >= meta and mes(x["t"]) != mes(elegidos[-1]["t"]):
             break                                 # meta alcanzada: se termina el mes en curso y se para
         elegidos.append(x)
         suma += x["s"]
