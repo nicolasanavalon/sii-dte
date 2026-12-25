@@ -75,7 +75,7 @@ dialog h3{margin:0;padding:16px 18px 10px;font-size:18px}
 </div>
 
 <div id="lector">
-  <div class="cab"><button class="ic" id="atras" aria-label="Volver a la biblioteca">‹ Libros</button><span id="tit" style="flex:1;text-align:center;padding:0 8px"></span><button class="ic" id="ajustes" aria-label="Ajustes">Aa</button></div>
+  <div class="cab"><button class="ic" id="atras" aria-label="Volver a la biblioteca">‹ Libros</button><span id="tit" style="flex:1;text-align:center;padding:0 8px"></span><span style="display:flex;gap:2px"><button class="ic" id="donde2" aria-label="Dónde voy">🔎</button><button class="ic" id="ajustes" aria-label="Ajustes">Aa</button></span></div>
   <div id="visor"></div>
   <div class="zona" id="zIzq"></div><div class="zona" id="zMed"></div><div class="zona" id="zDer"></div>
   <div class="pie"><span id="cap" style="max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span><span><span id="pag"></span> · <span id="pct"></span></span></div>
@@ -84,6 +84,7 @@ dialog h3{margin:0;padding:16px 18px 10px;font-size:18px}
       <button class="btn" id="volver">← Biblioteca</button>
       <button class="btn" id="bCap">☰ Capítulos</button>
       <button class="btn" id="bIr">Ir a %</button>
+      <button class="btn pri" id="bDonde">🔎 Dónde voy</button>
     </div>
     <div class="fila">Letra <button class="btn" id="aMenos">A−</button><button class="btn" id="aMas">A+</button>
       <span style="margin-left:6px">Interlineado</span><input type="range" id="interl" min="1.3" max="2.1" step="0.1"></div>
@@ -92,6 +93,15 @@ dialog h3{margin:0;padding:16px 18px 10px;font-size:18px}
 </div>
 
 <dialog id="dCap"><h3>Capítulos</h3><div class="toc" id="toc"></div><div class="dpie"><button class="btn" onclick="this.closest('dialog').close()">Cerrar</button></div></dialog>
+<dialog id="dDonde"><h3>¿Dónde voy?</h3>
+  <div style="padding:0 18px">
+    <p class="sub" style="margin:0 0 8px">Escribe o dicta una frase que acabas de escuchar, o aprieta <b>🎤 Escuchar</b> con Audible en voz alta.</p>
+    <textarea id="frase" rows="3" placeholder="Ej: la primera pista de que algo anda mal" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--fg);font:16px Georgia,serif"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="bEsc" style="flex:1">🎤 Escuchar</button><button class="btn pri" id="bBuscar" style="flex:1">Buscar</button></div>
+    <p class="sub" id="dondeEstado" style="margin:10px 0 0;min-height:20px"></p>
+    <div class="toc" id="dondeRes" style="padding:0;max-height:34vh"></div>
+  </div>
+  <div class="dpie"><button class="btn" id="dondeCerrar">Cerrar</button></div></dialog>
 <dialog id="dIr"><h3>Ir a una parte del libro</h3>
   <div style="padding:6px 18px"><input type="range" id="irRango" min="0" max="100" step="1" style="width:100%;accent-color:var(--acc)"><p style="text-align:center;font-size:22px;margin:6px 0" id="irVal">0%</p>
   <p class="sub" id="irNota" style="margin:0"></p></div>
@@ -202,7 +212,7 @@ async function abrir(id) {
   cargando("Abriendo…");
   try {
     actual = await uno(id);
-    libro = ePub(actual.datos);
+    libro = ePub(actual.datos); indice = null;
     $("lector").classList.add("abierto"); $("menu").classList.remove("ver"); botones(false);
     rend = libro.renderTo("visor", { width: "100%", height: "100%", flow: "paginated", spread: "none", allowScriptedContent: false });
     estiloLibro();
@@ -285,6 +295,103 @@ $("bIr").onclick = () => {
   $("dIr").showModal();
 };
 $("irRango").oninput = (e) => $("irVal").textContent = e.target.value + "%";
+// ---------- ¿Dónde voy? Buscar una frase (escrita, dictada o escuchada de Audible) ----------
+// Tolera errores: compara palabras sin tildes ni mayúsculas y elige el pedazo del libro que más se parece.
+const norm = (w) => w.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const PAL = /[\p{L}\p{N}]+/gu;
+let indice = null;          // por capítulo: { sec, doc, pal: [{w, nodo, ini, fin}] }
+async function armarIndice() {
+  if (indice) return indice;
+  const lista = [];
+  for (const sec of libro.spine.spineItems) {
+    try {
+      const el = await sec.load(libro.load.bind(libro));        // epub.js entrega el elemento raíz del capítulo
+      const raiz = el.nodeType === 9 ? el.documentElement : el, doc = raiz.ownerDocument;
+      const pal = [], cuerpo = raiz.querySelector("body") || raiz;
+      const tw = doc.createTreeWalker(cuerpo, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        for (const m of n.nodeValue.matchAll(PAL)) pal.push({ w: norm(m[0]), nodo: n, ini: m.index, fin: m.index + m[0].length });
+      }
+      lista.push({ sec, pal });
+    } catch (_) {}
+  }
+  return (indice = lista);
+}
+function mejorTrozo(pal, q) {
+  // Ventana del largo de la frase: cuenta cuántas palabras de la frase aparecen (las palabras raras valen más).
+  const L = Math.max(3, Math.round(q.length * 1.3)), peso = new Map();
+  q.forEach((w) => peso.set(w, (peso.get(w) || 0) + (w.length > 3 ? 2 : 1)));
+  let mejor = { p: 0, i: -1 };
+  for (let i = 0; i < pal.length; i++) {
+    if (!peso.has(pal[i].w)) continue;
+    const vistos = new Set(); let p = 0;
+    for (let j = i; j < Math.min(pal.length, i + L); j++) if (peso.has(pal[j].w) && !vistos.has(pal[j].w)) { vistos.add(pal[j].w); p += peso.get(pal[j].w); }
+    if (p > mejor.p) mejor = { p, i, j: Math.min(pal.length, i + L) - 1 };
+  }
+  return mejor;
+}
+async function buscarFrase(texto) {
+  const q = [...new Set((texto.match(PAL) || []).map(norm))].slice(-30);
+  if (q.length < 3) { $("dondeEstado").textContent = "Escribe al menos 3 palabras."; return; }
+  $("dondeEstado").textContent = indice ? "Buscando…" : "Leyendo el libro para buscar (solo la primera vez)…"; $("dondeRes").innerHTML = "";
+  const idx = await armarIndice();
+  const maximo = q.reduce((s, w) => s + (w.length > 3 ? 2 : 1), 0);
+  const res = idx.map((c) => ({ c, m: mejorTrozo(c.pal, q) })).filter((r) => r.m.i >= 0).sort((a, b) => b.m.p - a.m.p).slice(0, 3);
+  if (!res.length || res[0].m.p < maximo * 0.4) { $("dondeEstado").textContent = "No encontré esa parte. Prueba con otra frase un poco más larga."; return; }
+  const items = res.filter((r) => r.m.p >= maximo * 0.4).map((r) => {
+    const extracto = r.c.pal.slice(Math.max(0, r.m.i - 3), r.m.j + 4).map((x) => x.nodo.nodeValue.slice(x.ini, x.fin)).join(" ");
+    return { sec: r.c.sec, i: r.m.i, j: r.m.j, cap: capituloDe(r.c.sec.href), extracto, pct: Math.round(r.m.p / maximo * 100) };
+  });
+  if (items.length === 1 || items[0].pct - (items[1]?.pct || 0) >= 25) return irA(items[0]);
+  $("dondeEstado").textContent = "Encontré varias partes parecidas. Elige la tuya:";
+  $("dondeRes").innerHTML = items.map((it, k) => `<button data-k="${k}"><small style="color:var(--muted)">${esc(it.cap ? it.cap.label.trim() : "")}</small><br>…${esc(it.extracto)}…</button>`).join("");
+  $("dondeRes").querySelectorAll("button").forEach((bt) => bt.onclick = () => irA(items[+bt.dataset.k]));
+}
+function palabrasDe(cuerpo) {
+  const pal = [], tw = cuerpo.ownerDocument.createTreeWalker(cuerpo, NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) for (const m of n.nodeValue.matchAll(PAL)) pal.push({ nodo: n, ini: m.index, fin: m.index + m[0].length });
+  return pal;
+}
+async function irA(it) {
+  $("dDonde").close(); $("menu").classList.remove("ver");
+  // Se abre el capítulo y, ya dibujado, se ubica la palabra N° i en la página (mismo texto, mismo orden de palabras)
+  await rend.display(it.sec.href);
+  try {
+    const cont = rend.getContents().find((c) => c.sectionIndex === it.sec.index) || rend.getContents()[0];
+    const pal = palabrasDe(cont.document.body), a = pal[it.i], b = pal[Math.min(it.j, pal.length - 1)];
+    const punto = cont.document.createRange(); punto.setStart(a.nodo, a.ini); punto.collapse(true);
+    await rend.display(cont.cfiFromRange(punto));
+    const rango = cont.document.createRange(); rango.setStart(a.nodo, a.ini); rango.setEnd(b.nodo, b.fin);
+    const sel = cont.window.getSelection(); sel.removeAllRanges(); sel.addRange(rango);   // marca la frase unos segundos
+    setTimeout(() => { try { sel.removeAllRanges(); } catch (_) {} }, 9000);
+  } catch (_) {}
+  alMoverse(rend.currentLocation());
+}
+// Escuchar con el micrófono (lo que suena en Audible) y buscar lo último que se oyó
+const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
+let reco = null, oido = "";
+function pararEscucha(buscar) {
+  if (reco) { try { reco.stop(); } catch (_) {} reco = null; }
+  $("bEsc").textContent = "🎤 Escuchar"; $("bEsc").classList.remove("pri");
+  if (buscar && $("frase").value.trim()) buscarFrase($("frase").value);
+}
+$("bEsc").onclick = () => {
+  if (reco) return pararEscucha(true);
+  if (!Reco) { $("dondeEstado").textContent = "Este teléfono no permite escuchar desde aquí: toca el cuadro y usa el micrófono del teclado para dictar."; $("frase").focus(); return; }
+  oido = ""; $("frase").value = "";
+  reco = new Reco(); reco.lang = "es-CL"; reco.continuous = true; reco.interimResults = true;
+  reco.onresult = (e) => { let t = ""; for (const r of e.results) t += r[0].transcript + " "; $("frase").value = t.trim(); };
+  reco.onerror = (e) => { $("dondeEstado").textContent = e.error === "not-allowed" ? "Falta permiso para el micrófono (Ajustes → Safari → Micrófono)." : "No pude escuchar (" + e.error + ")."; pararEscucha(false); };
+  reco.onend = () => { if (reco) pararEscucha(true); };
+  try { reco.start(); $("bEsc").textContent = "⏹ Detener y buscar"; $("bEsc").classList.add("pri"); $("dondeEstado").textContent = "Escuchando… deja sonar Audible 10 a 20 segundos y aprieta Detener."; }
+  catch (err) { $("dondeEstado").textContent = "No pude usar el micrófono."; reco = null; }
+};
+$("bBuscar").onclick = () => buscarFrase($("frase").value);
+$("dondeCerrar").onclick = () => { pararEscucha(false); $("dDonde").close(); };
+function abrirDonde() { $("dondeEstado").textContent = ""; $("dondeRes").innerHTML = ""; $("dDonde").showModal(); armarIndice(); }
+$("bDonde").onclick = abrirDonde;
+$("donde2").onclick = abrirDonde;
+
 $("irOk").onclick = () => {
   if (libro.locations.length()) rend.display(libro.locations.cfiFromPercentage(+$("irRango").value / 100));
   $("dIr").close(); $("menu").classList.remove("ver");
