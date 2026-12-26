@@ -2950,7 +2950,7 @@ def vigilar(estado, clave, minutos):
         # se adelanta: así un correo antiguo se abre en segundos y no en un minuto.
         hasta = inicio + 60
         while time.time() < hasta - 1:
-            time.sleep(min(10.0, max(1.0, hasta - time.time())))
+            time.sleep(min(3.0, max(1.0, hasta - time.time())))
             if hay_pedidos():
                 print("Pedido de la página: se adelanta la vuelta.", flush=True)
                 break
@@ -2974,15 +2974,30 @@ def guardar_ya(estado, clave):
         print(f"::warning::No pude publicar al tiro los correos pedidos: {str(e)[:200]}")
 
 
+_ETAG_PEDIDOS = {"etag": "", "hay": False}
+
+
 def hay_pedidos():
-    repo = env("GITHUB_REPOSITORY")
-    if not repo or not (env("GITHUB_TOKEN") or env("GH_TOKEN")):
+    """¿La página pidió algo? Se pregunta con ETag: si nada cambió GitHub responde 304, que no gasta del límite de
+    consultas, así que se puede revisar cada pocos segundos."""
+    repo, token = env("GITHUB_REPOSITORY"), env("GITHUB_TOKEN") or env("GH_TOKEN")
+    if not repo or not token:
         return False
+    h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    if _ETAG_PEDIDOS["etag"]:
+        h["If-None-Match"] = _ETAG_PEDIDOS["etag"]
     try:
-        arts = _gh_api(f"https://api.github.com/repos/{repo}/actions/artifacts?per_page=30").get("artifacts") or []
-        return any(str(a.get("name", "")).startswith(("trozo-sub", "trozo-ped")) and not a.get("expired") for a in arts)
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/artifacts?per_page=30", headers=h)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            arts = (json.loads(r.read()) or {}).get("artifacts") or []
+            _ETAG_PEDIDOS["etag"] = r.headers.get("ETag") or ""
+        _ETAG_PEDIDOS["hay"] = any(str(a.get("name", "")).startswith(("trozo-sub", "trozo-ped")) and not a.get("expired") for a in arts)
+    except urllib.error.HTTPError as e:
+        if e.code != 304:
+            return False
     except Exception:
         return False
+    return _ETAG_PEDIDOS["hay"]
 
 
 def refrescar_rama(carpeta, rama):
