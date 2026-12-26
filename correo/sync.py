@@ -2570,6 +2570,7 @@ def traer_pedidos(estado, ids):
     """Trae COMPLETO (texto, adjuntos) un correo antiguo del historial que pediste abrir en la página."""
     import historial as H
     hechos = 0
+    estado["_traidos_ahora"] = True
     # Resultado de cada pedido (lo lee la página: así nunca queda "Abriendo…" para siempre si algo falla).
     res = estado.setdefault("traer_res", {})
     ahora = int(time.time() * 1000)
@@ -2819,6 +2820,8 @@ def una_vuelta(estado, clave, rapido):
     ya_conectado = bool(CUENTAS_Z)
     if ya_conectado:
         pedidos_pagina()                             # primero lo que pediste (abrir un correo antiguo): no esperar a Zoho
+        if estado.pop("_traidos_ahora", False):
+            guardar_ya(estado, clave)                # y se publica AL TIRO (antes esperaba el resto de la vuelta: ~1 min)
     nuevos, completados = traer_nuevos(estado, clave)
     if not ya_conectado:
         pedidos_pagina()
@@ -2951,6 +2954,24 @@ def vigilar(estado, clave, minutos):
             if hay_pedidos():
                 print("Pedido de la página: se adelanta la vuelta.", flush=True)
                 break
+
+
+def guardar_ya(estado, clave):
+    """Escribe y sube los datos de la página en ese momento (para que un correo antiguo pedido llegue en segundos)."""
+    datos_dir = env("CORREO_DATOS_DIR")
+    if not (datos_dir and env("CORREO_GUARDAR")):
+        return
+    try:
+        recortar(estado)
+        generar_html(estado, clave)
+        caja = Path(datos_dir) / "caja.json"
+        v = hashlib.sha1(caja.read_bytes()).hexdigest()[:16] if caja.exists() else ""
+        (Path(datos_dir) / "version.json").write_text(json.dumps(
+            {"v": v, "t": datetime.now(TZ).strftime("%Y-%m-%d %H:%M"), "ms": int(time.time() * 1000)}))
+        subprocess.run(["bash", env("CORREO_GUARDAR"), "1", "0"], check=False)
+        print("Correos pedidos: publicados al tiro.", flush=True)
+    except Exception as e:
+        print(f"::warning::No pude publicar al tiro los correos pedidos: {str(e)[:200]}")
 
 
 def hay_pedidos():
