@@ -900,7 +900,7 @@ function vigilarTraidos(){
     for (const [i, t] of Object.entries(pedidosTraer)) if (MSGS.some(m => m.id === i) || ahora - t > 3 * 60000) delete pedidosTraer[i];
     if (!Object.keys(pedidosTraer).length) { clearInterval(relojTraidos); relojTraidos = null; }
     pintarLista(); pintarCorreo();
-  }, 10000);
+  }, 4000);
 }
 async function traerCompleto(h){ traerAuto[h.id] = Date.now(); delete pedidosTraer[h.id]; await traerVarios([h.id]); pintarCorreo(); }
 // Búsqueda: los 10 primeros correos antiguos de los resultados se traen completos de antemano.
@@ -1449,6 +1449,15 @@ function pintarLista(){
     (ms.length ? "" : `<p class="vacio">No hay correos que coincidan.</p>`);
   $("#split").classList.toggle("abierto", !!abierto);
   // Al llegar al final de la lista se cargan solos los siguientes (sin apretar "Mostrar más").
+  // Los correos antiguos que tienes a la vista en la lista se traen completos de antemano: al tocarlos ya están.
+  if ("IntersectionObserver" in window) {
+    window.__obsHist ||= new IntersectionObserver(es => {
+      for (const e of es) if (e.isIntersecting) { window.__obsHist.unobserve(e.target); (window.__aVista ||= new Set()).add(e.target.dataset.m); }
+      clearTimeout(window.__tVista);
+      window.__tVista = setTimeout(() => { const ids = [...(window.__aVista || [])].slice(-10); window.__aVista = new Set(); if (ids.length) traerVarios(ids); }, 1200);
+    });
+    document.querySelectorAll("#rows .row.hist").forEach(r => window.__obsHist.observe(r));
+  }
   const mas = $("#rows .more");
   if (mas && "IntersectionObserver" in window) {
     (window.__obsMas ||= new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { window.__obsMas.unobserve(e.target); masCorreos(); } }, {rootMargin: "600px"})).observe(mas);
