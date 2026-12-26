@@ -746,6 +746,13 @@ function visibles(){
     (carpeta === "enviados" ? m.enviado : (terms.length || !m.enviado || m.en_entrada)) &&     // en Enviados, también al buscar: solo lo que enviaste     // al buscar: en todas las carpetas; los que te mandas a ti mismo van en Entrada Y en Enviados (como en Zoho)
     (filtro === "todos" || (filtro === "noleidos" && noLeido(m)) || (filtro === "adjuntos" && m.archivos.length)) &&
     terms.every(t => campoDe(m).includes(t)));
+  // Sin buscar: al ir bajando siguen apareciendo TODOS los correos antiguos (del historial), en orden de fecha.
+  if (!terms.length && (filtro === "todos" || filtro === "adjuntos") && HISTORIAL.lista) {
+    const ya = new Set(MSGS.map(m => m.id));
+    const viejos = HISTORIAL.lista.filter(h => !ya.has(h.id) && (!cuentaSel || h.cuenta === cuentaSel) &&
+      (carpeta === "enviados" ? h.enviado : !h.enviado) && (filtro !== "adjuntos" || h.adj));
+    return [...propios, ...viejos].sort((a, b) => b.fecha - a.fecha);
+  }
   if (!terms.length || filtro === "noleidos") return propios;
   // Al buscar: también los correos antiguos del historial (índice liviano de todas las casillas y carpetas).
   const ya = new Set(MSGS.map(m => m.id));
@@ -969,7 +976,7 @@ function fila(m, terms = []){
     ${SELE ? `<span class="avatar mini sel-check${SELE.has(m.id) ? " on" : ""}" aria-hidden="true">${SELE.has(m.id) ? "✓" : ""}</span>`
       : `<span class="avatar mini" style="--h:${tono(dir)}" aria-hidden="true">${esc(iniciales(m.enviado ? dir : (m.de_nombre || m.de)))}</span>`}
     <div class="r1"><span class="who">${resaltar(quien, terms)}</span><span class="when">${fmtL(m.fecha)}</span>${m.local ? "" : estrellaBtn(m.id)}</div>
-    <div class="subj"><span class="subj-t">${resaltar(m.asunto, terms)}</span>${m.archivos.length ? '<span class="clip" aria-label="con adjuntos">📎</span>' : ""}</div>
+    <div class="subj"><span class="subj-t">${resaltar(m.asunto, terms)}</span>${m.archivos.length || (m.hist && m.adj) ? '<span class="clip" aria-label="con adjuntos">📎</span>' : ""}</div>
     <div class="snip">${fragmento(m, terms)}</div>
     <div class="tags">${m.hist ? `<span class="tag hist">📁 historial${m.carpeta_nombre ? " · " + esc(m.carpeta_nombre) : ""}</span>` : ""}${m.local ? (m.estadoLocal === "enviando" ? '<span class="tag acc">enviando…</span>' : '<span class="tag ok">✓ enviado</span>') : m.enviado ? '<span class="tag ok">enviado</span>' : ""}${m.boletin ? `<span class="tag">${esc(m.carpeta_nombre || "Newsletter")}</span>` : ""}${m.archivos.length ? `<span class="tag acc">📎 ${m.archivos.length}</span>` : ""}${n > 1 ? `<span class="tag">${n} en la conversación</span>` : ""}${CUENTAS.length > 1 ? `<span class="tag">${esc(etiqueta(m.cuenta))}</span>` : ""}${(m.analisis || {}).importancia === "alta" && !m.enviado ? '<span class="tag alta">importante</span>' : ""}</div>
   </button>`;
@@ -1437,9 +1444,19 @@ function pintarLista(){
     : esc(`${filtro === "estrella" ? "⭐ Destacados (seguimiento)" : carpeta === "enviados" ? "Enviados" : "Bandeja de entrada"} · ${ms.length} correo${ms.length === 1 ? "" : "s"}`);
   clearTimeout(window.__antic); if (busca) window.__antic = setTimeout(() => anticiparResultados(visibles()), 2500);
   $("#rows").innerHTML = ms.slice(0, limite).map(m => fila(m, terms)).join("") +
-    (ms.length > limite ? `<button class="more" data-more>Mostrar más (${ms.length - limite} restantes)</button>` : "") +
+    (ms.length > limite ? `<button class="more" data-more>Mostrar más (${ms.length - limite} restantes)</button>`
+      : !busca && !HISTORIAL.lista && (filtro === "todos" || filtro === "adjuntos") ? `<button class="more" data-more data-hist>${HISTORIAL.cargando ? "⏳ Cargando correos antiguos…" : "Ver correos más antiguos"}</button>` : "") +
     (ms.length ? "" : `<p class="vacio">No hay correos que coincidan.</p>`);
   $("#split").classList.toggle("abierto", !!abierto);
+  // Al llegar al final de la lista se cargan solos los siguientes (sin apretar "Mostrar más").
+  const mas = $("#rows .more");
+  if (mas && "IntersectionObserver" in window) {
+    (window.__obsMas ||= new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { window.__obsMas.unobserve(e.target); masCorreos(); } }, {rootMargin: "600px"})).observe(mas);
+  }
+}
+function masCorreos(){
+  if (!busca && !HISTORIAL.lista && visibles().length <= limite) { if (!HISTORIAL.cargando) cargarHistorial(); return; }
+  limite += 150; pintarLista();
 }
 
 let verTexto = false;
@@ -3241,7 +3258,7 @@ document.addEventListener("click", ev => {
   else if ("cu" in t.dataset) { cuentaSel = t.dataset.cu; limite = 150; abierto = null; pintarFiltros(); pintarLista(); pintarCorreo(); irA("correos"); }
   else if ("back" in t.dataset) { const id = abierto; abierto = null; pintarLista(); pintarCorreo();
     const fila = document.querySelector(`.row[data-m="${CSS.escape(id || "")}"]`); if (fila) fila.scrollIntoView({block: "center"}); }
-  else if ("more" in t.dataset) { limite += 150; pintarLista(); }
+  else if ("more" in t.dataset) masCorreos();
   else if (t.dataset.askthread) { ctxHilo = t.dataset.askthread; irA("preguntar"); }
   else if ("noctx" in t.dataset) { ctxHilo = null; pintarCtx(); }
   else if (t.dataset.sug) { $("#qAsk").value = t.dataset.sug; $("#formAsk").requestSubmit(); }

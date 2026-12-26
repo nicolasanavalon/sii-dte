@@ -13,6 +13,7 @@ import cripto
 
 HIST = {}            # id -> entrada
 MOVIL = 40000        # correos (los más recientes) del índice liviano para el celular
+MOVIL_CASILLA = 15000   # mínimo por casilla en ese índice
 _cambio = False
 _ultimo_guardado = 0.0
 
@@ -40,6 +41,20 @@ def agregar(e):
         _cambio = True
 
 
+def para_movil(lista):
+    """Los más recientes hasta MOVIL, pero cada casilla trae al menos sus MOVIL_CASILLA más recientes: así una casilla
+    chica (Gary) sale completa al ir bajando en el celular aunque Gmail tenga muchísimos más correos."""
+    por = {}
+    for e in lista:
+        por.setdefault(e.get("a"), []).append(e)
+    elegidos = {id(e) for g in por.values() for e in g[:MOVIL_CASILLA]}
+    for e in lista:
+        if len(elegidos) >= MOVIL:
+            break
+        elegidos.add(id(e))
+    return [e for e in lista if id(e) in elegidos]
+
+
 def guardar(clave, cada=300):
     """Escribe historial.json si hubo cambios (como mucho cada `cada` segundos: el archivo es grande)."""
     global _cambio, _ultimo_guardado
@@ -55,7 +70,7 @@ def guardar(clave, cada=300):
     movil.write_text(json.dumps(cripto.cifrar([
         {"i": e["i"], "a": e.get("a"), "c": e.get("c"), "f": e.get("f"), "fn": corto(e.get("fn"), 40), "e": e.get("e"),
          "t": e.get("t"), "de": corto(e.get("de"), 120), "dn": corto(e.get("dn"), 60), "pa": corto(e.get("pa"), 120),
-         "s": corto(e.get("s"), 140), "j": e.get("j")} for e in lista[:MOVIL]], clave)), encoding="utf-8")
+         "s": corto(e.get("s"), 140), "j": e.get("j")} for e in para_movil(lista)], clave)), encoding="utf-8")
     _cambio, _ultimo_guardado = False, time.time()
     print(f"Historial guardado: {len(lista)} correos.")
     return True
