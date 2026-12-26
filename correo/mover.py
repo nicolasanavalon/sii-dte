@@ -233,7 +233,47 @@ def mover(gb, limite, clave):
             print(f"Mes incompleto: {nombre_mes(m)}: {ok} de {tot} en Gmail (reintentar la copia).")
 
 
+def revisar(clave):
+    """Solo revisa (no copia ni borra): qué meses quedan en Zoho, que lo archivado siga en Gmail y que lo borrado
+    de Zoho esté archivado. Imprime solo conteos por mes."""
+    import collections
+    mapa = cargar(clave)
+    z, acc, _ = casilla_gary(clave)
+    todos = listar_todo(z, acc)
+    en_zoho = {x["i"] for x in todos}
+    zm = collections.Counter(mes(x["t"]) for x in todos)
+    print(f"Zoho Gary hoy: {len(todos)} correos, {sum(x['s'] for x in todos) / 1e9:.2f} GB (sin contar papelera ni spam).")
+    print("Meses más antiguos que quedan en Zoho: " + ", ".join(f"{nombre_mes(m)} ({n})" for m, n in sorted(zm.items())[:4]))
+    papelera = 0
+    for c in z.carpetas(acc):
+        if str(c.get("folderType", "")).lower() == "trash" or str(c.get("folderName", "")).lower() in ("trash", "papelera"):
+            papelera += len(z.get(f"/accounts/{acc}/messages/view", folderId=str(c["folderId"]), start=1, limit=200).get("data", []) or [])
+    print(f"Papelera de Zoho: {papelera}{'+' if papelera >= 200 else ''} correos.")
+    sin_copia = [x for x in todos if x["i"] not in mapa and mes(x["t"]) <= max((mes(v["t"]) for v in mapa.values()), default="")]
+    if sin_copia:
+        print(f"OJO: {len(sin_copia)} correos en Zoho de meses archivados NO están en Gmail: "
+              + ", ".join(f"{nombre_mes(m)} ({n})" for m, n in sorted(collections.Counter(mes(x['t']) for x in sin_copia).items())))
+    d = Destino()
+    c = d._abrir()
+    por_mes = collections.defaultdict(lambda: [0, 0, 0])      # [archivados, borrados de Zoho, encontrados en Gmail]
+    for i, v in mapa.items():
+        m = por_mes[mes(v["t"])]
+        m[0] += 1
+        if i not in en_zoho:
+            m[1] += 1
+            typ, r = c.uid("search", None, "X-GM-MSGID", str(v["g"]))
+            if (r[0] or b"").split():
+                m[2] += 1
+    for k in sorted(por_mes):
+        a, b, g = por_mes[k]
+        estado = "aún en Zoho" if b == 0 else ("borrado de Zoho y TODOS en Gmail ✔" if g == b else f"borrado de Zoho; FALTAN {b - g} en Gmail")
+        print(f"  {nombre_mes(k)}: {a} archivados · {b} ya no están en Zoho · {estado}")
+
+
 if __name__ == "__main__":
+    if (os.environ.get("MOVER_REVISAR") or "").lower() in ("1", "true", "si", "sí"):
+        revisar(S.env("CORREO_CLAVE"))
+        sys.exit(0)
     clave = S.env("CORREO_CLAVE")
     if not clave:
         sys.exit("Falta CORREO_CLAVE.")
