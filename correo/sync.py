@@ -1203,14 +1203,22 @@ def recoger_suscripciones(estado, clave):
         return False
     api = f"https://api.github.com/repos/{repo}/actions/artifacts"
     cambio = False
-    for art in (_gh_api(f"{api}?per_page=100").get("artifacts") or []):
-        if not str(art.get("name", "")).startswith(("trozo-sub", "trozo-ped")) or art.get("expired"):
+    arts = _gh_api(f"{api}?per_page=100").get("artifacts") or []
+    # Primero el correo que tienes ABIERTO (trozo-abr…): se trae y se publica antes que los pedidos de antemano.
+    arts.sort(key=lambda a: 0 if str(a.get("name", "")).startswith("trozo-abr") else 1)
+    for art in arts:
+        if not str(art.get("name", "")).startswith(("trozo-sub", "trozo-ped", "trozo-abr")) or art.get("expired"):
             continue
         try:
             z = zipfile.ZipFile(io.BytesIO(_gh_api(art["archive_download_url"], crudo=True)))
             p = cripto.descifrar(json.loads(z.read("trozo.txt").decode()), clave)
             if p.get("modo") == "traer":
                 cambio = bool(traer_pedidos(estado, [str(x) for x in p.get("ids", [])])) or cambio
+                if str(art.get("name", "")).startswith("trozo-abr"):
+                    _gh_borrar_artifact(api, art)
+                    estado.pop("_traidos_ahora", None)
+                    guardar_ya(estado, clave)             # el abierto llega a la página al tiro
+                    continue
             if p.get("modo") == "cargar_ot" and p.get("id"):
                 cargar_ot_taller(estado, p)
                 cambio = True
@@ -1260,11 +1268,15 @@ def recoger_suscripciones(estado, clave):
                 print("Avisos: se activó un celular.")
         except Exception as e:
             print(f"::warning::No pude leer una suscripción de avisos: {str(e)[:200]}")
-        try:
-            _gh_api(f"{api}/{art['id']}", metodo="DELETE")
-        except Exception:
-            pass
+        _gh_borrar_artifact(api, art)
     return cambio
+
+
+def _gh_borrar_artifact(api, art):
+    try:
+        _gh_api(f"{api}/{art['id']}", metodo="DELETE")
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- Facturas a OneDrive (ver onedrive.py)
@@ -2823,8 +2835,10 @@ def una_vuelta(estado, clave, rapido):
         if estado.pop("_traidos_ahora", False):
             guardar_ya(estado, clave)                # y se publica AL TIRO (antes esperaba el resto de la vuelta: ~1 min)
     nuevos, completados = traer_nuevos(estado, clave)
-    if not ya_conectado:
+    if not ya_conectado or hay_pedidos():           # si abriste un correo mientras se revisaba Zoho: no esperar al final
         pedidos_pagina()
+        if estado.pop("_traidos_ahora", False):
+            guardar_ya(estado, clave)
     avisar(estado, [], nuevos)                       # aviso inmediato, sin esperar el resumen de la IA
     _POR_AVISAR.extend(nuevos)       # se avisa al celular después de guardar los datos (ver vigilar)
     t1 = time.time()
@@ -2991,7 +3005,7 @@ def hay_pedidos():
         with urllib.request.urlopen(req, timeout=20) as r:
             arts = (json.loads(r.read()) or {}).get("artifacts") or []
             _ETAG_PEDIDOS["etag"] = r.headers.get("ETag") or ""
-        _ETAG_PEDIDOS["hay"] = any(str(a.get("name", "")).startswith(("trozo-sub", "trozo-ped")) and not a.get("expired") for a in arts)
+        _ETAG_PEDIDOS["hay"] = any(str(a.get("name", "")).startswith(("trozo-sub", "trozo-ped", "trozo-abr")) and not a.get("expired") for a in arts)
     except urllib.error.HTTPError as e:
         if e.code != 304:
             return False

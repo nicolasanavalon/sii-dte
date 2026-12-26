@@ -877,7 +877,7 @@ async function cargarHistorial(){
 let pedidosTraer = {}, traerAuto = {};
 // Trae COMPLETOS (texto, formato y adjuntos) correos antiguos del historial. Se pide solo: al abrir uno, y de
 // antemano para los primeros resultados de una búsqueda; así casi nunca hay que esperar.
-async function traerVarios(ids){
+async function traerVarios(ids, abierto_ = false){
   const gh = D._envio; if (!gh || !gh.token) return;
   ids = ids.filter(i => !pedidosTraer[i] && !MSGS.some(m => m.id === i)).slice(0, 20);
   if (!ids.length) return;
@@ -886,7 +886,7 @@ async function traerVarios(ids){
     const paquete = await cifrar({ modo: "traer", ids, ts: Date.now() });
     const r = await fetch(`https://api.github.com/repos/${gh.repo}/actions/workflows/correo_trozo.yml/dispatches`, { method: "POST",
       headers: { "Authorization": "Bearer " + gh.token, "Accept": "application/vnd.github+json" },
-      body: JSON.stringify({ ref: "main", inputs: { id: "trozo-ped" + Math.random().toString(36).slice(2, 10) + "-0", datos: JSON.stringify(paquete) } }) });
+      body: JSON.stringify({ ref: "main", inputs: { id: (abierto_ ? "trozo-abr" : "trozo-ped") + Math.random().toString(36).slice(2, 10) + "-0", datos: JSON.stringify(paquete) } }) });
     if (!r.ok) throw new Error("GitHub no aceptó el pedido (" + r.status + ")");
     vigilarTraidos();
   } catch(e) { for (const i of ids) delete pedidosTraer[i]; }
@@ -902,7 +902,7 @@ function vigilarTraidos(){
     pintarLista(); pintarCorreo();
   }, 4000);
 }
-async function traerCompleto(h){ traerAuto[h.id] = Date.now(); delete pedidosTraer[h.id]; await traerVarios([h.id]); pintarCorreo(); }
+async function traerCompleto(h){ traerAuto[h.id] = Date.now(); delete pedidosTraer[h.id]; await traerVarios([h.id], true); pintarCorreo(); }
 // Búsqueda: los 10 primeros correos antiguos de los resultados se traen completos de antemano.
 let ultimaAnticipada = "";
 function anticiparResultados(ms){
@@ -1513,7 +1513,8 @@ function pintarCorreo(){
   if (!m && HISTORIAL.porId[abierto]) {
     const h = HISTORIAL.porId[abierto];
     // Se trae solo al abrirlo (sin apretar nada), UNA vez; si falla o no llega, se avisa y queda el botón Reintentar.
-    if (!pedidosTraer[h.id] && !traerAuto[h.id]) { traerAuto[h.id] = Date.now(); traerVarios([h.id]); }
+    // Si ya iba en un pedido "de antemano", se vuelve a pedir con PRIORIDAD (el vigilante lo atiende primero).
+    if (!traerAuto[h.id]) { traerAuto[h.id] = Date.now(); delete pedidosTraer[h.id]; traerVarios([h.id], true); }
     textoArchivo(h);      // el texto ya bajado al archivo se muestra al tiro; formato y adjuntos llegan después
     const res = ((D && D.traer_res) || {})[h.id];
     const fallo = res && res[1] !== "ok" && res[0] >= (traerAuto[h.id] || 0) - 120000 ? res[1] : "";
