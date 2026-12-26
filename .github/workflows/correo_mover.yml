@@ -14,6 +14,11 @@ on:
         description: "Máximo de correos en esta corrida (0 = sin máximo; usar 20 para probar)"
         required: false
         default: "0"
+      revisar:
+        description: "Solo revisar (no copia nada): qué quedó en Zoho y que lo borrado esté en Gmail"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -59,6 +64,7 @@ jobs:
           MOVER_GUARDAR: ${{ runner.temp }}/guardar.sh
           MOVER_GB: ${{ inputs.gb }}
           MOVER_LIMITE: ${{ inputs.limite }}
+          MOVER_REVISAR: ${{ inputs.revisar }}
           CORREO_CLAVE: ${{ secrets.CORREO_CLAVE }}
           ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
           ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
