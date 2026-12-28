@@ -1225,7 +1225,9 @@ const calPend = () => { try { return +(localStorage.getItem("correo_cal_pend") |
 const diaClave = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function eventosProximos(){
   const ahora = new Date(), tope = new Date(ahora.getTime() + 48 * 3600000), hoy = diaClave(ahora);
-  const evs = ((D && D.agenda) || {}).eventos || [];
+  const recs = Object.values((D && D.recordatorios) || {}).filter(r => !r.borrado && r.t).map(r => ({
+    s: new Date(r.t).toISOString(), e: new Date(r.t + 30 * 60000).toISOString(), dia: false, titulo: "🔔 " + r.titulo, rec: r.id, mid: r.mid}));
+  const evs = [...(((D && D.agenda) || {}).eventos || []), ...recs];
   const conFecha = evs.map(x => {
     const s = x.dia ? new Date(x.s + "T00:00:00") : new Date(x.s), e = x.dia ? new Date(x.e + "T00:00:00") : new Date(x.e);
     const ini = x.dia ? x.s : diaClave(s);
@@ -1256,7 +1258,7 @@ function pintarAgenda(){
   caja.className = "agenda-bar";
   caja.innerHTML = `<button class="pagos-res" data-agenda="toggle" aria-expanded="${agendaAbierta}"><span>${resumen}</span><span class="pg-flecha">${agendaAbierta ? "▴" : "▾"}</span></button>
     ${agendaAbierta ? `<div class="pagos-lista">${dias.length ? dias.map(k => `<div class="ag-dia">${esc(nombreDia(k, hoy))}</div>${en48.filter(x => x.clave === k).map(x => `<div class="ag-ev">
-        <span class="ag-hora">${horaEv(x)}</span><span class="ag-tit">${esc(x.titulo)}${x.lugar ? `<span class="small muted"> · 📍 ${esc(x.lugar)}</span>` : ""}</span>${gas && x.uid ? `<button class="ag-borrar" data-agenda="borrar:${en48.indexOf(x)}" title="Borrar este evento de Google Calendar" aria-label="Borrar evento">🗑</button>` : ""}</div>`).join("")}`).join("")
+        <span class="ag-hora">${horaEv(x)}</span><span class="ag-tit">${esc(x.titulo)}${x.lugar ? `<span class="small muted"> · 📍 ${esc(x.lugar)}</span>` : ""}</span>${x.rec ? `${x.mid ? `<button class="ag-borrar" data-agenda="vercorreo:${esc(x.mid)}" title="Ver el correo">✉️</button>` : ""}<button class="ag-borrar" data-agenda="quitarrec:${esc(x.rec)}" title="Quitar recordatorio">🗑</button>` : ""}${gas && x.uid ? `<button class="ag-borrar" data-agenda="borrar:${en48.indexOf(x)}" title="Borrar este evento de Google Calendar" aria-label="Borrar evento">🗑</button>` : ""}</div>`).join("")}`).join("")
         : `<p class="small muted" style="margin:0">No tienes eventos en las próximas 48 horas.</p>`}
       <p class="small muted" style="margin:4px 2px 0">${D.agenda.error ? "⚠️ " + esc(D.agenda.error) + " · " : ""}Se actualiza cada 10 minutos. <button class="link-btn" data-agenda="conectar">Cambiar calendario</button> · <button class="link-btn" data-agenda="gas">${gas ? "✉️ Avisos por correo y borrar: conectado" : "Activar: borrar eventos y aviso por correo"}</button></p></div>` : ""}`;
 }
@@ -1323,6 +1325,10 @@ document.addEventListener("click", async ev => {
     try { await pedidoOD({modo: "calendario_gas", url: GASC.url, k: GASC.k}); } catch(e) { aviso("No se pudo guardar: " + esc(e.message), "mal", 7000); return; }
     D.calendario = {...(D.calendario || {}), gas: {url: GASC.url, k: GASC.k}};
     GASC = null; pintarGasCapa(); pintarAgenda(); aviso("✅ Listo: te llegará un correo a la hora de cada evento, y puedes borrar eventos con 🗑.", "ok", 7000); return; }
+  if (a.startsWith("vercorreo:")) { const id = a.slice(10); abierto = id; pintarLista(); pintarCorreo(); irA("correos"); return; }
+  if (a.startsWith("quitarrec:")) {
+    const id = a.slice(10), r = (D.recordatorios || {})[id]; if (!r || !confirm(`¿Quitar el recordatorio «${r.titulo}»?`)) return;
+    guardarRecordatorio({id, borrado: true}); return; }
   if (a.startsWith("borrar:")) {
     const x = AG_LISTA[+a.slice(7)], g = gasCal(); if (!x || !g) return;
     if (!confirm(`¿Borrar «${x.titulo}» (${horaEv(x)}) de tu Google Calendar?` + (x.curso ? "" : ""))) return;
@@ -1540,7 +1546,7 @@ function pintarCorreo(){
   const nombre = m.de_nombre || m.de, conHtml = !!m.html && !verTexto;
   $("#read").innerHTML = `<div class="readbar lectura"><button class="back" data-back>← Volver a la lista</button>
       <div class="actions"><button class="btn" data-responder="uno">↩ Responder</button>${(m.cc.length || m.para.length > 1) ? '<button class="btn sec" data-responder="todos">↩ <span class="lg">Responder a todos</span><span class="sh">Todos</span></button>' : ""}<button class="btn sec" data-responder="reenviar">↪ Reenviar</button><button class="btn sec" data-full title="Ver el correo en toda la pantalla">⤢<span class="lg"> Pantalla completa</span></button>${(!m.enviado || m.en_entrada) && !m.local ? '<button class="btn sec" data-noleido>✉️ <span class="lg">Marcar como no leído</span><span class="sh">No leído</span></button>' : ""}
-      ${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? '★<span class="lg"> Destacado</span>' : '☆<span class="lg"> Destacar</span>'}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️<span class="lg"> Subir a OneDrive</span></button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 <span class="lg">Cargar OT al taller</span><span class="sh">OT</span></button>' : ""}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : '<span class="lg">Anotar pago/cuotas</span><span class="sh">Pago</span>'}</button>`}</div></div>
+      ${m.local ? "" : `<button class="btn sec" data-estrella="${esc(m.id)}">${esEstrella(m.id) ? '★<span class="lg"> Destacado</span>' : '☆<span class="lg"> Destacar</span>'}</button>`}${odConectado() && m.archivos.length && !m.local ? '<button class="btn sec" data-subirod>☁️<span class="lg"> Subir a OneDrive</span></button>' : ""}${!m.local && adjuntosOT(m).length ? '<button class="btn sec" data-cargarot>🧵 <span class="lg">Cargar OT al taller</span><span class="sh">OT</span></button>' : ""}${m.local ? "" : `<button class="btn sec" data-recordar="${esc(m.id)}">🔔<span class="lg"> Recordar</span></button>`}${m.local ? "" : `<button class="btn sec" data-pago="abrir">💰 ${pagoDeCorreo(m) ? "Cuotas" : '<span class="lg">Anotar pago/cuotas</span><span class="sh">Pago</span>'}</button>`}</div></div>
     ${estadoOTAuto(m)}${estadoPago(m)}<h2 class="asunto">${resaltar(m.asunto, terms)}</h2>
     <div class="remite">
       <span class="avatar" style="--h:${tono(m.de)}">${esc(iniciales(nombre))}</span>
@@ -3310,6 +3316,29 @@ const OD = () => D.onedrive || {};
 const odConectado = () => !!OD().drive_id;
 const normOD = t => String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 let odEsperando = {}, odEnviado = {}, odConectando = 0;
+// ---------- Recordatorios (🔔 en un correo): salen en la agenda y avisan al celular a la hora ----------
+async function guardarRecordatorio(r){
+  r = {...r, mod: Date.now()};
+  D.recordatorios = {...(D.recordatorios || {}), [r.id]: r};
+  pintarAgenda();
+  try { await pedidoOD({modo: "recordatorio", rec: r}); aviso(r.borrado ? "Recordatorio quitado." : "🔔 Recordatorio guardado: sale en la agenda y te aviso al celular a esa hora.", "ok", 5000); }
+  catch(e) { aviso("No se pudo guardar el recordatorio: " + esc(e.message), "mal", 7000); }
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest && ev.target.closest("[data-recordar]"); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const m = MSGS.find(x => x.id === b.dataset.recordar); if (!m) return;
+  const man = new Date(Date.now() + 86400000), dd = n => String(n).padStart(2, "0");
+  const txt = prompt("¿Cuándo te lo recuerdo? (día-mes-año hora:minutos)", `${dd(man.getDate())}-${dd(man.getMonth() + 1)}-${man.getFullYear()} 09:00`);
+  if (!txt) return;
+  const p = txt.trim().match(/^(\d{1,2})[-\/.](\d{1,2})(?:[-\/.](\d{2,4}))?(?:\s+(\d{1,2})(?::(\d{2}))?)?$/);
+  if (!p) { aviso("No entendí la fecha. Escríbela así: 31-12-2026 09:00", "mal", 6000); return; }
+  const y = p[3] ? (p[3].length === 2 ? 2000 + +p[3] : +p[3]) : new Date().getFullYear();
+  const t = new Date(y, +p[2] - 1, +p[1], p[4] ? +p[4] : 9, p[5] ? +p[5] : 0).getTime();
+  if (!isFinite(t)) { aviso("No entendí la fecha.", "mal", 5000); return; }
+  const titulo = (prompt("Título del recordatorio", "Responder: " + (m.asunto || "correo")) || "").trim() || "Responder: " + (m.asunto || "correo");
+  guardarRecordatorio({id: "r" + Date.now().toString(36), t, titulo, mid: m.id});
+}, true);
 async function pedidoOD(obj){
   const gh = D._envio; if (!gh || !gh.token) throw new Error("Falta el permiso para enviar pedidos.");
   const paquete = await cifrar({ ...obj, ts: Date.now() });
