@@ -1254,6 +1254,9 @@ def recoger_suscripciones(estado, clave):
                                  "ref": re.sub(r"[^a-f0-9]", "", str(x.get("ref", "")))[:40], "nombre": str(x.get("nombre") or "")[:200],
                                  "mid": str(x.get("mid") or "")[:200], "asunto": str(x.get("asunto") or "")[:200], "de": str(x.get("de") or "")[:120]})
                     cambio = True
+            if p.get("modo") == "recordatorio" and isinstance(p.get("rec"), dict):
+                guardar_recordatorio(estado, p["rec"])
+                cambio = True
             if p.get("modo") == "pago" and isinstance(p.get("pago"), dict):
                 guardar_pago(estado, p["pago"])
                 cambio = True
@@ -2017,6 +2020,61 @@ def guardar_pago(estado, x):
     pagos[pid] = {"id": pid, "t": t, "mid": str(x.get("mid") or "")[:200], "asunto": str(x.get("asunto") or "")[:200],
                   "quien": str(x.get("quien") or "")[:120], "datos": str(x.get("datos") or "")[:1500], "cuotas": cuotas,
                   "mensual": bool(x.get("mensual")), "dia": int(x.get("dia") or 0) if str(x.get("dia") or "0").isdigit() else 0}
+
+
+def guardar_recordatorio(estado, x):
+    """Recordatorios que creas desde un correo (🔔): salen en la agenda de la bandeja y avisan al celular a la hora."""
+    rid = re.sub(r"[^A-Za-z0-9_.-]", "", str(x.get("id", "")))[:60]
+    if not rid:
+        return
+    recs = estado.setdefault("recordatorios", {})
+    mod = int(x.get("mod") or time.time() * 1000)
+    if int((recs.get(rid) or {}).get("mod") or 0) > mod:
+        return
+    if x.get("borrado"):
+        recs[rid] = {"id": rid, "borrado": True, "mod": mod}
+        return
+    recs[rid] = {"id": rid, "t": int(x.get("t") or 0), "titulo": str(x.get("titulo") or "Recordatorio")[:150],
+                 "mid": str(x.get("mid") or "")[:200], "mod": mod, "avisado": bool((recs.get(rid) or {}).get("avisado"))
+                 and int((recs.get(rid) or {}).get("t") or 0) == int(x.get("t") or 0)}
+
+
+# Recordatorios pedidos por Nicolás en el chat (se crean una vez, buscando el correo por su asunto).
+SEMILLA_RECORDATORIOS = [{"id": "renta-at2027", "t": "2026-12-31 09:00", "titulo": "Responder correo «Preparación Renta AT 2027»",
+                          "asunto": "PREPARACIÓN RENTA AT 2027"}]
+
+
+def sembrar_recordatorios(estado):
+    recs = estado.setdefault("recordatorios", {})
+    for x in SEMILLA_RECORDATORIOS:
+        if x["id"] in recs:
+            continue
+        m = next((m for m in sorted(estado["mensajes"].values(), key=lambda m: -m["fecha"])
+                  if x["asunto"].lower() in str(m.get("asunto") or "").lower()), None)
+        t = int(datetime.strptime(x["t"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ).timestamp() * 1000)
+        recs[x["id"]] = {"id": x["id"], "t": t, "titulo": x["titulo"], "mid": m["id"] if m else "", "mod": int(time.time() * 1000)}
+        estado["_cambio_otro"] = True
+
+
+def avisar_recordatorios(estado):
+    """Aviso al celular cuando llega la hora de un recordatorio (una sola vez)."""
+    p = estado.get("push") or {}
+    ahora = time.time() * 1000
+    vencidos = [r for r in (estado.get("recordatorios") or {}).values()
+                if not r.get("borrado") and not r.get("avisado") and r.get("t") and r["t"] <= ahora]
+    if not vencidos or not (p.get("subs") and p.get("llaves")):
+        return
+    import push
+    for r in vencidos:
+        msg = {"titulo": "🔔 Recordatorio", "cuerpo": r.get("titulo") or "Recordatorio", "tag": "rec-" + r["id"], "id": r.get("mid") or ""}
+        for sub in p["subs"]:
+            try:
+                push.enviar(sub, msg, p["llaves"])
+            except Exception as e:
+                print(f"::warning::Recordatorio al celular: {type(e).__name__}")
+        r["avisado"] = True
+    estado["_cambio_otro"] = True
+    print(f"Recordatorios: {len(vencidos)} aviso(s) al celular.")
 
 
 def avisar_pagos(estado):
@@ -2951,6 +3009,11 @@ def vigilar(estado, clave, minutos):
             avisar_pagos(estado)
         except Exception as e:
             print(f"::warning::Avisos de pagos: {str(e)[:200]}")
+        try:
+            sembrar_recordatorios(estado)
+            avisar_recordatorios(estado)
+        except Exception as e:
+            print(f"::warning::Recordatorios: {str(e)[:200]}")
         if _POR_AVISAR:              # ya guardado: al tocar el aviso, el correo está disponible en la app
             try:
                 avisar_celular(estado, list(_POR_AVISAR))
