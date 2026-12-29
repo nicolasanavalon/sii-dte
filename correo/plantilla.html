@@ -1923,7 +1923,7 @@ async function cargarOT(m){
   try {
     const XLSX = await cargarXLSX(), ots = [];
     for (const f of lista) {
-      try { const buf = new Uint8Array(await (await archivo(f)).arrayBuffer()), d = leerOT(XLSX, buf, f.nombre); if (d.esOT) ots.push({...d, archivo: f.nombre, ref: f.ref, buf}); } catch(e) {}
+      try { const buf = new Uint8Array(await (await archivoCallado(f)).arrayBuffer()), d = leerOT(XLSX, buf, f.nombre); if (d.esOT) ots.push({...d, archivo: f.nombre, ref: f.ref, buf}); } catch(e) {}
     }
     if (!ots.length) { aviso("Ninguna planilla de este correo tiene el formato de una OT. No se subió nada.", "mal", 8000); return; }
     if (ots.length > 1) { OTC = {elegir: ots}; pintarOT(); aviso("", "", 1); return; }
@@ -2088,14 +2088,46 @@ async function zipTodos(m){
   } catch(e) { aviso("No se pudo armar el .zip: " + esc(e.message), "mal", 8000); }
   zipEnCurso = ""; pintarCorreo();
 }
-async function archivo(f){
-  const r = await fetch(`https://raw.githubusercontent.com/${D._repo || "nicolasanavalon/sii-dte"}/correo-adjuntos/adj/${f.ref}.bin`);
-  if (!r.ok) throw new Error("No encontré el archivo guardado (puede tardar unos minutos en aparecer después de la sincronización).");
-  const caja = new Uint8Array(await r.arrayBuffer());
-  const pw = await crypto.subtle.importKey("raw", new TextEncoder().encode(CLAVE), "PBKDF2", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({name:"PBKDF2", salt:caja.slice(0, 16), iterations:250000, hash:"SHA-256"}, pw, {name:"AES-GCM", length:256}, false, ["decrypt"]);
-  const datos = await crypto.subtle.decrypt({name:"AES-GCM", iv:caja.slice(16, 28)}, key, caja.slice(28));
-  return new Blob([datos], {type: tipoDe(f.nombre)});
+// Barra de avance de la descarga (como en Zoho: «3,7 MB / 6,7 MB (56%)»).
+function barraBajada(nombre, txt, pct){
+  let b = document.getElementById("bajando");
+  if (txt === null) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement("div"); b.id = "bajando";
+    b.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:9999;background:#1f2937;color:#fff;border-radius:12px;padding:10px 14px;width:min(420px,90vw);box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px";
+    document.body.appendChild(b); }
+  b.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">⬇ ${esc(nombre)}</b><span style="flex:none">${esc(txt)}</span></div>
+    <div style="height:6px;background:#374151;border-radius:3px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct == null ? 100 : pct}%;background:#60a5fa;${pct == null ? "opacity:.5" : ""}"></div></div>`;
+}
+const archivoCallado = f => archivo(f, true);
+const mbTxt = n => (n / 1048576).toLocaleString("es-CL", {maximumFractionDigits: 1}) + " MB";
+async function archivo(f, silencio = false){
+  const url = `https://raw.githubusercontent.com/${D._repo || "nicolasanavalon/sii-dte"}/correo-adjuntos/adj/${f.ref}.bin`;
+  const nombre = f.nombre || "archivo", barra = silencio ? () => {} : barraBajada;
+  try {
+    // Si el correo llegó hace poco, el archivo puede estar guardándose todavía: se espera y se reintenta solo (hasta 5 min).
+    let r = null;
+    for (let i = 0; i < (silencio ? 1 : 31); i++) {
+      r = await fetch(i ? url + "?t=" + Date.now() : url, {cache: "no-store"});
+      if (r.ok) break;
+      if (silencio || i === 30) throw new Error("No encontré el archivo guardado. Si el correo es muy reciente, espera unos minutos y vuelve a intentar.");
+      barra(nombre, "guardándose… (se abre solo)", null);
+      await new Promise(ok => setTimeout(ok, 10000));
+    }
+    const total = +r.headers.get("content-length") || f.tamano || 0, partes = [];
+    let n = 0;
+    if (r.body && r.body.getReader) {
+      const lector = r.body.getReader();
+      for (;;) { const {done, value} = await lector.read(); if (done) break; partes.push(value); n += value.length;
+        barra(nombre, total ? `${mbTxt(n)} / ${mbTxt(total)} (${Math.min(100, Math.round(n / total * 100))}%)` : mbTxt(n), total ? Math.min(100, n / total * 100) : null); }
+    } else { partes.push(new Uint8Array(await r.arrayBuffer())); }
+    const caja = new Uint8Array(partes.reduce((s, p) => s + p.length, 0));
+    let o = 0; for (const p of partes) { caja.set(p, o); o += p.length; }
+    barra(nombre, "abriendo…", 100);
+    const pw = await crypto.subtle.importKey("raw", new TextEncoder().encode(CLAVE), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({name:"PBKDF2", salt:caja.slice(0, 16), iterations:250000, hash:"SHA-256"}, pw, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+    const datos = await crypto.subtle.decrypt({name:"AES-GCM", iv:caja.slice(16, 28)}, key, caja.slice(28));
+    return new Blob([datos], {type: tipoDe(f.nombre)});
+  } finally { barra(nombre, null); }
 }
 
 /* ---------- vista a pantalla completa (PDF con PDF.js, Excel tipo Excel, fotos y texto) ---------- */
