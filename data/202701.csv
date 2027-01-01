@@ -1,0 +1,8 @@
+Nro;Tipo Doc;Tipo Compra;RUT Proveedor;Razon Social;Folio;Fecha Docto;Fecha Recepcion;Fecha Acuse;Monto Exento;Monto Neto;Monto IVA Recuperable;Monto Iva No Recuperable;Codigo IVA No Rec.;Monto Total;Monto Neto Activo Fijo;IVA Activo Fijo;IVA uso Comun;Impto. Sin Derecho a Credito;IVA No Retenido;Tabacos Puros;Tabacos Cigarrillos;Tabacos Elaborados;NCE o NDE sobre Fact. de Compra;Codigo Otro Impuesto;Valor Otro Impuesto;Tasa Otro Impuesto;SITUACION
+1;33;Del Giro;83614800-2;ARIZTIA COMERCIAL LTDA.;39763336;22/12/2026;23/12/2026 04:06:54;;0;56800;10792;;;67592;;;;;0;;;;0;;;;Registro
+2;33;Del Giro;77965620-9;IMPORTADORA Y ALIMENTOS ICB FOOD SERVICE SPA;5970441;23/12/2026;23/12/2026 06:03:01;;0;54915;10434;;;65349;;;;;0;;;;0;;;;Registro
+3;33;Del Giro;76134941-4;ADMIN. DE SUPERMERCADOS HIPER LIMITADA;81124986;23/12/2026;23/12/2026 11:30:16;;0;127710;24265;;;152360;;;;;0;;;;0;27;384;10;Registro
+4;33;Del Giro;76134941-4;ADMIN. DE SUPERMERCADOS HIPER LIMITADA;81124987;23/12/2026;23/12/2026 11:34:12;;0;102518;19479;;;122270;;;;;0;;;;0;27;73;10;Registro
+;33;Del Giro;76134941-4;ADMIN. DE SUPERMERCADOS HIPER LIMITADA;81124987;23/12/2026;;;;;;;;;;;;;;;;;;19;200;12;Registro
+5;33;Del Giro;77264835-9;ALIMENTOS BIGGER LTDA;16041;24/12/2026;23/12/2026 20:40:08;;0;45100;8569;;;53669;;;;;0;;;;0;;;;Registro
+6;33;Del Giro;96557910-9;Alimentos y Frutos S.A.;10023609;24/12/2026;23/12/2026 23:17:22;;0;112840;21440;;;134280;;;;;0;;;;0;;;;Registro
