@@ -118,7 +118,7 @@ const REPO = "nicolasanavalon/na-personal";
 const API = `https://api.github.com/repos/${REPO}/contents/`;
 const LLAVE = "na.llave.v1";
 const RUTA = "datos/comidas.json";
-const VACIO = { meta: { pesoMeta: 71, prot: 5, verd: 5, carbEntreno: 3, carbDescanso: 2 }, comidas: [], fuerza: [] };
+const VACIO = { meta: { pesoMeta: 70, prot: 5, verd: 5, carbEntreno: 3, carbDescanso: 2 }, comidas: [], fuerza: [] };
 let token = null, sha = null;
 const $ = id => document.getElementById(id);
 const deb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\n/g, "")), c => c.charCodeAt(0)));
@@ -244,6 +244,17 @@ function consejo() {
   return { titulo, clase, items };
 }
 
+// La base diaria vive en los datos privados (meta.base).
+const pidiendo = () => !!D.pedirConsejo && Date.now() - new Date(D.pedirConsejo) < 5 * 60e3;
+const base = () => D.meta.base || [];
+function coachHtml() {
+  const k = D.coach, esHoy = k && k.t?.startsWith(HOY()), pedido = pidiendo();
+  return `<section class="panel consejo ok"><div class="eyebrow">Consejo de la IA${esHoy ? " · " + k.t.slice(11, 16) : ""}</div>
+    ${esHoy ? `<h2>${esc(k.titulo)}</h2><ul>${(k.consejos || []).map(c => `<li>${esc(c)}</li>`).join("")}</ul>`
+            : `<p class="note">Todavía no hay consejo hoy. Llega solo a las 12:30 y a las 19:30, al anotar una comida y después de entrenar.</p>`}
+    <div class="fila"><button id="pedirConsejo" ${pedido ? "disabled" : ""}>${pedido ? "Pensando… (1 minuto aprox.)" : "Pedir consejo ahora"}</button></div></section>`;
+}
+
 // ---------- dibujo
 function barra(nombre, col, v, meta) {
   const pct = Math.min(100, meta ? v / meta * 100 : 0), pasado = v > meta;
@@ -270,12 +281,17 @@ function render(msg, cls) {
     <div class="tile"><span class="eyebrow">Fuerza</span><span class="v">${sf == null ? "—" : sf === 0 ? "Hoy" : sf + " d"}</span><span class="s">${sf == null ? "anota tu primer día" : sf === 0 ? "bien ✓" : "desde la última vez"}</span></div>
   </section>
 
-  <section class="panel consejo ${k.clase}"><h2>${k.titulo}</h2><ul>${k.items.map(i => `<li>${i}</li>`).join("")}</ul></section>
+  ${coachHtml()}
+  <section class="panel consejo ${k.clase}"><div class="eyebrow">Cuentas del día</div><h2>${k.titulo}</h2><ul>${k.items.map(i => `<li>${i}</li>`).join("")}</ul></section>
 
   <section class="panel"><div class="eyebrow">Hoy · meta ${m.entreno ? "día de entrenamiento" : "día sin entrenamiento"}</div>
     <div class="barras">${barra("Proteína", "p", c.p, m.p)}${barra("Verduras", "v", c.v, m.v)}${barra("Carbohidratos", "c", c.c, m.c)}</div></section>
 
-  <section class="panel" id="anotar"><h2>${plato.id ? "Editar comida" : "Anotar comida"}</h2>
+  ${plato.id ? "" : `<section class="panel"><h2>Lo de siempre</h2><div class="fila">${base().map((b, i) => { const ya = deHoy.some(x => x.base === b.nombre);
+    return `<button data-base="${i}" class="${ya ? "on" : ""}">${ya ? "✓ " : "+ "}${esc(b.nombre)}</button>`; }).join("")}</div>
+    <p class="note">Un toque anota la comida de siempre. Si comiste distinto, anótala abajo con foto o texto.</p></section>`}
+
+  <section class="panel" id="anotar"><h2>${plato.id ? "Editar comida" : "Anotar otra comida"}</h2>
     <div class="fila">
       <label style="flex:1;min-width:200px">Qué comiste (opcional)<textarea id="txt" placeholder="Ej: 2 huevos, pan integral y palta">${esc(plato.txt)}</textarea></label>
       <div style="display:grid;gap:6px;justify-items:start">
@@ -314,6 +330,8 @@ function render(msg, cls) {
       <label>Carb. día entreno<input id="m-carbEntreno" value="${D.meta.carbEntreno}" inputmode="decimal"></label>
       <label>Carb. día sin entreno<input id="m-carbDescanso" value="${D.meta.carbDescanso}" inputmode="decimal"></label>
       <button id="guardarMetas">Guardar metas</button></div>
+    <p class="note"><b>Tu base diaria</b> (la IA ajusta esto según tu actividad):</p>
+    <ul class="note" style="margin:0;padding-left:18px">${base().map(b => `<li><b>${esc(b.nombre)}:</b> ${esc(b.txt)} · P ${fmt(b.p)} · V ${fmt(b.v)} · C ${fmt(b.c)}</li>`).join("")}</ul>
     <p class="note">Un día cuenta como de entrenamiento si marcas "Hoy hice fuerza" o el reloj registra 30 minutos de ejercicio o más. Con más de 800 calorías activas suma 1 carbohidrato.</p></details></section>
 
   <section class="panel"><details ${sync ? "" : "open"}><summary>Reloj (Atajo del iPhone) · ${sync ? "último dato: " + corto(sync) + " " + (RELOJ[sync].hora || "") : "sin configurar"}</summary>
@@ -333,7 +351,7 @@ function render(msg, cls) {
 </main>`;
   enlazar();
   cargarFotos();
-  const pend = D.comidas.some(x => x.estado === "pendiente");
+  const pend = D.comidas.some(x => x.estado === "pendiente") || pidiendo();
   clearTimeout(sondeo);
   if (pend) sondeo = setTimeout(recargarComidas, 6000);
 }
@@ -411,6 +429,23 @@ function enlazar() {
     const sc = scrollY; render(); scrollTo(0, sc);
   });
   $("guardar").onclick = guardarComida;
+  document.querySelectorAll("[data-base]").forEach(b => b.onclick = async () => {
+    const x = base()[+b.dataset.base], hoy = HOY();
+    if (guardando) return; guardando = true; b.disabled = true;
+    try {
+      D = await cambiar(d => {
+        const ya = d.comidas.find(y => y.t?.startsWith(hoy) && y.base === x.nombre);
+        if (ya) d.comidas = d.comidas.filter(y => y !== ya);
+        else d.comidas.push({ id: Date.now().toString(36), t: ahoraIso(), base: x.nombre, txt: x.txt, descripcion: x.nombre + " de siempre", p: x.p, v: x.v, c: x.c, estado: "listo" });
+      }, "Comidas: " + x.nombre.toLowerCase() + " de siempre");
+      const sc = scrollY; render(); scrollTo(0, sc);
+    } catch (e) { alert("No se pudo guardar: " + e.message); }
+    finally { guardando = false; }
+  });
+  $("pedirConsejo").onclick = async () => {
+    try { D = await cambiar(d => { d.pedirConsejo = ahoraIso(); }, "Comidas: pedir consejo"); const sc = scrollY; render(); scrollTo(0, sc); }
+    catch (e) { alert("No se pudo pedir: " + e.message); }
+  };
   if ($("cancelar")) $("cancelar").onclick = () => { plato = { id: null, p: 0, v: 0, c: 0, txt: "", fotoB64: null, fotoUrl: null }; render(); };
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = async () => {
     const x = D.comidas.find(y => y.id === b.dataset.ed); if (!x) return;
@@ -429,7 +464,7 @@ function enlazar() {
   };
   $("guardarMetas").onclick = async () => {
     const m = {}; for (const k of Object.keys(VACIO.meta)) { const v = parseFloat($("m-" + k).value.replace(",", ".")); if (!(v >= 0 && v < 400)) { alert("Revisa " + k); return; } m[k] = v; }
-    try { D = await cambiar(d => { d.meta = m; }, "Comidas: metas"); render("Metas guardadas ✓", "bien"); }
+    try { D = await cambiar(d => { d.meta = { ...d.meta, ...m }; }, "Comidas: metas"); render("Metas guardadas ✓", "bien"); }
     catch (e) { alert("No se pudo guardar: " + e.message); }
   };
 }
