@@ -275,7 +275,7 @@ function render(msg, cls) {
     <button id="fuerza" class="${D.fuerza.includes(hoy) ? "on" : ""}">💪 ${D.fuerza.includes(hoy) ? "Hoy hice fuerza ✓" : "Hoy hice fuerza"}</button></header>
 
   <section class="tiles">
-    <div class="tile"><span class="eyebrow">Peso</span><span class="v">${u ? fmt(u.w) : "—"}</span><span class="s">${u ? `meta ${fmt(D.meta.pesoMeta)} · ${u.w > D.meta.pesoMeta ? "faltan " + fmt(u.w - D.meta.pesoMeta) + " kg" : "¡meta cumplida!"}` : "sin datos"}</span></div>
+    <div class="tile"><span class="eyebrow">Peso</span><span class="v">${u ? fmt(u.w) : "—"}</span><span class="s">${u ? `${u.d === hoy ? "hoy" : corto(u.d)} · meta ${fmt(D.meta.pesoMeta)} · ${u.w > D.meta.pesoMeta ? "faltan " + fmt(u.w - D.meta.pesoMeta) + " kg" : "¡meta cumplida!"}` : "sin datos"}</span></div>
     <div class="tile"><span class="eyebrow">Calorías activas</span><span class="v">${r.activas != null ? miles(r.activas) : "—"}</span><span class="s">${r.hora ? "reloj a las " + r.hora : "sin datos del reloj hoy"}</span></div>
     <div class="tile"><span class="eyebrow">Pasos</span><span class="v">${r.pasos != null ? miles(r.pasos) : "—"}</span><span class="s">${r.ejercicio != null ? miles(r.ejercicio) + " min de ejercicio" : "&nbsp;"}</span></div>
     <div class="tile"><span class="eyebrow">Fuerza</span><span class="v">${sf == null ? "—" : sf === 0 ? "Hoy" : sf + " d"}</span><span class="s">${sf == null ? "anota tu primer día" : sf === 0 ? "bien ✓" : "desde la última vez"}</span></div>
