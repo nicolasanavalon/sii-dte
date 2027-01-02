@@ -251,7 +251,7 @@ function coachHtml() {
   const k = D.coach, esHoy = k && k.t?.startsWith(HOY()), pedido = pidiendo();
   return `<section class="panel consejo ok"><div class="eyebrow">Consejo de la IA${esHoy ? " · " + k.t.slice(11, 16) : ""}</div>
     ${esHoy ? `<h2>${esc(k.titulo)}</h2><ul>${(k.consejos || []).map(c => `<li>${esc(c)}</li>`).join("")}</ul>`
-            : `<p class="note">Todavía no hay consejo hoy. Llega solo a las 12:30 y a las 19:30, al anotar una comida y después de entrenar.</p>`}
+            : `<p class="note">Todavía no hay consejo hoy. Llega solo a las 12:00 y a las 16:00, y después de entrenar. También se actualiza al anotar una comida.</p>`}
     <div class="fila"><button id="pedirConsejo" ${pedido ? "disabled" : ""}>${pedido ? "Pensando… (1 minuto aprox.)" : "Pedir consejo ahora"}</button></div></section>`;
 }
 
